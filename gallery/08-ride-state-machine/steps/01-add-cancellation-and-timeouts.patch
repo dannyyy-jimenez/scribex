@@ -1,0 +1,11 @@
++ arriving: Driver arriving | ETA updates [round compute]
+- accepted -> ontrip
++ accepted -> arriving: en route
++ arriving -> ontrip: rider picked up
++ nodrivers: No drivers [round error]
++ cancelled: Cancelled | fee if late [round error]
++ matching -> nodrivers: 3 offers expired [error]
++ accepted -> cancelled: rider cancels [error]
++ arriving -> cancelled: no-show 5 min [error]
++ nodrivers -> done
++ cancelled -> done

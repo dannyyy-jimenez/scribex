@@ -1,0 +1,17 @@
+{
+  "dir": "20-auth-refresh-tokens",
+  "title": "Access and refresh tokens with rotation",
+  "type": "sequence",
+  "score": 100,
+  "nodes": 6,
+  "edges": 17,
+  "crossings": 0,
+  "width": 1114,
+  "height": 1202,
+  "issues": null,
+  "layoutMs": 0.2,
+  "sourceTokens": 312,
+  "createTokens": 312,
+  "patches": [],
+  "notes": 1
+}

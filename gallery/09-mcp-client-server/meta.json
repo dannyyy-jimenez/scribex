@@ -1,0 +1,17 @@
+{
+  "dir": "09-mcp-client-server",
+  "title": "MCP tool call (Streamable HTTP)",
+  "type": "sequence",
+  "score": 100,
+  "nodes": 5,
+  "edges": 13,
+  "crossings": 0,
+  "width": 1040,
+  "height": 860,
+  "issues": null,
+  "layoutMs": 0.1,
+  "sourceTokens": 214,
+  "createTokens": 215,
+  "patches": [],
+  "notes": 0
+}

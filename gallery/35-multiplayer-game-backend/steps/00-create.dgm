@@ -1,0 +1,46 @@
+title: Multiplayer game backend
+direction: right
+
+player: Player | game client [external]
+group platform: Platform services [compute] {
+  auth: Auth | platform login [api]
+  profile: Player profile | inventory, MMR [compute]
+  lobby: Lobby | parties, invites [compute]
+  match: Matchmaker | MMR, latency buckets [compute]
+  allocator: Allocator | Agones fleet [infra]
+}
+group fleet: Game server fleet (Kubernetes) [infra] {
+  gs1: Game server | authoritative, 60 Hz tick [compute]
+  gs2: Game server | authoritative, 60 Hz tick [compute]
+  anticheat: Anti-cheat | server-side checks [compute]
+}
+relay: UDP relay | DDoS protection [infra]
+group data: Data [storage] {
+  pdb: Profiles DB | DynamoDB [db]
+  lb: Leaderboards | Redis sorted sets [db]
+  telemetry: Telemetry | Kafka [infra]
+  wh: Analytics | warehouse [db]
+}
+voice: Voice chat | SFU [infra]
+store: Store | purchases [compute]
+psp: Payment provider [external]
+
+player -> auth: login
+player -> lobby: party up
+lobby -> match: queue
+match -> allocator: need server in eu-west
+allocator -> gs1: allocate
+match -> player: ticket: IP, port, token
+player -> relay: UDP game traffic [highlight]
+relay -> gs1 [highlight]
+gs1 -> anticheat
+gs2 -> anticheat
+gs1 -> lb: match results
+gs1 -> profile: XP, MMR update
+profile -> pdb
+gs1 -> telemetry
+telemetry -> wh
+player -> voice
+player -> store
+store -> psp
+store -> profile: grant items

@@ -1,0 +1,53 @@
+title: Kubernetes rollout, kubectl apply to Ready pod
+type: sequence
+
+dev: kubectl [external]
+group cp: Control plane [infra] {
+  api: kube-apiserver [api]
+  etcd: etcd [db]
+  deploy: Deployment controller [compute]
+  rs: ReplicaSet controller [compute]
+  sched: kube-scheduler [compute]
+  eps: EndpointSlice controller [compute]
+}
+group node: Worker node [compute] {
+  kubelet: kubelet [compute]
+  cri: containerd [infra]
+  proxy: kube-proxy [infra]
+}
+registry: Image registry [external]
+
+dev -> api: apply Deployment web (replicas 3, image v2)
+api -> api: authn, authz, admission
+api -> etcd: write Deployment
+etcd -.-> api: revision 812
+api -.-> dev: deployment.apps/web configured
+api -> deploy: watch event: Deployment changed
+deploy -> api: create ReplicaSet web-7f9c (template hash)
+api -> etcd: write ReplicaSet
+api -> rs: watch event: ReplicaSet added
+loop scale: until 3 Pods exist {
+  rs -> api: create Pod (nodeName empty)
+  api -> etcd: write Pod (Pending)
+}
+api -> sched: watch event: unscheduled Pods
+sched -> sched: filter nodes, score, pick node-2
+sched -> api: bind Pod to node-2
+api -> etcd: write binding
+api -> kubelet: watch event: Pod on node-2
+kubelet -> cri: RunPodSandbox (network namespace, CNI)
+kubelet -> cri: PullImage web:v2
+cri -> registry: pull layers
+registry -.-> cri: layers
+kubelet -> cri: CreateContainer, StartContainer
+loop probe: readiness probe every 10s {
+  kubelet -> kubelet: GET /healthz
+}
+kubelet -> api: Pod status Ready [highlight]
+api -> eps: watch event: Pod Ready
+eps -> api: add Pod IP to EndpointSlice
+api -> proxy: watch event: EndpointSlice changed
+proxy -> proxy: update iptables, IPVS rules [highlight]
+api -> deploy: watch event: new ReplicaSet available
+deploy -> api: scale old ReplicaSet down by 1 (maxUnavailable 0)
+note over deploy, rs: rolling update repeats until old ReplicaSet reaches 0

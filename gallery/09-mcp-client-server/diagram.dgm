@@ -1,0 +1,27 @@
+title: MCP tool call (Streamable HTTP)
+type: sequence
+
+user: User [external]
+
+group host: MCP host [compute] {
+  llm: Model | tool use [compute]
+  client: MCP client | session [api]
+}
+group remote: MCP server [infra] {
+  server: Server | JSON-RPC 2.0 [api]
+  backend: Backend | diagram store [storage]
+}
+
+client -> server: initialize (protocolVersion, capabilities)
+server -.-> client: serverInfo, capabilities, instructions
+client -> server: notifications/initialized
+client -> server: tools/list
+server -.-> client: tools + input schemas
+user -> llm: draw our checkout flow
+llm -> client: tool_use diagram_create
+client -> server: tools/call diagram_create [highlight]
+server -> backend: store commit
+backend -.-> server: version
+server -.-> client: content: id, view link, quality
+client -.-> llm: tool_result
+llm -.-> user: here is the diagram

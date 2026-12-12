@@ -1,0 +1,201 @@
+# Scribex
+
+**[scribex.dev](https://scribex.dev)** · *scriba* (writer) + *ex*ecute: written intent that agents can run queries and edits against.
+
+**Human in the loop.** A diffing engine for diagrams: agents send small patches against the version they read,
+people see exactly what changed with a stable layout, and any version can be replayed or handed to the next agent by
+id. Semantic DSL in, deterministic orthogonal layout out, the same engine in Cloudflare Workers, the CLI and the
+browser.
+
+```
+title: Checkout
+web: Web App | Next.js storefront [external]
+api: API Gateway | auth, rate limits [api]
+group backend: Backend [compute] {
+  orders: Order Service | pricing, holds [compute]
+  db: Postgres | orders, products [storage]
+}
+web -> api: HTTPS
+api -> orders -> db
+orders -> dlq: on failure [error]
+```
+
+![checkout](docs/checkout.png)
+
+Output follows a built-in design system (docs/DESIGN.md): semantic role colours (`external`, `infra`,
+`compute`, `storage`, `api`, `error`), `Title | description` typography, dashed group boundaries,
+thin orthogonal connectors and grid-snapped sizes, in light and dark themes.
+
+## What is measured
+
+Every claim below links to a benchmark you can rerun. Anything without one was removed.
+
+- **Structural questions at scale** ([structure benchmark](docs/structure-bench.md)). On a 300-service system (575 nodes,
+  954 edges), agents that called `diagram_query` answered 8/8 questions correctly, using about 4k tokens and 32 s.
+  Agents that read the whole system as prose, Mermaid or Scribex source scored 8/8, 7/8 and 6/8, using 38–43k tokens and
+  115–131 s. At 12 services every arm tied. One run with subagents; repeats and a second model are still to do.
+- **Context cost** ([tokens](docs/tokens.md)). Across 11 cases, reading costs 1.5× the tokens in Mermaid and 51× in
+  Excalidraw JSON. Across the edit cases, a Scribex patch totals 4.3× fewer output tokens than the smallest possible Mermaid
+  line edits (single edge rewires can be smaller in Mermaid) and about 1,600× fewer than the changed Excalidraw elements.
+- **Layout** ([bench](docs/bench.md)). Best score on all 11 layered cases against ELK, tuned ELK and dagre, with 0
+  defects, at about a tenth of ELK's time. Large graphs still draw wider than tuned ELK.
+- **Size** (`pnpm size`). Every diagram kind (parse + layout + SVG) is 37.4 KB gzip; elkjs alone is 441 KB gzip.
+
+## Packages
+
+| package | what | size (min+gz) |
+|---|---|---:|
+| `@scribex/core` | parser (DSL + common Mermaid flowchart syntax), ops, diff/patch, HLC op log, replay, outline and graph queries | 9.8 KB (11.8 KB with queries) |
+| `@scribex/layout` | layered + sequence layout with font metrics, orthogonal routing, groups, stable re-layout, quality metrics | (in full engine) |
+| `@scribex/render-svg` | scene → SVG string (no DOM; Workers-safe) | 4.5 KB |
+| `@scribex/web` | browser renderer: mounts a pre-laid-out scene, keyed minimal updates, animated transitions | 5.1 KB |
+| `@scribex/cli` | `scribex render/fmt/lint/outline/query/diff/patch/commit/replay/history`, PNG via resvg | — |
+| `@scribex/mcp` | MCP server on Workers: one Durable Object per diagram, commits in DO SQLite | — |
+| `@scribex/excalidraw` | scene → native Excalidraw file (bound elbow arrows, editable labels, notes, frames, highlight) | — |
+| `@scribex/bench` | layout benchmark vs ELK and dagre; token, structure and live agent benchmarks vs prose, Mermaid and Excalidraw | — |
+
+Flowchart engine (`parseDoc` + `layoutFlowchart` + SVG): **75.3 KB min / 29.4 KB gzip / 26.1 KB brotli**. Every diagram
+kind (`parse` + `layout` + SVG): 95.2 KB min / 37.4 KB gzip / 33.2 KB brotli. elkjs alone is 441 KB gzip. Zero
+dependencies, no WASM, no DOM. Run `pnpm size` to measure.
+
+Everything tree-shakes, so a bundle only pays for what it imports. `layoutFlowchart` handles flowcharts and state
+diagrams only; `layout` handles every kind. To choose kinds, call
+`layoutWith({ sequence: layoutSequence, chart, heatGraph }, doc)`.
+
+## Design
+
+- **Agent writes meaning, engine writes geometry.** No coordinates in the source.
+- **Stable ids everywhere** → diff is an O(n) map comparison; patches address nodes by id.
+- **One parser for documents and patches.** A patch is the same DSL with `+ ~ -` prefixes and an optional `@base <version>` guard.
+- **Ops are the history.** Every change is a commit `{key, parent, version, ops}`; `key` is a hybrid logical clock string that sorts lexicographically in causal order, so logs live in any ordered store and replay is `fold(apply)`.
+- **Deterministic everywhere.** Text is measured with bundled Helvetica/Arial metrics (metric-compatible with Liberation Sans), no `Math.random`, so the same doc gives byte-identical SVG in Workers, Node and browsers, and the same version hash (verified: CLI log and MCP server agree).
+- **Layout:** DFS cycle breaking → network-simplex layering (tiers of one-way sibling groups kept in columns) → doubled ranks (edge labels get a real slot) → barycenter + transposition with restarts under a time budget → block placement (maximum-weight straight alignments, rigid group sides) or per-layer QP, whichever scores better → isotonic port assignment, one-bend L routes, orthogonal channel routing. Group boxes are rectangles that never contain foreign nodes.
+- **Stable re-layout:** pass the previous scene and ordering starts from it, so edits don't reshuffle the picture.
+
+## Diagram kinds
+
+[View the chart gallery](docs/views/README.md) for pack, treemap, sunburst, Sankey, force, density, Voronoi, heatmap, heatgraph and bubbles. The native engine has no D3 dependency. [Hierarchy benchmarks](docs/views/bench.md) compare it with D3.
+
+Flowcharts automatically split identifier-like fallback labels, recap one fully labeled branch and try closer spacing for oversized small graphs. Explicit spacing, focus and prior layouts constrain those choices. Use `--plain` or `layout(doc, { reading: false })` to turn them off. The CLI linter and MCP reports suggest information to supply when an outcome is missing. Generated cues never enter source or version hashes.
+
+Use `pnpm scribex render new.dgm --compare old.dgm -o review.png` for a short change list and visual emphasis. The API accepts `layout(newDoc, { prev: oldScene, compare: oldDoc })`.
+
+Flowcharts and architecture diagrams by default. State diagrams use `[round]` states with `start [initial]` and
+`done [final]`. Add `type: sequence` for a sequence diagram: nodes are participants, edges are messages in order
+(`-.->` for replies, `a -> a` for self calls), and groups box participants. Calls that get a reply draw activation
+bars, and `loop`, `alt`/`else`, `opt`, `par`/`and`, `critical` and `break` blocks draw frames.
+
+Any diagram can carry sticky notes (`note on api: …`, or `note over a, b: …` in a sequence), `[highlight]` on nodes,
+edges and groups, and `focus: a, b` to fade everything else. Notes are placed in free space automatically.
+
+![annotated](docs/checkout-annotated.png)
+![states](docs/order-states.png)
+![sequence](docs/login-sequence.png)
+
+## Agent workflow (MCP)
+
+Tools: `diagram_create`, `diagram_patch`, `diagram_read` (`outline` | `full` | `neighborhood`), `diagram_query`, `diagram_history`, `diagram_at`,
+`diagram_share`, `diagram_check`. `diagram_query` answers structural questions exactly, so an agent does not have to read a large
+diagram and trace edges in its head: `impact` (what breaks if these fail), `depends` (what these rely on), `path` (a shortest
+route, optionally avoiding nodes, or none), `between` and `cycles`. Ids can be groups. The same queries run from the CLI as
+`scribex query file.dgm impact orders_db`. See the [structure benchmark](docs/structure-bench.md). Each write returns the new version, what changed, and a quality report with concrete issues
+(overlaps, crossings, aspect) so the agent can self-correct.
+
+### Access control
+
+- **Users.** `wrangler secret put DGM_TOKENS` with `alice=<token>,bob=<token>` (32+ characters each, e.g.
+  `openssl rand -base64 32`). `/mcp` requires `Authorization: Bearer <token>`. With no tokens set, the server answers only on
+  localhost and returns 503 elsewhere.
+- **Ownership.** A diagram belongs to the user who created it. Every tool checks ownership, and someone else's diagram answers
+  exactly like a missing one, so ids cannot be probed.
+- **Ids** are 128 random bits, but they are not the security boundary: knowing an id grants nothing.
+- **View links** are separate, read-only capabilities: `/d/:id.{svg,scene.json,excalidraw}?k=<key>`, with a 128-bit key per
+  diagram. `diagram_create` returns only a link that expires in an hour (HMAC-signed `exp`/`sig`). `diagram_share` issues the
+  permanent link or one with a chosen `ttl`; `rotate` invalidates every earlier link, and `revoke` turns links off. The owner
+  can also read with their bearer token. A wrong key, an expired link, a revoked link and a missing diagram all return the same 404.
+- **Responses** for views send `no-referrer`, `noindex`, `nosniff`, a locked-down CSP and `private` caching, so links do
+  not leak through referrers, search engines or shared caches.
+- `test/access.e2e.mjs` checks all of this against a running server (24 checks).
+
+### Deploys
+
+Cloudflare Workers Builds is connected to this repository.
+
+- **`main`** deploys production to `https://scribex.dev` and `https://dgm-mcp.dannyyy-jimenez.workers.dev` (`npx wrangler deploy`). The Worker keeps its original name, `dgm-mcp`, because its Durable Object storage is tied to it; secrets keep their `DGM_` names for the same reason.
+- **Every other branch** gets its own Preview at `https://<branch>-dgm-mcp.dannyyy-jimenez.workers.dev` (`npx wrangler
+  preview`; `/` becomes `-`). Each Preview has its own Durable Object storage, so tests and benchmarks never see production
+  diagrams. Previews also have separate rate-limit counters with a larger per-token budget (see the `previews` block in
+  `packages/mcp/wrangler.jsonc`). Deleting the branch deletes its Preview.
+- **Skipped changes.** Changes only to `*.md`, `docs/`, `examples/` or `packages/bench/` do not build.
+- **Secrets.** Previews do not inherit production secrets. Run `npx wrangler preview base-config secret put DGM_TOKENS` once,
+  ideally with tokens that differ from production; every new Preview picks them up. Until then a Preview answers 503.
+
+### On a website
+
+`pnpm build:web` builds three bundles in `packages/web/dist/`:
+
+| file | gzip | brotli | what it does |
+|---|---:|---:|---|
+| `scribex-web.js` | 6.7 KB | 6.0 KB | draws scenes laid out by the server |
+| `scribex-web.full.js` | 36.8 KB | 32.4 KB | one file; also parses and lays out inline source, every diagram type |
+| `scribex-web.lazy.js` + `chunks/` | about 30 KB for a flowchart | | as `full`, but loads the sequence (3.0 KB) and chart (5.4 KB) layouts only on pages that use them |
+
+For `scribex-web.lazy.js`, serve the whole `dist/` folder, because it imports its chunks by relative path. Every bundle gets a
+second minify pass with terser after esbuild (about 8% smaller); `DGM_TERSER=0 pnpm build:web` skips it. Four ways to show a diagram:
+
+```html
+<!-- 1. image, no JavaScript (add a <source> with &theme=dark for dark mode) -->
+<img src="https://scribex.dev/d/ID.svg?k=KEY" alt="Checkout architecture">
+
+<!-- 2. interactive: server-laid-out scene, live updates that animate in, click events, light/dark, screen-reader text -->
+<script type="module" src="scribex-web.js"></script>
+<scribex-diagram src="https://scribex.dev/d/ID.scene.json?k=KEY" live="5"></scribex-diagram>
+
+<!-- 3. any past version (each commit's scene is stored, so replay shows exactly what was drawn) -->
+<scribex-diagram src="…scene.json?k=KEY" at="COMMIT_KEY"></scribex-diagram>
+
+<!-- 4. inline source, laid out in the browser (docs sites, no server); or scribex-web.lazy.js -->
+<script type="module" src="scribex-web.full.js"></script>
+<scribex-diagram>
+  api: API Gateway [api]
+  api -> db: reads
+</scribex-diagram>
+```
+
+The component renders in a shadow root, so page CSS and diagram CSS never collide. It fetches without cookies or referrer,
+and fires `scribex-load`, `scribex-select` (`{ id, kind }`) and `scribex-error`. `packages/web/demo/` is a sample docs page showing all
+four; `node packages/web/demo/seed.mjs` seeds it from a running server.
+
+![website demo](docs/website-demo.png)
+
+## CLI
+
+The command is `scribex`; `dgm` still works as an alias. Diagram files keep the `.dgm` extension.
+
+```
+pnpm scribex render examples/checkout.dgm -o out.png      # or .svg / .json (scene)
+pnpm scribex render examples/checkout.dgm --mermaid       # Mermaid source, same content
+pnpm scribex lint examples/platform.dgm                    # diagnostics + quality score
+pnpm scribex diff a.dgm b.dgm > change.patch
+pnpm scribex patch a.dgm change.patch
+pnpm scribex query examples/platform.dgm impact pg     # what breaks if pg fails
+pnpm scribex commit log.jsonl change.patch --actor alice
+pnpm scribex replay log.jsonl --frames out/frames          # one SVG per commit, stable layout
+```
+
+## Develop
+
+```
+pnpm install
+pnpm test          # unit + property tests (round-trip, diff/patch, replay determinism, layout invariants)
+pnpm bench         # writes docs/bench.md and sample SVGs
+pnpm bench:structure  # structure benchmark (offline; --plan / --yes for live)
+pnpm size          # bundle sizes
+cd packages/mcp && pnpm dev    # local Worker on :8787, POST /mcp
+```
+
+See `docs/bench.md` for current numbers and `docs/STATUS.md` for what is not done yet.
+
+## License
+
+MIT. See [LICENSE](LICENSE).

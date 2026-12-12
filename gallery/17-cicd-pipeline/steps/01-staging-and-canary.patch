@@ -1,0 +1,10 @@
+- argo -> prod
+group cd {
+  + staging: Staging | e2e tests [infra]
+  + canary: Canary | 5% traffic [infra]
+  + analysis: Canary analysis | error rate, p99 [compute]
+}
++ argo -> staging: deploy
++ staging -> canary: approved
++ canary -> analysis
++ analysis -> prod: healthy

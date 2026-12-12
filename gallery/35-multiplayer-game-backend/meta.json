@@ -1,0 +1,17 @@
+{
+  "dir": "35-multiplayer-game-backend",
+  "title": "Multiplayer game backend",
+  "type": "flow",
+  "score": 79.9,
+  "nodes": 17,
+  "edges": 19,
+  "crossings": 2,
+  "width": 2059,
+  "height": 746,
+  "issues": null,
+  "layoutMs": 7.2,
+  "sourceTokens": 376,
+  "createTokens": 373,
+  "patches": [],
+  "notes": 0
+}

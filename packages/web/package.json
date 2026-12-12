@@ -1,0 +1,20 @@
+{
+  "name": "@scribex/web",
+  "license": "MIT",
+  "version": "0.0.1",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts",
+    "./element": "./src/element.ts"
+  },
+  "dependencies": {
+    "@scribex/core": "workspace:*",
+    "@scribex/layout": "workspace:*",
+    "@scribex/render-svg": "workspace:*"
+  },
+  "files": [
+    "src",
+    "dist"
+  ]
+}

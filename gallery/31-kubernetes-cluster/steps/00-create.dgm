@@ -1,0 +1,33 @@
+title: Kubernetes control plane and nodes
+direction: down
+
+group clients: Clients [external] {
+  kubectl: kubectl | developer [external]
+  ci: CI pipeline | GitOps [external]
+}
+group cp: Control plane [infra] {
+  lb: API load balancer [infra]
+  api: kube-apiserver | authn, authz, admission [api]
+  etcd: etcd | 3 members, Raft [db]
+  sched: kube-scheduler | filter, score [compute]
+  cm: kube-controller-manager | deployment, replicaset, node [compute]
+}
+group node1: Worker node 1 [compute] {
+  kubelet1: kubelet [compute]
+  proxy1: kube-proxy | iptables, IPVS [infra]
+  cri1: containerd | CRI [infra]
+  pod1: Pod | web-7f9c [compute]
+  pod2: Pod | web-7f9c [compute]
+}
+registry: Image registry [db]
+
+kubectl, ci -> lb
+lb -> api: HTTPS
+api -> etcd: read, write (only client)
+sched -> api: watch unscheduled pods, bind
+cm -> api: watch, reconcile
+api -> kubelet1: pod specs (watch)
+kubelet1 -> cri1
+cri1 -> pod1, pod2
+cri1 -> registry: pull image
+api -> proxy1: endpoints (watch)

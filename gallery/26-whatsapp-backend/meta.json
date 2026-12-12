@@ -1,0 +1,30 @@
+{
+  "dir": "26-whatsapp-backend",
+  "title": "WhatsApp-style messaging backend",
+  "type": "flow",
+  "score": 80.9,
+  "nodes": 25,
+  "edges": 26,
+  "crossings": 1,
+  "width": 1815,
+  "height": 1370,
+  "issues": null,
+  "layoutMs": 10.6,
+  "sourceTokens": 508,
+  "createTokens": 254,
+  "patches": [
+    {
+      "msg": "add media and calls",
+      "tokens": 120,
+      "fullTokens": 365,
+      "quality": "quality 80.8/100 · 17 nodes · 18 edges · 2 crossings · 1168×1202px"
+    },
+    {
+      "msg": "accounts groups keys and spam",
+      "tokens": 161,
+      "fullTokens": 508,
+      "quality": "quality 80.9/100 · 25 nodes · 26 edges · 1 crossings · 1815×1370px"
+    }
+  ],
+  "notes": 0
+}

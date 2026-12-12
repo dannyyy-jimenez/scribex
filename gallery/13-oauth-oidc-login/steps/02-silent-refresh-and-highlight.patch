@@ -1,0 +1,4 @@
++ bff -> token#2: refresh_token grant (after 10 min)
++ token -.-> bff#2: new access_token, rotated refresh_token
+~ bff -> token [highlight]
+~ token -.-> bff [highlight]

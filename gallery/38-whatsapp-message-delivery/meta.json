@@ -1,0 +1,17 @@
+{
+  "dir": "38-whatsapp-message-delivery",
+  "title": "WhatsApp-style message delivery with receipts",
+  "type": "sequence",
+  "score": 100,
+  "nodes": 9,
+  "edges": 30,
+  "crossings": 0,
+  "width": 1781,
+  "height": 1858,
+  "issues": null,
+  "layoutMs": 0.2,
+  "sourceTokens": 431,
+  "createTokens": 429,
+  "patches": [],
+  "notes": 1
+}

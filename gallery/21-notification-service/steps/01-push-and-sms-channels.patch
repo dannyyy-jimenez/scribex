@@ -1,0 +1,15 @@
+group queues {
+  + pushq: Push queue | high, normal, low [infra]
+  + smsq: SMS queue | high, normal, low [infra]
+}
+group workers {
+  + push: Push worker | token bucket per app [compute]
+  + sms: SMS worker | per-country limits [compute]
+}
+group providers {
+  + apns: APNs, FCM [external]
+  + twilio: Twilio [external]
+}
++ napi -> pushq, smsq
++ pushq -> push -> apns
++ smsq -> sms -> twilio

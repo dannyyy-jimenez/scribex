@@ -1,0 +1,30 @@
+{
+  "dir": "17-cicd-pipeline",
+  "title": "CI/CD pipeline with canary releases",
+  "type": "flow",
+  "score": 95.2,
+  "nodes": 11,
+  "edges": 11,
+  "crossings": 0,
+  "width": 502,
+  "height": 1293,
+  "issues": null,
+  "layoutMs": 2.5,
+  "sourceTokens": 240,
+  "createTokens": 154,
+  "patches": [
+    {
+      "msg": "staging and canary",
+      "tokens": 82,
+      "fullTokens": 220,
+      "quality": "quality 95.7/100 · 10 nodes · 10 edges · 0 crossings · 456×1293px"
+    },
+    {
+      "msg": "automatic rollback",
+      "tokens": 22,
+      "fullTokens": 240,
+      "quality": "quality 95.2/100 · 11 nodes · 11 edges · 0 crossings · 502×1293px"
+    }
+  ],
+  "notes": 0
+}

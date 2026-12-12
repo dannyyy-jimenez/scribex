@@ -1,0 +1,4 @@
++ accepted -> matching: driver cancels
+~ matching -> accepted [highlight]
+~ arriving -> ontrip [highlight]
+~ ontrip -> completed [highlight]

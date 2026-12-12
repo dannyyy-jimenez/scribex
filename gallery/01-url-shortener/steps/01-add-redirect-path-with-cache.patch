@@ -1,0 +1,6 @@
+~ api: API | POST /shorten, GET /:code
++ reader: Redirect path | 301 lookup [compute]
++ cache: Redis | hot codes, LRU [db]
++ api -> reader: redirect
++ reader -> cache: get
++ reader -> db: on miss

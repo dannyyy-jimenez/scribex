@@ -1,0 +1,6 @@
++ t_ship: topic: shipments | Shipped, Delivered [infra]
++ ship: Shipping service | labels, carriers [compute]
++ carrier: Carriers | UPS, DHL [external]
++ saga -> t_ship: ready to ship
++ t_ship -> ship
++ ship -> carrier

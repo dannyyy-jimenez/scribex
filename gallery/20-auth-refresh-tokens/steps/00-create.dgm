@@ -1,0 +1,32 @@
+title: Access and refresh tokens with rotation
+type: sequence
+
+app: Mobile app [external]
+gw: API gateway | verifies JWT locally [api]
+group auth: Auth service [compute] {
+  authsvc: Token endpoint [compute]
+  store: Refresh token store | family, used flag [storage]
+}
+orders: Orders API [compute]
+
+app -> gw: GET /orders (access token, 15 min)
+gw -> orders: forward (claims)
+orders -.-> gw: 200
+gw -.-> app: 200 orders
+note over app, gw: 15 minutes later
+app -> gw: GET /orders (expired token)
+gw -.-> app: 401 token_expired [error]
+app -> authsvc: POST /token (grant_type=refresh_token, RT1)
+authsvc -> store: find RT1
+store -.-> authsvc: valid, unused, family F
+alt fresh: RT1 not used before {
+  authsvc -> store: mark RT1 used, save RT2 in family F
+  authsvc -.-> app: new access token + RT2 [highlight]
+  app -> gw: retry GET /orders
+  gw -> orders: forward
+  orders -.-> gw: 200
+  gw -.-> app: 200 orders
+} else reuse: RT1 already used (stolen token) {
+  authsvc -> store: revoke whole family F [error]
+  authsvc -.-> app: 401 invalid_grant, sign in again [error]
+}

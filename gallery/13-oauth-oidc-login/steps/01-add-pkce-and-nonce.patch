@@ -1,0 +1,5 @@
+~ bff -.-> browser: 302 to /authorize (state, nonce, code_challenge)
+~ bff -> token: POST code + code_verifier + client secret
+~ token -.-> bff: id_token, access_token, refresh_token
++ note pkce right of bff: PKCE binds the code to this login attempt [after=bff->browser]
++ note verify right of bff: verify id_token: signature, iss, aud, nonce [after=token->bff]

@@ -1,0 +1,23 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "lib": ["ES2022", "DOM"],
+    "strict": true,
+    "noUncheckedIndexedAccess": false,
+    "allowImportingTsExtensions": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "types": ["node"],
+    "paths": {
+      "@scribex/core": ["./packages/core/src/index.ts"],
+      "@scribex/layout": ["./packages/layout/src/index.ts"],
+      "@scribex/render-svg": ["./packages/render-svg/src/index.ts"],
+      "@scribex/web": ["./packages/web/src/index.ts"],
+      "@scribex/excalidraw": ["./packages/excalidraw/src/index.ts"]
+    }
+  },
+  "include": ["packages/*/src/**/*.ts", "packages/*/test/**/*.ts", "scripts/*.ts"],
+  "exclude": ["packages/mcp/**"]
+}

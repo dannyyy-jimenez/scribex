@@ -1,0 +1,26 @@
+title: End-to-end session setup (Signal X3DH)
+type: sequence
+
+alice: Alice's phone | sender [external]
+group wa: Messaging server [infra] {
+  keys: Key directory | public keys only [storage]
+  relay: Message relay | offline queue [infra]
+}
+bob: Bob's phone | recipient [external]
+
+bob -> keys: upload identity key IK_B, signed prekey SPK_B, 100 one-time prekeys
+note right of bob: private keys never leave the device
+alice -> keys: fetch Bob's prekey bundle
+keys -.-> alice: IK_B, SPK_B + signature, OPK_B (deleted after use)
+alice -> alice: verify SPK_B signature
+alice -> alice: X3DH: 4 DH (IK_A, EK_A, IK_B, SPK_B, OPK_B), derive SK
+alice -> alice: init Double Ratchet with SK
+alice -> relay: PreKeySignalMessage: IK_A, EK_A, OPK id, ciphertext [highlight]
+note over keys, relay: the server sees only ciphertext and public keys
+relay -> relay: queue for Bob (stored until delivered)
+bob -> relay: reconnect
+relay -> bob: PreKeySignalMessage [highlight]
+bob -> bob: same 4 DH: derive SK, delete OPK_B
+bob -> bob: decrypt, init Double Ratchet
+bob -> relay: encrypted reply (ratchet step)
+relay -> alice: reply

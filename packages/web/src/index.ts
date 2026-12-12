@@ -1,0 +1,95 @@
+import type { Scene, SceneEdge, SceneNode } from '@scribex/layout';
+import { THEMES, fieldInner, heading, headingHeight, css, edgeInner, esc, focusSets, groupInner, labelInner, nodeInner } from '@scribex/render-svg';
+
+const NS = 'http://www.w3.org/2000/svg';
+const FAMILY = "Helvetica, Arial, 'Liberation Sans', sans-serif";
+
+export interface ViewOptions { theme?: string; /** transition ms for replay/patch updates; 0 disables */ animate?: number }
+export interface View { svg: SVGSVGElement; update(scene: Scene): void; destroy(): void }
+
+const el = (tag: string, parent: Element) => parent.appendChild(document.createElementNS(NS, tag)) as SVGGElement;
+const nodeSig = (n: SceneNode) => `${n.shape}|${n.w}|${n.h}|${n.lines.join('\n')}|${JSON.stringify([n.style, n.sub, n.heat, n.bubbleRadius, n.mark, n.cell, n.cellTitle, n.bar, n.site])}`;
+
+/**
+ * Mount a pre-laid-out scene (from the Worker/CLI) and keep it in sync with keyed, minimal DOM updates.
+ * No layout code ships to the browser.
+ */
+export function mount(container: Element, scene: Scene, opts: ViewOptions = {}): View {
+  const ms = opts.animate ?? 250;
+  const svg = document.createElementNS(NS, 'svg');
+  svg.setAttribute('font-family', FAMILY);
+  const style = el('style', svg);
+  const header = el('g', svg);
+  const root = el('g', svg), groups = el('g', root), edges = el('g', root), labels = el('g', root), nodes = el('g', root), frames = el('g', root);
+  if (ms) style.textContent = `.dn{transition:transform ${ms}ms ease,opacity ${ms}ms}`;
+  container.appendChild(svg);
+
+  const nodeEls = new Map<string, { g: SVGGElement; sig: string }>();
+  const edgeEls = new Map<string, { g: SVGGElement; l: SVGGElement; sig: string }>();
+  let theme = '';
+
+  const update = (s: Scene) => {
+    const t = opts.theme ?? s.theme ?? 'light';
+    if (t !== theme) { theme = t; style.textContent = css(THEMES[t] ?? THEMES.light) + (ms ? `.dn{transition:transform ${ms}ms ease,opacity ${ms}ms}` : ''); }
+    const top = headingHeight(s);
+    svg.setAttribute('viewBox', `0 0 ${s.width} ${s.height + top}`);
+    svg.setAttribute('width', String(s.width));
+    svg.setAttribute('height', String(s.height + top));
+    root.setAttribute('transform', `translate(0 ${top})`);
+    header.innerHTML = heading(s);
+    // focus: everything outside the focused set fades, as in the SVG renderer
+    const f = focusSets(s);
+    const op = (on: boolean) => (f && !on ? '.28' : '1');
+    const dim = (on: boolean, inner: string) => (f && !on ? `<g class="dim">${inner}</g>` : inner);
+    groups.innerHTML = fieldInner(s,THEMES[t]) + s.groups.filter(g => !g.style?.frame).map(g => dim(!f || f.groups.has(g.id), groupInner(g))).join('');
+    // sequence frames sit above activation bars so their tabs stay readable
+    frames.innerHTML = s.groups.filter(g => g.style?.frame).map(g => dim(!f, groupInner(g))).join('');
+
+    const seenN = new Set<string>();
+    for (const n of s.nodes) {
+      seenN.add(n.id);
+      let rec = nodeEls.get(n.id);
+      const sig = (n.cell ? t : "") + nodeSig(n), o = op(!f || f.nodes.has(n.id));
+      if (!rec) {
+        const g = el('g', nodes);
+        g.setAttribute('class', 'dn');
+        g.dataset.id = n.id;
+        rec = { g, sig: '' };
+        nodeEls.set(n.id, rec);
+        if (ms) { g.style.opacity = '0'; requestAnimationFrame(() => (g.style.opacity = o)); } else g.style.opacity = o;
+      } else rec.g.style.opacity = o;
+      if (rec.sig !== sig) { rec.g.innerHTML = nodeInner(n,THEMES[t]); rec.sig = sig; }
+      if (n.mark) nodes.appendChild(rec.g); // keep nested shapes in paint order
+      rec.g.style.transform = `translate(${n.x}px,${n.y}px)`;
+    }
+    for (const [id, rec] of nodeEls) if (!seenN.has(id)) { rec.g.remove(); nodeEls.delete(id); }
+
+    const seenE = new Set<string>();
+    for (const e of s.edges) {
+      seenE.add(e.id);
+      let rec = edgeEls.get(e.id);
+      if (!rec) { rec = { g: el('g', edges), l: el('g', labels), sig: '' }; rec.g.dataset.id = e.id; edgeEls.set(e.id, rec); }
+      const sig = JSON.stringify([e.points, e.label, e.line, e.arrow, e.style, e.band, e.description]);
+      if (rec.sig !== sig) { rec.g.innerHTML = edgeInner(e); rec.l.innerHTML = labelInner(e); rec.sig = sig; }
+      rec.g.style.opacity = rec.l.style.opacity = op(!f || f.edges.has(e.id));
+    }
+    for (const [id, rec] of edgeEls) if (!seenE.has(id)) { rec.g.remove(); rec.l.remove(); edgeEls.delete(id); }
+  };
+
+  update(scene);
+  return {
+    svg,
+    update,
+    destroy: () => { svg.remove(); nodeEls.clear(); edgeEls.clear(); },
+  };
+}
+
+/** Find the node or edge id under a DOM event target (for click/hover handlers). */
+export function hit(target: EventTarget | null): string | undefined {
+  for (let n = target as Element | null; n; n = n.parentElement) {
+    const id = (n as HTMLElement).dataset?.id;
+    if (id) return id;
+  }
+}
+
+export { esc };

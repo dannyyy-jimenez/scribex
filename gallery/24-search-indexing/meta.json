@@ -1,0 +1,24 @@
+{
+  "dir": "24-search-indexing",
+  "title": "Search indexing and query path",
+  "type": "flow",
+  "score": 88,
+  "nodes": 10,
+  "edges": 9,
+  "crossings": 0,
+  "width": 1608,
+  "height": 514,
+  "issues": null,
+  "layoutMs": 7.8,
+  "sourceTokens": 253,
+  "createTokens": 233,
+  "patches": [
+    {
+      "msg": "focus on query path",
+      "tokens": 13,
+      "fullTokens": 253,
+      "quality": "quality 88/100 · 10 nodes · 9 edges · 0 crossings · 1608×514px"
+    }
+  ],
+  "notes": 0
+}

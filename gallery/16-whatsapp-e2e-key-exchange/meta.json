@@ -1,0 +1,17 @@
+{
+  "dir": "16-whatsapp-e2e-key-exchange",
+  "title": "End-to-end session setup (Signal X3DH)",
+  "type": "sequence",
+  "score": 100,
+  "nodes": 6,
+  "edges": 14,
+  "crossings": 0,
+  "width": 1134,
+  "height": 1096,
+  "issues": null,
+  "layoutMs": 0.2,
+  "sourceTokens": 304,
+  "createTokens": 304,
+  "patches": [],
+  "notes": 2
+}

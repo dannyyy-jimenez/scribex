@@ -1,0 +1,18 @@
+type: pack
+title: Infrastructure spending per month (USD)
+group compute: Compute [compute] {
+  jobs: Workers [value=780]
+  api: API [value=450]
+  search: Search [value=320]
+  email: Mail [value=180]
+}
+group data: Storage [storage] {
+  db: Postgres [value=1200]
+  cache: Redis [value=320]
+  backups: Backup [value=250]
+}
+group edge: Network [api] {
+  cdn: CDN [value=540]
+  dns: DNS [value=130]
+  proxy: Proxy [value=210]
+}

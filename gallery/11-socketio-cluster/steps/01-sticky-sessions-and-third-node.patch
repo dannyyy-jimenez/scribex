@@ -1,0 +1,6 @@
+~ lb: Load balancer | sticky sessions (cookie)
+group cluster {
+  + n3: Node 3 | rooms: chat:7 [compute]
+}
++ lb -> n3
++ n3 <-> pubsub

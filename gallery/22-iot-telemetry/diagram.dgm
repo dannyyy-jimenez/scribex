@@ -1,0 +1,35 @@
+direction: right
+title: IoT telemetry platform
+
+shadow: Device shadow | desired vs reported [cylinder]
+tsdb: Time-series DB | 30 days hot [cylinder]
+lake: Data lake | S3, Parquet [cylinder]
+ota: OTA service | firmware rollout [compute]
+ops: Ops dashboard | Grafana [external]
+
+group fleet: Device fleet [external] {
+  sensors: Sensors | 200k devices, MQTT [external]
+  gateway: Edge gateway | buffer offline [external]
+}
+group ingest: Ingestion [infra] {
+  broker: MQTT broker | TLS, X.509 per device [infra]
+  rules: Rules engine | topic routing [infra]
+  stream: Kinesis | 64 shards [infra]
+}
+group proc: Processing [compute] {
+  flink: Stream processor | Flink windows [compute]
+  alerts: Alerting | thresholds [compute]
+}
+
+sensors -> gateway: BLE
+gateway -> broker: MQTT telemetry/+
+broker -> rules
+rules -> stream
+rules -> shadow: state updates
+stream -> flink
+flink -> tsdb
+flink -> lake
+flink -> alerts
+alerts -> ops: page
+tsdb -> ops
+ota -> broker: jobs topic

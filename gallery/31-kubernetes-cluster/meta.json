@@ -1,0 +1,30 @@
+{
+  "dir": "31-kubernetes-cluster",
+  "title": "Kubernetes control plane and nodes",
+  "type": "flow",
+  "score": 82.7,
+  "nodes": 23,
+  "edges": 23,
+  "crossings": 0,
+  "width": 2055,
+  "height": 1100,
+  "issues": null,
+  "layoutMs": 8.6,
+  "sourceTokens": 526,
+  "createTokens": 303,
+  "patches": [
+    {
+      "msg": "add second worker node",
+      "tokens": 162,
+      "fullTokens": 466,
+      "quality": "quality 83.3/100 · 20 nodes · 20 edges · 0 crossings · 1583×1090px"
+    },
+    {
+      "msg": "admission webhooks and cloud controller",
+      "tokens": 70,
+      "fullTokens": 526,
+      "quality": "quality 82.7/100 · 23 nodes · 23 edges · 0 crossings · 2055×1100px"
+    }
+  ],
+  "notes": 0
+}

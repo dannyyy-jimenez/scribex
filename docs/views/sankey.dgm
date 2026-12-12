@@ -1,0 +1,13 @@
+type: sankey
+title: Requests by outcome per second
+web: Web [api]
+mobile: Mobile [compute]
+gateway: Gateway [infra]
+ok: Served [compute]
+cached: Cached [storage]
+error: Failed [error]
+web -> gateway [value=600]
+mobile -> gateway [value=400]
+gateway -> ok [value=710, compute]
+gateway -> cached [value=250, storage]
+gateway -> error [value=40, error]

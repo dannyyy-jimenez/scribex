@@ -1,0 +1,64 @@
+direction: down
+title: Slack-style real-time messaging
+
+envoy: Envoy edge | TLS, routing [infra]
+flannel: Flannel | edge cache, lazy boot [infra]
+push: Mobile push | APNs, FCM [external]
+endpoints: App endpoints | request URLs [external]
+sso: SSO | SAML IdP [external]
+unfurl: Linked sites | unfurl fetch [external]
+dlp: DLP | message scanning [compute]
+
+group clients: Clients [external] {
+  desktop: Desktop app | Electron [external]
+  mobile: Mobile app [external]
+  apps: Third-party apps | slash commands, webhooks [external]
+}
+group web: Web tier [compute] {
+  webapp: Webapp | Hack, REST API [api]
+  jobs: Job queue | Kafka + Redis [infra]
+  workers: Job workers | unfurls, fan-out [compute]
+  events: Events API | outbound to apps [api]
+}
+group rt: Real-time tier [compute] {
+  gs: Gateway servers | WebSocket, per region [api]
+  cs: Channel servers | consistent hashing [compute]
+  ps: Presence servers [compute]
+  as: Admin servers | channel membership [compute]
+  huddles: Huddles | media servers [infra]
+}
+group data: Data [storage] {
+  vitess: Vitess | sharded MySQL [cylinder]
+  memcache: Memcached [cylinder]
+  search: Search | Solr [cylinder]
+  files: File storage | S3 [cylinder]
+  ekm: Key management | customer keys [cylinder]
+  audit: Audit logs | Enterprise Grid [cylinder]
+}
+
+desktop -> envoy
+mobile -> envoy
+apps -> envoy
+envoy -> flannel: boot
+envoy -> gs: WebSocket
+envoy -> webapp: HTTPS
+flannel -> webapp: cache miss
+webapp -> cs: publish to channel
+cs -> gs: fan-out to subscribers
+gs -> ps
+gs -> as
+gs -> huddles
+webapp -> vitess: write message
+webapp -> memcache
+webapp -> files
+webapp -> ekm
+webapp -> jobs
+jobs -> workers
+workers -> search: index
+workers -> push
+workers -> events
+events -> endpoints
+webapp -> sso: login
+workers -> unfurl
+workers -> dlp
+workers -> audit

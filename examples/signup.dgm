@@ -1,0 +1,20 @@
+title: Signup flow
+start: Start [pill]
+form: Fill signup form [api]
+valid: Valid input? [decision]
+exists: Email already registered? [decision]
+create: Create account [compute]
+verify: Send verification email [compute]
+clicked: Link clicked within 24h? [decision]
+done: Account active [pill compute]
+err: Show errors [error]
+
+start -> form -> valid
+valid -> err: no [error]
+err -> form [error]
+valid -> exists: yes
+exists -> create: no
+exists -> form: yes, sign in instead
+create -> verify -> clicked
+clicked -> done: yes
+clicked -> verify: no, resend

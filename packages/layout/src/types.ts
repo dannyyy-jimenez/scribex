@@ -1,0 +1,77 @@
+import type { Doc, Arrow, Line, Shape, Style } from '@scribex/core';
+
+export type Direction = 'down' | 'right' | 'up' | 'left';
+
+export interface SceneNode {
+  mark?: { kind: string; branch: boolean; title: string; label?: [number, number]; sector?: [number, number, number, number] };
+  bar?: boolean;
+  site?: { title: string; width: number; polygon?: [number, number][] };
+  cell?: boolean;
+  cellTitle?: string;
+  heat?: number; // 0..1, normalized across the view
+  bubbleRadius?: number;
+  id: string;
+  /** top-left */
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  shape: Shape;
+  /** title lines (semibold) */
+  lines: string[];
+  /** description lines (regular, smaller): the part of the label after ' | ' */
+  sub?: string[];
+  style?: Style;
+}
+export interface SceneLabel { x: number; y: number; w: number; h: number; lines: string[] }
+export interface SceneEdge {
+  band?: number;
+  description?: string;
+  id: string;
+  from: string;
+  to: string;
+  /** flat [x0,y0,x1,y1,...] orthogonal polyline from `from` to `to` */
+  points: number[];
+  label?: SceneLabel;
+  line: Line;
+  arrow: Arrow;
+  style?: Style;
+}
+export interface SceneGroup { id: string; x: number; y: number; w: number; h: number; label: string; depth: number; style?: Style }
+export interface Scene {
+  field?: number[];
+  heatScale?: { min: number; max: number };
+  guide?: string[];
+  decisionId?: string;
+  compact?: boolean;
+  width: number;
+  height: number;
+  direction: Direction;
+  title?: string;
+  theme?: string;
+  nodes: SceneNode[];
+  edges: SceneEdge[];
+  groups: SceneGroup[];
+  /** ids from the doc's `focus:`; renderers dim everything else */
+  focus?: string[];
+  stats: { ms: number; crossings: number };
+}
+
+export interface LayoutOptions {
+  legend?: boolean;
+  /** Turn off automatic flow labels, decision recap and fitting. */
+  reading?: boolean;
+  /** Semantic comparison, independent of prev geometry. */
+  compare?: Doc;
+  direction?: Direction;
+  /** previous scene: keeps node order stable across edits (for diffs and replay) */
+  prev?: Scene;
+  nodeSep?: number;
+  rankSep?: number;
+  /** max text width before wrapping */
+  wrapWidth?: number;
+  /** coordinate assignment: 'blocks' (default; straight long edges, rigid group sides) or 'qp' (per-layer QP) */
+  placement?: 'blocks' | 'qp';
+  /** layering: 'network-simplex' (default; minimal total edge length) or 'longest-path' */
+  layering?: 'network-simplex' | 'longest-path';
+}

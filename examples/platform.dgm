@@ -1,0 +1,28 @@
+title: Platform overview
+direction: right
+
+users: Users | browsers, mobile [external]
+cdn: CDN | static assets, TLS [infra]
+users -> cdn
+
+group edge: Edge network [infra] {
+  waf: WAF | bot + DDoS rules [infra]
+  lb: Load Balancer | health-checked pools [infra]
+}
+group apps: Application tier [compute] {
+  web: Web | SSR frontend [compute]
+  api: API | REST + webhooks [api]
+  jobs: Workers | async jobs [compute]
+}
+group data: Data tier [storage] {
+  pg: Postgres | primary store [storage]
+  redis: Redis | cache, queues [storage]
+  s3: Object store | uploads, exports [storage]
+}
+
+cdn -> waf -> lb
+lb -> web, api
+web -> api
+api -> pg, redis
+api -.-> jobs: enqueue
+jobs -> pg, s3

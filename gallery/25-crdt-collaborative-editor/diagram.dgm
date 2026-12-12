@@ -1,0 +1,30 @@
+title: Collaborative editing with a CRDT (Yjs)
+type: sequence
+
+ana: Ana | editor, local Y.Doc [external]
+ben: Ben | editor, local Y.Doc [external]
+
+group svc: Sync service [compute] {
+  sync: Sync server | WebSocket rooms [api]
+  store: Doc store | snapshots + update log [storage]
+}
+
+ana -> sync: join doc-7 with state vector SV_a
+sync -> store: load snapshot + updates
+store -.-> sync: doc state
+sync -.-> ana: missing updates (diff from SV_a)
+ben -> sync: join doc-7 with state vector SV_b
+sync -.-> ben: missing updates (diff from SV_b)
+par concurrent: concurrent edits at the same position {
+  ana -> ana: "insert \"Hello\" at 0 (offline-capable, applies locally)"
+  ana -> sync: update U1
+} and other: Ben's edit {
+  ben -> ben: "insert \"Hi\" at 0"
+  ben -> sync: update U2
+}
+sync -> ben: broadcast U1
+sync -> ana: broadcast U2
+note over ana, ben: both apply U1, U2 in any order: same text, no conflicts
+sync -> store: append U1, U2; compact into snapshot every 500 updates
+ana -> sync: awareness: cursor, selection (not persisted)
+sync -> ben: awareness

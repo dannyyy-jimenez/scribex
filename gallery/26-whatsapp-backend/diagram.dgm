@@ -1,0 +1,68 @@
+direction: down
+title: WhatsApp-style messaging backend
+
+lb: Edge load balancers | TLS, Noise handshake [infra]
+push: Push service [compute]
+apns: APNs, FCM [external]
+sms: SMS gateway [external]
+
+group clients: Clients [external] {
+  alice: Alice | sender [external]
+  bob: Bob | recipient [external]
+  linked: Linked device | web, desktop [external]
+}
+group chat: Chat tier [compute] {
+  gw: Chat gateways | Erlang, 2M sockets each [compute]
+  router: Message router | per-user ordering [compute]
+  receipts: Receipts | sent, delivered, read [compute]
+  presence: Presence | last seen, typing [compute]
+  spam: Spam detection | metadata only [compute]
+  groupsvc: Group service | admins, invites [compute]
+}
+group state: State [storage] {
+  registry: Session registry | user to gateway [cylinder]
+  offline: Offline queue | encrypted, 30 days [cylinder]
+  blobs: Blob store | S3 [cylinder]
+  groupsdb: Group membership [cylinder]
+  keys: Key directory | prekey bundles [cylinder]
+  profiles: Profiles | name, photo, about [cylinder]
+}
+group media: Media [infra] {
+  upload: Media upload | encrypted blobs [api]
+  cdn: CDN | download by hash [infra]
+}
+group calls: Calls [infra] {
+  signal: Call signaling | offer, answer [api]
+  relay: Relay servers | TURN [infra]
+}
+group account: Accounts [compute] {
+  reg: Registration | phone + 6-digit code [api]
+  contacts: Contact sync | hashed numbers [compute]
+}
+
+alice -> lb
+bob -> lb
+linked -> lb
+lb -> gw: persistent socket
+gw -> router: send(to Bob)
+router -> registry: where is Bob?
+router -> gw: deliver if online
+router -> offline: store if offline
+gw -> receipts: delivered, read
+gw -> presence
+offline -> push: wake Bob
+push -> apns
+lb -> upload
+lb -> cdn
+upload -> blobs
+cdn -> blobs
+gw -> signal: call offer
+signal -> relay: allocate
+lb -> reg
+lb -> contacts
+reg -> sms
+contacts -> profiles
+router -> groupsvc: expand group
+groupsvc -> groupsdb
+router -> spam
+gw -> keys: prekeys

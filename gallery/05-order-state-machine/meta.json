@@ -1,0 +1,17 @@
+{
+  "dir": "05-order-state-machine",
+  "title": "E-commerce order lifecycle",
+  "type": "state",
+  "score": 87.7,
+  "nodes": 11,
+  "edges": 13,
+  "crossings": 0,
+  "width": 488,
+  "height": 1203,
+  "issues": null,
+  "layoutMs": 4.8,
+  "sourceTokens": 211,
+  "createTokens": 202,
+  "patches": [],
+  "notes": 0
+}

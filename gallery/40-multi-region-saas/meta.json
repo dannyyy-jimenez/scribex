@@ -1,0 +1,17 @@
+{
+  "dir": "40-multi-region-saas",
+  "title": "Multi-region SaaS platform (cell per region)",
+  "type": "flow",
+  "score": 69.3,
+  "nodes": 61,
+  "edges": 69,
+  "crossings": 30,
+  "width": 5137,
+  "height": 1379,
+  "issues": "issues: 30 crossings: consider direction: right, or splitting the diagram",
+  "layoutMs": 22.3,
+  "sourceTokens": 1291,
+  "createTokens": 1240,
+  "patches": [],
+  "notes": 0
+}

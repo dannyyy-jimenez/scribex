@@ -1,0 +1,28 @@
+title: Idempotent payment request with retry
+type: sequence
+
+client: Mobile app [external]
+group platform: Payments platform [compute] {
+  api: Payments API [api]
+  idem: Idempotency store | key to response, 24h [storage]
+  ledger: Charges service [compute]
+}
+psp: Card processor [external]
+
+client -> api: POST /charges (Idempotency-Key: k1)
+api -> idem: lock k1 (INSERT ... IF NOT EXISTS)
+idem -.-> api: acquired
+api -> ledger: create charge
+ledger -> psp: authorize $40
+psp -.-> ledger: approved
+ledger -.-> api: charge ch_9
+api -> idem: save response for k1
+api -.-> client: 200 lost (timeout) [error]
+note over client, api: the client cannot tell whether the charge happened
+client -> api: retry POST /charges (Idempotency-Key: k1) [highlight]
+api -> idem: lookup k1
+idem -.-> api: stored response
+api -.-> client: 200 charge ch_9 (replayed) [highlight]
+alt mismatch: same key, different body {
+  api -.-> client: 422 idempotency_error [error]
+}

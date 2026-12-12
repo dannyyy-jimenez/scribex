@@ -1,0 +1,36 @@
+{
+  "dir": "01-url-shortener",
+  "title": "URL shortener",
+  "type": "flow",
+  "score": 90,
+  "nodes": 10,
+  "edges": 9,
+  "crossings": 0,
+  "width": 1334,
+  "height": 496,
+  "issues": null,
+  "layoutMs": 3.1,
+  "sourceTokens": 193,
+  "createTokens": 71,
+  "patches": [
+    {
+      "msg": "add redirect path with cache",
+      "tokens": 62,
+      "fullTokens": 120,
+      "quality": "quality 92.2/100 · 6 nodes · 6 edges · 0 crossings · 990×298px"
+    },
+    {
+      "msg": "add id ranges and click analytics",
+      "tokens": 68,
+      "fullTokens": 177,
+      "quality": "quality 90/100 · 9 nodes · 9 edges · 0 crossings · 1274×496px"
+    },
+    {
+      "msg": "highlight hot path",
+      "tokens": 27,
+      "fullTokens": 193,
+      "quality": "quality 90/100 · 10 nodes · 9 edges · 0 crossings · 1334×496px"
+    }
+  ],
+  "notes": 1
+}

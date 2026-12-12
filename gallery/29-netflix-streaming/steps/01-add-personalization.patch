@@ -1,0 +1,11 @@
+group aws {
+  + reco: Personalization | rows, ranking [compute]
+  + artwork: Artwork service | per-member images [compute]
+  + search: Search [compute]
+  + ab: A/B testing | allocation [compute]
+  + evcache: EVCache | hot reads [db]
+}
++ zuul -> reco, search
++ reco -> artwork
++ reco -> ab
++ reco -> evcache

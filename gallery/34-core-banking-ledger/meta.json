@@ -1,0 +1,17 @@
+{
+  "dir": "34-core-banking-ledger",
+  "title": "Core banking ledger (double-entry)",
+  "type": "flow",
+  "score": 84.8,
+  "nodes": 24,
+  "edges": 23,
+  "crossings": 1,
+  "width": 2145,
+  "height": 988,
+  "issues": null,
+  "layoutMs": 6.1,
+  "sourceTokens": 446,
+  "createTokens": 428,
+  "patches": [],
+  "notes": 0
+}

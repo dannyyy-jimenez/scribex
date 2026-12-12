@@ -1,0 +1,29 @@
+title: Checkout and payment recovery
+direction: down
+
+group purchase: 1. Charge [api] {
+  shop: Storefront | submits order [external]
+  api: Checkout API | sets order key [api]
+  bank: Payment provider | charges card [external]
+}
+group recover: 2. Verify [infra] {
+  queue: Retry queue | waits 30 seconds [infra]
+  check: Status worker | looks up order key [compute highlight]
+}
+group finish: 3. Act [compute] {
+  ops: Manual review | investigates payment [error]
+  release: Inventory | releases hold [compute]
+  orders: Orders | marks order paid [compute]
+  db: Order ledger | stores payment [storage]
+  mail: Mailer | sends receipt [compute]
+}
+
+shop -> api -> bank
+bank -> orders: paid
+bank -> queue: timeout [error]
+bank -> release: declined [error]
+queue -> check
+check -> orders: paid
+check -> ops: unknown [error]
+check -> release: declined [error]
+orders -> db, mail

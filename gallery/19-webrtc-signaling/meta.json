@@ -1,0 +1,17 @@
+{
+  "dir": "19-webrtc-signaling",
+  "title": "WebRTC call setup with STUN and TURN",
+  "type": "sequence",
+  "score": 100,
+  "nodes": 6,
+  "edges": 18,
+  "crossings": 0,
+  "width": 1193,
+  "height": 1330,
+  "issues": null,
+  "layoutMs": 0.3,
+  "sourceTokens": 303,
+  "createTokens": 303,
+  "patches": [],
+  "notes": 1
+}

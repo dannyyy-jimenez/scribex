@@ -1,0 +1,15 @@
+group node2: Worker node 2 [compute] {
+  + kubelet2: kubelet [compute]
+  + proxy2: kube-proxy | iptables, IPVS [infra]
+  + cri2: containerd | CRI [infra]
+  + pod3: Pod | api-55d8 [compute]
+  + pod4: Pod | api-55d8 [compute]
+  + dns: CoreDNS | cluster DNS [infra]
+  + metrics: metrics-server [compute]
+}
++ api -> kubelet2: pod specs (watch)
++ kubelet2 -> cri2
++ cri2 -> pod3, dns
++ cri2 -> registry: pull image
++ cri2 -> metrics, pod4
++ api -> proxy2: endpoints (watch)

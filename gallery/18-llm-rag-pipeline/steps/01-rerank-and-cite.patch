@@ -1,0 +1,11 @@
+group query {
+  + qembed: Query embedding [compute]
+  + rerank: Reranker | cross-encoder, top 8 [compute]
+  + prompt: Prompt builder | context + citations [compute]
+}
+~ retriever: Retriever | top-k 40, filters
+- api -> retriever
+- retriever -> llm
++ api -> qembed -> retriever
++ retriever -> rerank -> prompt -> llm
+~ llm -> api: answer + sources

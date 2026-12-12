@@ -1,0 +1,17 @@
+{
+  "dir": "36-ecommerce-marketplace-platform",
+  "title": "E-commerce marketplace platform",
+  "type": "flow",
+  "score": 78.4,
+  "nodes": 61,
+  "edges": 66,
+  "crossings": 8,
+  "width": 3611,
+  "height": 2143,
+  "issues": null,
+  "layoutMs": 27.8,
+  "sourceTokens": 1135,
+  "createTokens": 1105,
+  "patches": [],
+  "notes": 0
+}

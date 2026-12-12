@@ -1,0 +1,16 @@
+group consumers {
+  + fraud: Fraud scoring | per order [compute]
+}
+group analytics: Analytics [storage] {
+  + flink: Flink | real-time metrics [compute]
+  + lake: Lakehouse | Iceberg [db]
+}
++ dlq: Dead letter topics | poison messages [error]
++ email: Email provider [external]
++ invdb: Inventory DB [db]
++ t_orders -> fraud
++ notify -> email
++ inv -> invdb
++ t_orders, t_pay -> flink
++ flink -> lake
++ pay, inv -> dlq [error]

@@ -1,0 +1,15 @@
+title: Socket.IO cluster with Redis adapter
+direction: down
+
+clients: Clients | browsers, mobile [external]
+lb: Load balancer | round robin [infra]
+group cluster: Cluster [compute] {
+  n1: Node 1 | rooms: chat:42 [compute]
+  n2: Node 2 | rooms: chat:42, chat:7 [compute]
+}
+pubsub: Redis Pub/Sub | adapter channel socket.io#/# [db]
+
+clients -> lb: WebSocket
+lb -> n1, n2
+n1 <-> pubsub
+n2 <-> pubsub

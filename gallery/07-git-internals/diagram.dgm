@@ -1,0 +1,27 @@
+direction: down
+title: Git object model
+
+head: HEAD | symbolic ref [api]
+main: refs/heads/main [api]
+tag: refs/tags/v1.0 [api]
+c3: "Commit c3 | \"fix login\"" [compute]
+c2: "Commit c2 | \"add login\"" [compute]
+c1: Commit c1 | root commit [compute]
+t3: Tree | / at c3 [infra]
+src: Tree | src/ [infra]
+readme: Blob | README.md [cylinder]
+login: Blob | src/login.ts [cylinder]
+util: Blob | src/util.ts [cylinder]
+
+head -> main
+main -> c3
+tag -> c2
+c3 -> c2: parent
+c2 -> c1: parent
+c3 -> t3: tree
+t3 -> readme
+t3 -> src
+src -> login
+src -> util
+
+note on readme: blobs are content-addressed: unchanged files are shared across commits

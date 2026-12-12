@@ -1,0 +1,23 @@
+title: Nightly processing
+direction: right
+a: Amber [api]
+b: Birch [api]
+c: Coral [compute]
+d: Delta [compute]
+e: Elm [compute]
+f: Flint [infra]
+g: Grove [infra]
+h: Hazel [storage]
+i: Indigo [storage]
+j: Juniper [external]
+k: Kite [external]
+l: Lumen [error]
+a -> c, d
+b -> d, e
+c -> f
+d -> f, g
+e -> g
+f -> h, i
+g -> i, l
+h -> j
+i -> j, k

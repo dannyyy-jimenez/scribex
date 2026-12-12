@@ -1,0 +1,26 @@
+direction: down
+title: Socket.IO cluster with Redis adapter
+
+clients: Clients | browsers, mobile [external]
+lb: Load balancer | sticky sessions (cookie) [infra]
+pubsub: Redis Pub/Sub | adapter channel socket.io#/# [cylinder]
+api: Order service | REST API [compute]
+emitter: Redis emitter | @socket.io/redis-emitter [api]
+
+group cluster: Cluster [compute] {
+  n1: Node 1 | rooms: chat:42 [compute]
+  n2: Node 2 | rooms: chat:42, chat:7 [compute]
+  n3: Node 3 | rooms: chat:7 [compute]
+}
+
+clients -> lb: WebSocket
+lb -> n1
+lb -> n2
+n1 <-> pubsub
+n2 <-> pubsub
+lb -> n3
+n3 <-> pubsub
+api -> emitter: "io.to(\"chat:42\").emit()"
+emitter -> pubsub: publish
+
+note on pubsub: every broadcast is published once and delivered to each node's local room members

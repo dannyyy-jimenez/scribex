@@ -1,0 +1,14 @@
+{
+  "name": "@scribex/render-svg",
+  "license": "MIT",
+  "version": "0.0.1",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@scribex/core": "workspace:*",
+    "@scribex/layout": "workspace:*"
+  }
+}

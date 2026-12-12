@@ -1,0 +1,30 @@
+{
+  "dir": "13-oauth-oidc-login",
+  "title": "OIDC login (authorization code)",
+  "type": "sequence",
+  "score": 100,
+  "nodes": 8,
+  "edges": 16,
+  "crossings": 0,
+  "width": 1216,
+  "height": 1208,
+  "issues": null,
+  "layoutMs": 0.2,
+  "sourceTokens": 320,
+  "createTokens": 246,
+  "patches": [
+    {
+      "msg": "add pkce and nonce",
+      "tokens": 105,
+      "fullTokens": 288,
+      "quality": "quality 100/100 · 8 nodes · 14 edges · 0 crossings · 1216×1094px"
+    },
+    {
+      "msg": "silent refresh and highlight",
+      "tokens": 51,
+      "fullTokens": 320,
+      "quality": "quality 100/100 · 8 nodes · 16 edges · 0 crossings · 1216×1208px"
+    }
+  ],
+  "notes": 2
+}

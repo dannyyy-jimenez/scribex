@@ -1,0 +1,17 @@
+{
+  "dir": "23-data-warehouse-elt",
+  "title": "ELT data warehouse",
+  "type": "flow",
+  "score": 90.4,
+  "nodes": 13,
+  "edges": 12,
+  "crossings": 0,
+  "width": 1861,
+  "height": 632,
+  "issues": null,
+  "layoutMs": 2.5,
+  "sourceTokens": 289,
+  "createTokens": 268,
+  "patches": [],
+  "notes": 0
+}

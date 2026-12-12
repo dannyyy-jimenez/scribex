@@ -1,0 +1,27 @@
+direction: down
+title: Ride lifecycle
+
+start [initial]
+requested: Requested | rider sets pickup [round, api]
+matching: Matching | offer to nearby drivers [round, compute]
+accepted: Driver assigned [round, compute]
+ontrip: On trip [round, compute]
+completed: Completed | fare charged [round, compute]
+done [final]
+arriving: Driver arriving | ETA updates [round, compute]
+nodrivers: No drivers [round, error]
+cancelled: Cancelled | fee if late [round, error]
+
+start -> requested
+requested -> matching: fare quote accepted
+matching -> accepted: driver accepts [highlight]
+ontrip -> completed: drop-off [highlight]
+completed -> done
+accepted -> arriving: en route
+arriving -> ontrip: rider picked up [highlight]
+matching -> nodrivers: 3 offers expired [error]
+accepted -> cancelled: rider cancels [error]
+arriving -> cancelled: no-show 5 min [error]
+nodrivers -> done
+cancelled -> done
+accepted -> matching: driver cancels

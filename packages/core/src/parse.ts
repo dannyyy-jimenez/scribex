@@ -1,0 +1,485 @@
+import {
+  type Arrow, type Diagnostic, type Doc, type Line, type Op, type Shape,
+  DIRECTION_ALIASES, META_KEYS, ROLE_ALIASES, SHAPE_ALIASES, emptyDoc,
+} from './types.ts';
+import { apply } from './apply.ts';
+import { closest, slug } from './util.ts';
+
+export type Mode = 'doc' | 'patch';
+export interface ParseResult {
+  ops: Op[];
+  diagnostics: Diagnostic[];
+  /** `@base <hash>` header in patches. */
+  base?: string;
+}
+
+const ID_RE = /^[A-Za-z0-9_][\w.-]*$/;
+const ARROW_RE = /<?(?:={2,}|-\.+-|-{2,}|\.{2,}|-)>?/y;
+const RAW_EDGE_ID = /^([\w.-]+)->([\w.-]+)(#\d+)?$/;
+const FLAGS = new Set(['dashed', 'dotted', 'thick', 'solid', 'bold', 'highlight']);
+const STYLE_KEYS = new Set(['value', 'column', 'x', 'y', 'fill', 'stroke', 'color', 'width', 'opacity', 'parent', 'group', 'role', 'pin', 'side', 'after', 'in', 'frame']);
+const FRAME_KINDS = new Set(['loop', 'alt', 'opt', 'par', 'critical', 'break']);
+const NOTE_SIDES: Record<string, string | undefined> = { on: undefined, over: 'over', 'left of': 'left', 'right of': 'right', above: 'top', below: 'bottom' };
+const NOTE_RE = /^note\s+(?:([A-Za-z0-9_][\w.-]*)\s+)?(on|over|left of|right of|above|below)\s+([^:]+):(.*)$/i;
+const IGNORED_MERMAID = /^(classDef|class|style|linkStyle|click|accTitle|accDescr)\b/;
+
+interface ArrowTok { line: Line; arrow: Arrow; reverse: boolean; label?: string }
+interface Endpoint { id: string; label?: string; shape?: Shape; explicit: boolean }
+
+function parseArrow(tok: string): ArrowTok | null {
+  const left = tok.startsWith('<'), right = tok.endsWith('>');
+  const body = tok.slice(left ? 1 : 0, right ? -1 : undefined);
+  if (!left && !right && body.length < 2) return null; // a lone '-' inside an id
+  if (body === '-' && !left && !right) return null;
+  const line: Line = body.includes('.') ? 'dashed' : body.startsWith('=') ? 'thick' : 'solid';
+  if (left && right) return { line, arrow: 'both', reverse: false };
+  if (left) return { line, arrow: 'end', reverse: true };
+  if (right) return { line, arrow: 'end', reverse: false };
+  return { line, arrow: 'none', reverse: false };
+}
+
+export function unquote(s: string): string {
+  s = s.trim();
+  if (s.length >= 2 && s[0] === '"' && s[s.length - 1] === '"') {
+    try { return JSON.parse(s); } catch { return s.slice(1, -1); }
+  }
+  return s.replace(/\\n/g, '\n');
+}
+
+function escaped(text: string, i: number) {
+  let n = 0;
+  while (text[--i] === '\\') n++;
+  return n % 2 === 1;
+}
+
+function stripComment(line: string): string {
+  let q = false;
+  for (let i = 0; i < line.length; i++) {
+    const c = line[i];
+    if (c === '"' && !escaped(line, i)) q = !q;
+    else if (!q) {
+      if (c === '#' && (i === 0 || line[i - 1] === ' ' || line[i - 1] === '\t')) return line.slice(0, i);
+      if ((c === '%' && line[i + 1] === '%') || (c === '/' && line[i + 1] === '/' && (i === 0 || /\s/.test(line[i - 1]))))
+        return line.slice(0, i);
+    }
+  }
+  return line;
+}
+
+/** Splits `text [a, b=c]` into text and attr list; only when '[' is preceded by whitespace. */
+function splitAttrs(text: string): { text: string; attrs?: string } {
+  const t = text.trimEnd();
+  if (!t.endsWith(']')) return { text: t };
+  let depth = 0, q = false;
+  for (let i = t.length - 1; i >= 0; i--) {
+    const c = t[i];
+    if (c === '"' && !escaped(t, i)) q = !q;
+    if (q) continue;
+    if (c === ']') depth++;
+    else if (c === '[' && --depth === 0) {
+      if (i === 0 || /\s/.test(t[i - 1])) return { text: t.slice(0, i).trimEnd(), attrs: t.slice(i + 1, -1) };
+      return { text: t };
+    }
+  }
+  return { text: t };
+}
+
+const MERMAID_SHAPE: [RegExp, Shape][] = [
+  [/^([\w.-]+)\(\[(.*)\]\)$/, 'pill'],
+  [/^([\w.-]+)\[\((.*)\)\]$/, 'cylinder'],
+  [/^([\w.-]+)\(\((.*)\)\)$/, 'circle'],
+  [/^([\w.-]+)\{\{(.*)\}\}$/, 'hexagon'],
+  [/^([\w.-]+)\[(.*)\]$/, 'box'],
+  [/^([\w.-]+)\((.*)\)$/, 'round'],
+  [/^([\w.-]+)\{(.*)\}$/, 'diamond'],
+  [/^([\w.-]+)>(.*)\]$/, 'note'],
+];
+
+function parseEndpoint(raw: string): Endpoint {
+  const t = raw.trim();
+  if (t.startsWith('"')) {
+    const label = unquote(t);
+    // a quoted valid id (used to escape reserved words) is just an id
+    return ID_RE.test(label) ? { id: label, explicit: false } : { id: slug(label), label, explicit: true };
+  }
+  for (const [re, shape] of MERMAID_SHAPE) {
+    const m = re.exec(t);
+    if (m) return { id: m[1], label: unquote(m[2]), shape, explicit: true };
+  }
+  if (ID_RE.test(t)) return { id: t, explicit: false };
+  return { id: slug(t), label: t, explicit: false };
+}
+
+interface Tok { kind: 'text' | 'arrow' | 'colon'; text: string; arrow?: ArrowTok; pos: number }
+
+/** Top-level tokenizer: splits on arrows and the first colon, respecting quotes and brackets. */
+function tokenize(line: string): Tok[] {
+  const toks: Tok[] = [];
+  let cur = '', start = 0, depth = 0, q = false;
+  const flush = () => { toks.push({ kind: 'text', text: cur, pos: start }); cur = ''; };
+  for (let i = 0; i < line.length; ) {
+    const c = line[i];
+    if (q) { cur += c; if (c === '"' && !escaped(line, i)) q = false; i++; continue; }
+    if (c === '"') { q = true; cur += c; i++; continue; }
+    if ('[({'.includes(c)) depth++;
+    else if ('])}'.includes(c)) depth = Math.max(0, depth - 1);
+    if (depth === 0) {
+      if (c === ':') {
+        flush();
+        toks.push({ kind: 'colon', text: line.slice(i + 1), pos: i });
+        return toks;
+      }
+      if (c === '-' || c === '<' || c === '=' || c === '.') {
+        ARROW_RE.lastIndex = i;
+        const m = ARROW_RE.exec(line);
+        const a = m && parseArrow(m[0]);
+        if (a && m) {
+          flush();
+          let j = i + m[0].length;
+          // mermaid pipe label: -->|text|
+          if (line[j] === '|') {
+            const k = line.indexOf('|', j + 1);
+            if (k > 0) { a.label = unquote(line.slice(j + 1, k)); j = k + 1; }
+          }
+          toks.push({ kind: 'arrow', text: m[0], arrow: a, pos: i });
+          i = j; start = j;
+          continue;
+        }
+      }
+    }
+    cur += c; i++;
+  }
+  flush();
+  return toks;
+}
+
+function splitTop(text: string, sep: string): string[] {
+  const out: string[] = [];
+  let cur = '', depth = 0, q = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (c === '"' && !escaped(text, i)) q = !q;
+    if (!q) {
+      if ('[({'.includes(c)) depth++;
+      else if ('])}'.includes(c)) depth--;
+      else if (c === sep && depth === 0) { out.push(cur); cur = ''; continue; }
+    }
+    cur += c;
+  }
+  out.push(cur);
+  return out.map(s => s.trim()).filter(Boolean);
+}
+
+export function parseOps(text: string, mode: Mode = 'doc', known?: Doc): ParseResult {
+  const ops: Op[] = [];
+  // label -> id, so `Web App -> api` reuses a node declared as `web: Web App`
+  const byLabel = new Map<string, string>();
+  if (known) for (const n of known.nodes.values()) byLabel.set(n.label.toLowerCase(), n.id);
+  const resolve = (e: Endpoint): Endpoint => {
+    if (e.explicit || e.label === undefined) return e;
+    const id = byLabel.get(e.label.toLowerCase());
+    return id ? { id, explicit: false } : e;
+  };
+  const remember = (op: Op) => { if (op.op === 'put_node' && op.label !== undefined && !op.implicit) byLabel.set(op.label.toLowerCase(), op.id); };
+  const diagnostics: Diagnostic[] = [];
+  const edgeCount = new Map<string, number>();
+  const stack: string[] = [];
+  const frames = new Set<string>();
+  const frameKind = new Map<string, string>(), frameParent = new Map<string, string | undefined>();
+  const used = new Set<string>(known ? [...known.nodes.keys(), ...known.groups.keys()] : []);
+  let sequence = known?.meta.type === 'sequence';
+  let lastEdge = known ? [...known.edges.keys()].pop() : undefined;
+  const fresh = (prefix: string) => { let k = 1; while (used.has(prefix + k)) k++; used.add(prefix + k); return prefix + k; };
+  const nodeGroup = () => { for (let i = stack.length - 1; i >= 0; i--) if (!frames.has(stack[i])) return stack[i]; return undefined; };
+  const frameTop = () => (stack.length && frames.has(stack[stack.length - 1]) ? stack[stack.length - 1] : undefined);
+  const openFrame = (kind: string, body: string, parent: string | undefined) => {
+    const ci = body.indexOf(':');
+    let id: string | undefined, label = body.trim();
+    if (ci > 0 && ID_RE.test(body.slice(0, ci).trim())) { id = body.slice(0, ci).trim(); label = body.slice(ci + 1).trim(); }
+    id ??= fresh(kind);
+    used.add(id); frames.add(id); frameKind.set(id, kind); frameParent.set(id, parent);
+    const op: Extract<Op, { op: 'put_group' }> = { op: 'put_group', id, label: unquote(label), style: { frame: kind } };
+    if (parent) op.parent = parent;
+    ops.push(op);
+    stack.push(id);
+  };
+  let base: string | undefined;
+  const lines = text.split(/\r?\n/);
+
+  for (let ln = 0; ln < lines.length; ln++) {
+    const lineNo = ln + 1;
+    const err = (message: string, hint?: string, severity: Diagnostic['severity'] = 'error') =>
+      diagnostics.push({ line: lineNo, col: 1, severity, message, hint });
+    let s = stripComment(lines[ln]).trim();
+    if (!s) continue;
+
+    // --- headers and structure ---
+    if (s.startsWith('@base')) { base = s.slice(5).trim(); continue; }
+    const mh = /^(graph|flowchart)\b\s*(\w+)?\s*;?$/i.exec(s);
+    if (mh) { if (mh[2]) setDirection(mh[2], ops, err); continue; }
+    if (IGNORED_MERMAID.test(s)) { err(`ignored unsupported statement '${s.split(/\s/)[0]}'`, undefined, 'warning'); continue; }
+    // --- sequence frames: loop/alt/opt/par/critical/break { ... } else|and ... { ... } ---
+    const mcont = /^\}?\s*(else|and)\b\s*(.*?)\s*\{?$/i.exec(s);
+    if (mcont && (s.startsWith('}') || /^(else|and)\b/i.test(s)) && frameTop()) {
+      const prev = stack.pop()!;
+      // `else`/`and` sections belong to the frame that opened the first section
+      const owner = frameKind.get(prev) === 'else' || frameKind.get(prev) === 'and' ? frameParent.get(prev) : prev;
+      openFrame(mcont[1].toLowerCase(), mcont[2], owner);
+      continue;
+    }
+    const mframe = /^(loop|alt|opt|par|critical|break)\s+(.*?)\s*\{$/i.exec(s);
+    if (mframe) { openFrame(mframe[1].toLowerCase(), mframe[2], frameTop()); continue; }
+    if (s === '}' || s === 'end') {
+      if (!stack.length) err(`unmatched '${s}'`); else stack.pop();
+      continue;
+    }
+
+    let del = false;
+    if (s.startsWith('- ')) {
+      if (mode === 'doc') { err("'-' (delete) is only valid in patches"); continue; }
+      del = true; s = s.slice(2).trim();
+    } else if (s.startsWith('+ ') || s.startsWith('~ ')) s = s.slice(2).trim();
+    s = s.replace(/;$/, '').replace(/→/g, '->').replace(/←/g, '<-').replace(/↔/g, '<->');
+
+    // --- sticky notes: note [id] on|over|left of|right of|above|below <targets>: text [attrs] ---
+    const mn = NOTE_RE.exec(s);
+    if (mn) {
+      const targets = splitTop(mn[3], ',').map(t => resolve(parseEndpoint(t)).id);
+      if (del) { if (mn[1]) ops.push({ op: 'del_node', id: mn[1] }); else err('delete a note by its id', "write '- <note id>'"); continue; }
+      const sp = splitAttrs(mn[4]);
+      const id = mn[1] ?? fresh('note');
+      used.add(id);
+      const style: Record<string, string | null> = { pin: targets.join(',') };
+      const side = NOTE_SIDES[mn[2].toLowerCase().replace(/\s+/g, ' ')];
+      if (side) style.side = side;
+      if (sequence && lastEdge && (mode === 'doc' || !mn[1])) style.after = lastEdge;
+      const op: Extract<Op, { op: 'put_node' }> = { op: 'put_node', id, label: unquote(sp.text), shape: 'note', style };
+      const g = nodeGroup();
+      if (g) op.group = g;
+      if (sp.attrs) applyAttrs(sp.attrs, op, err, 'node');
+      ops.push(op);
+      continue;
+    }
+
+    // --- groups ---
+    const mg = /^(group|subgraph)\s+(.*)$/i.exec(s);
+    if (mg) {
+      let body = mg[2].trim();
+      const block = body.endsWith('{') || mg[1].toLowerCase() === 'subgraph';
+      body = body.replace(/\{$/, '').trim();
+      const { text: gt, attrs } = splitAttrs(body);
+      let id: string, label: string | undefined;
+      const ci = gt.indexOf(':');
+      if (ci > 0) { id = gt.slice(0, ci).trim(); label = unquote(gt.slice(ci + 1)); }
+      else { const e = parseEndpoint(gt); id = e.id; label = e.label; }
+      if (!ID_RE.test(id)) { err(`invalid group id '${id}'`, `use something like '${slug(id)}'`); continue; }
+      if (del) { ops.push({ op: 'del_group', id }); continue; }
+      used.add(id);
+      const op: Extract<Op, { op: 'put_group' }> = { op: 'put_group', id };
+      if (label !== undefined) op.label = label;
+      if (stack.length) op.parent = stack[stack.length - 1];
+      if (attrs) for (const a of splitTop(attrs, ',').flatMap(x => (x.includes('=') ? [x] : x.trim().split(/\s+/).filter(Boolean)))) {
+        const [k, v] = a.split('=').map(x => x.trim());
+        if (k === 'parent') op.parent = v || null;
+        else if (v === '' && STYLE_KEYS.has(k)) (op.style ??= {})[k] = null;
+        else if (k === 'frame' && v) { (op.style ??= {}).frame = v; frames.add(id); }
+        else if (v === undefined && ROLE_ALIASES[k.toLowerCase()]) (op.style ??= {}).role = ROLE_ALIASES[k.toLowerCase()];
+        else if (v === undefined && FLAGS.has(k.toLowerCase())) (op.style ??= {})[k.toLowerCase()] = 'true';
+        else if (v === undefined && k[0] === '-' && FLAGS.has(k.slice(1).toLowerCase())) (op.style ??= {})[k.slice(1).toLowerCase()] = null;
+        else if (v === undefined) err(`unknown group flag '${k}'`, 'groups take a role (external, infra, compute, storage, api, error), dashed, highlight, or parent=<id>');
+        else if (k === 'role' && v && !ROLE_ALIASES[v.toLowerCase()]) err(`unknown role '${v}'`, `use one of: external, infra, compute, storage, api, error`);
+        else (op.style ??= {})[k] = k === 'role' && v ? ROLE_ALIASES[v.toLowerCase()] : v || null;
+      }
+      ops.push(op);
+      if (block) stack.push(id);
+      continue;
+    }
+
+    // --- meta ---
+    // `key: value`, or bare `direction LR`; `title -> x` stays an edge to a node named title
+    const mm = /^([A-Za-z]+)\s*(?:(?::|=(?![=>]))\s*(.*)|\s+(\w+)|)$/.exec(s);
+    if (mm && (META_KEYS as readonly string[]).includes(mm[1].toLowerCase()) && (mm[2] !== undefined || mm[3] !== undefined || del)) {
+      const key = mm[1].toLowerCase(), val = mm[2] ?? mm[3] ?? '';
+      if (del) { ops.push({ op: 'set_meta', key, value: null }); continue; }
+      if (key === 'direction') setDirection(val, ops, err);
+      else ops.push({ op: 'set_meta', key, value: unquote(val) });
+      if (key === 'type') sequence = unquote(val) === 'sequence';
+      continue;
+    }
+
+    // --- deletes ---
+    if (del) {
+      const raw = RAW_EDGE_ID.exec(s.replace(/\s+/g, ''));
+      if (raw) { ops.push({ op: 'del_edge', id: s.replace(/\s+/g, '') }); continue; }
+      const toks = tokenize(s);
+      if (toks.some(t => t.kind === 'arrow')) {
+        const ends = toks.filter(t => t.kind === 'text');
+        const arrows = toks.filter(t => t.kind === 'arrow');
+        for (let k = 0; k < arrows.length; k++)
+          for (const a of splitTop(ends[k].text, ','))
+            for (const b of splitTop(ends[k + 1]?.text ?? '', ',')) {
+              let f = resolve(parseEndpoint(a)).id, t = resolve(parseEndpoint(b)).id;
+              if (arrows[k].arrow!.reverse) [f, t] = [t, f];
+              ops.push({ op: 'del_edge', id: `${f}->${t}` });
+            }
+      } else for (const part of splitTop(s, ',')) ops.push({ op: 'del_node', id: resolve(parseEndpoint(part)).id });
+      continue;
+    }
+
+    const group = nodeGroup();
+    const frame = frameTop();
+    const toks = tokenize(s);
+    const firstArrow = toks.findIndex(t => t.kind === 'arrow');
+
+    // --- node statement ---
+    if (firstArrow < 0) {
+      const colon = toks.find(t => t.kind === 'colon');
+      let id: string, label: string | undefined, shape: Shape | undefined, attrs: string | undefined;
+      if (colon) {
+        const idPart = toks[0].text.trim();
+        const sp = splitAttrs(colon.text);
+        attrs = sp.attrs;
+        label = unquote(sp.text);
+        const e = parseEndpoint(idPart);
+        id = e.id; shape = e.shape;
+        if (!ID_RE.test(idPart) && !e.explicit) err(`'${idPart}' is not a valid id`, `ids use letters, digits, _ . - ; try '${slug(idPart)}'`, 'warning');
+      } else {
+        const sp = splitAttrs(s);
+        attrs = sp.attrs;
+        const e = parseEndpoint(sp.text);
+        id = e.id; label = e.label; shape = e.shape;
+        if (label !== undefined && !e.explicit && byLabel.has(label.toLowerCase())) { id = byLabel.get(label.toLowerCase())!; label = undefined; }
+      }
+      const op: Extract<Op, { op: 'put_node' }> = { op: 'put_node', id };
+      if (label !== undefined) op.label = label;
+      if (shape) op.shape = shape;
+      if (group) op.group = group;
+      if (attrs) applyAttrs(attrs, op, err, 'node');
+      ops.push(op);
+      used.add(id);
+      remember(op);
+      continue;
+    }
+
+    // --- edge statement ---
+    let edgeLabel: string | null | undefined;
+    let edgeAttrs: string | undefined;
+    const colon = toks.find(t => t.kind === 'colon');
+    if (colon) {
+      const sp = splitAttrs(colon.text);
+      edgeAttrs = sp.attrs;
+      edgeLabel = sp.text.trim() === '' ? (mode === 'patch' ? null : undefined) : unquote(sp.text);
+    }
+    const ends = toks.filter(t => t.kind === 'text');
+    const arrows = toks.filter(t => t.kind === 'arrow').map(t => t.arrow!);
+    if (!colon) {
+      const sp = splitAttrs(ends[ends.length - 1].text);
+      ends[ends.length - 1] = { ...ends[ends.length - 1], text: sp.text };
+      edgeAttrs = sp.attrs;
+    }
+    if (ends.length !== arrows.length + 1 || ends.some(e => !e.text.trim())) {
+      err('edge is missing an endpoint', "write edges as 'a -> b' or 'a -> b: label'");
+      continue;
+    }
+    // `a -> b#2` addresses the second a->b edge (sequence messages repeat pairs)
+    let nth: string | undefined;
+    const lastEnd = ends[ends.length - 1];
+    const mnth = /^(.*?)#(\d+)\s*$/.exec(lastEnd.text);
+    if (mnth && !mnth[1].includes(',')) { nth = mnth[2]; ends[ends.length - 1] = { ...lastEnd, text: mnth[1] }; }
+    const groups = ends.map(e => splitTop(e.text, ',').map(x => resolve(parseEndpoint(x))));
+    for (const g of groups) for (const e of g) {
+      const op: Extract<Op, { op: 'put_node' }> = { op: 'put_node', id: e.id };
+      if (e.label !== undefined) op.label = e.label;
+      if (e.shape) op.shape = e.shape;
+      if (!e.explicit) op.implicit = true;
+      if (group) op.group = group;
+      ops.push(op);
+      used.add(e.id);
+      if (e.explicit) remember(op);
+      else if (e.label !== undefined) byLabel.set(e.label.toLowerCase(), e.id);
+    }
+    for (let k = 0; k < arrows.length; k++) {
+      const a = arrows[k];
+      const last = k === arrows.length - 1;
+      for (const f of groups[k]) for (const t of groups[k + 1]) {
+        const [from, to] = a.reverse ? [t.id, f.id] : [f.id, t.id];
+        const key = `${from}->${to}`;
+        let id = key;
+        if (nth && last && nth !== '1') { id = `${key}#${nth}`; edgeCount.set(key, Math.max(edgeCount.get(key) ?? 0, +nth)); }
+        else if (mode === 'doc') {
+          const n = (edgeCount.get(key) ?? 0) + 1;
+          edgeCount.set(key, n);
+          if (n > 1) id = `${key}#${n}`;
+        }
+        const op: Extract<Op, { op: 'put_edge' }> = { op: 'put_edge', id, from, to, line: a.line, arrow: a.arrow };
+        const lbl = a.label ?? (last ? edgeLabel : undefined);
+        if (lbl !== undefined) op.label = lbl;
+        if (edgeAttrs && last) applyAttrs(edgeAttrs, op, err, 'edge');
+        if (frame && op.style?.in === undefined) (op.style ??= {}).in = frame;
+        ops.push(op);
+        lastEdge = id;
+      }
+    }
+  }
+  if (stack.length) diagnostics.push({ line: lines.length, col: 1, severity: 'error', message: `unclosed group '${stack[stack.length - 1]}'`, hint: "close it with '}'" });
+  return { ops, diagnostics, base };
+}
+
+function setDirection(v: string, ops: Op[], err: (m: string, h?: string) => void) {
+  const d = DIRECTION_ALIASES[v.trim().toLowerCase()];
+  if (d) ops.push({ op: 'set_meta', key: 'direction', value: d });
+  else err(`unknown direction '${v.trim()}'`, 'use down, right, up or left');
+}
+
+function applyAttrs(
+  attrs: string,
+  op: Extract<Op, { op: 'put_node' | 'put_edge' }>,
+  err: (m: string, h?: string) => void,
+  kind: 'node' | 'edge',
+) {
+  // bare words may also be space-separated: [pill compute] == [pill, compute]
+  const parts = splitTop(attrs, ',').flatMap(a => (a.includes('=') ? [a] : a.trim().split(/\s+/).filter(Boolean)));
+  for (const a of parts) {
+    const eq = a.indexOf('=');
+    if (eq >= 0) {
+      const k = a.slice(0, eq).trim(), v = unquote(a.slice(eq + 1));
+      if (k === 'group' && op.op === 'put_node') { op.group = v || null; continue; }
+      if (k === 'shape' && op.op === 'put_node') { setShape(v, op, err); continue; }
+      if (k === 'role') {
+        if (v && !ROLE_ALIASES[v.toLowerCase()]) { err(`unknown role '${v}'`, 'use one of: external, infra, compute, storage, api, error'); continue; }
+        (op.style ??= {}).role = v ? ROLE_ALIASES[v.toLowerCase()] : null;
+        continue;
+      }
+      if (!STYLE_KEYS.has(k)) err(`unknown attribute '${k}'`, closest(k, STYLE_KEYS) ? `did you mean '${closest(k, STYLE_KEYS)}'?` : undefined);
+      (op.style ??= {})[k] = v === '' ? null : v;
+      continue;
+    }
+    const w = a.trim().toLowerCase();
+    if (kind === 'edge' && (w === 'dashed' || w === 'dotted')) { (op as any).line = 'dashed'; continue; }
+    if (kind === 'edge' && (w === 'thick' || w === 'solid')) { (op as any).line = w; continue; }
+    if (kind === 'node' && SHAPE_ALIASES[w]) { setShape(w, op as any, err); continue; }
+    if (ROLE_ALIASES[w]) { (op.style ??= {}).role = ROLE_ALIASES[w]; continue; }
+    if (FLAGS.has(w)) { (op.style ??= {})[w] = 'true'; continue; }
+    if (w[0] === '-' && FLAGS.has(w.slice(1))) { (op.style ??= {})[w.slice(1)] = null; continue; } // ~ api [-highlight]
+    const options = kind === 'node' ? [...Object.keys(SHAPE_ALIASES), ...FLAGS, ...Object.keys(ROLE_ALIASES)] : [...FLAGS, ...Object.keys(ROLE_ALIASES)];
+    const c = closest(w, options);
+    err(`unknown ${kind === 'node' ? 'shape or flag' : 'flag'} '${w}'`, c ? `did you mean '${c}'?` : undefined);
+  }
+}
+
+function setShape(v: string, op: Extract<Op, { op: 'put_node' }>, err: (m: string, h?: string) => void) {
+  const sh = SHAPE_ALIASES[v.toLowerCase()];
+  if (sh) op.shape = sh;
+  else { const c = closest(v, Object.keys(SHAPE_ALIASES)); err(`unknown shape '${v}'`, c ? `did you mean '${c}'?` : undefined); }
+}
+
+/** Parse a full document. Never throws; check `diagnostics`. */
+export function parse(text: string): { doc: Doc; diagnostics: Diagnostic[] } {
+  const { ops, diagnostics } = parseOps(text, 'doc');
+  const doc = emptyDoc();
+  apply(doc, ops);
+  return { doc, diagnostics };
+}
+
+/** Alias of `parse`, kept for code written against the tree-shaking API. */
+export const parseDoc = parse;

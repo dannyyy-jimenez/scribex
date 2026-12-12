@@ -1,0 +1,34 @@
+direction: right
+title: ELT data warehouse
+
+fivetran: Ingestion | Fivetran, Airbyte [infra]
+airflow: Orchestrator | Airflow: sync, dbt build [infra]
+bi: BI | Looker [external]
+reverse: Reverse ETL | Hightouch [compute]
+crm: CRM | enriched accounts [external]
+
+group sources: Sources [external] {
+  pg: App Postgres | CDC [cylinder]
+  sf: Salesforce | CRM objects [external]
+  stripe: Stripe | charges, payouts [external]
+  events: Product events | Segment [external]
+}
+group wh: Snowflake [storage] {
+  raw: Raw | 1:1 source tables [cylinder]
+  stg: Staging | dbt: typed, deduped [cylinder]
+  tests: Data tests | unique, not null, freshness [compute]
+  marts: Marts | dbt: facts, dims [cylinder]
+}
+
+pg -> fivetran
+sf -> fivetran
+stripe -> fivetran
+events -> fivetran
+fivetran -> raw: load
+raw -> stg: dbt run
+stg -> tests: dbt test
+tests -> marts: pass
+airflow -> fivetran: sync
+marts -> bi
+marts -> reverse
+reverse -> crm

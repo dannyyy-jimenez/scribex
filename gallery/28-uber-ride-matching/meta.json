@@ -1,0 +1,17 @@
+{
+  "dir": "28-uber-ride-matching",
+  "title": "Ride matching (Uber-style marketplace)",
+  "type": "flow",
+  "score": 73.6,
+  "nodes": 25,
+  "edges": 28,
+  "crossings": 7,
+  "width": 2375,
+  "height": 1293,
+  "issues": null,
+  "layoutMs": 10.4,
+  "sourceTokens": 539,
+  "createTokens": 533,
+  "patches": [],
+  "notes": 0
+}

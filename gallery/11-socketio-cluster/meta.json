@@ -1,0 +1,30 @@
+{
+  "dir": "11-socketio-cluster",
+  "title": "Socket.IO cluster with Redis adapter",
+  "type": "flow",
+  "score": 94.1,
+  "nodes": 9,
+  "edges": 9,
+  "crossings": 0,
+  "width": 825,
+  "height": 643,
+  "issues": null,
+  "layoutMs": 5,
+  "sourceTokens": 228,
+  "createTokens": 124,
+  "patches": [
+    {
+      "msg": "sticky sessions and third node",
+      "tokens": 47,
+      "fullTokens": 158,
+      "quality": "quality 90.5/100 · 6 nodes · 7 edges · 0 crossings · 616×536px"
+    },
+    {
+      "msg": "emit from rest api",
+      "tokens": 70,
+      "fullTokens": 228,
+      "quality": "quality 94.1/100 · 9 nodes · 9 edges · 0 crossings · 825×643px"
+    }
+  ],
+  "notes": 1
+}

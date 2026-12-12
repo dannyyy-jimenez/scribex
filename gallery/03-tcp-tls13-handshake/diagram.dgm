@@ -1,0 +1,23 @@
+title: TCP and TLS 1.3 handshake
+type: sequence
+
+client: Client | browser [external]
+
+group edge: Edge [infra] {
+  lb: Load balancer | TLS termination [infra]
+}
+group dc: Origin [compute] {
+  app: App server | HTTP/1.1 [compute]
+}
+
+client -> lb: SYN
+lb -.-> client: SYN-ACK
+note over client, lb: 1 RTT: TCP established
+client -> lb: ACK + ClientHello (key_share, SNI)
+lb -.-> client: ServerHello + {Certificate, CertificateVerify, Finished}
+client -> client: verify chain, derive keys
+note right of client: 1 RTT for TLS 1.3 (TLS 1.2 needs 2)
+client -> lb: {Finished} + GET / [highlight]
+lb -> app: GET / (plain, private network)
+app -.-> lb: 200 OK
+lb -.-> client: 200 OK (encrypted)

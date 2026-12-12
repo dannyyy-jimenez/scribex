@@ -1,0 +1,5 @@
+group merchant {
+  + db: Orders DB | idempotency keys, event ids [db]
+}
+~ backend -> api: POST /payment_intents (Idempotency-Key)
++ fulfil -> db: mark paid once

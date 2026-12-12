@@ -1,0 +1,17 @@
+{
+  "dir": "10-circuit-breaker",
+  "title": "Circuit breaker",
+  "type": "state",
+  "score": 83.9,
+  "nodes": 5,
+  "edges": 6,
+  "crossings": 0,
+  "width": 862,
+  "height": 318,
+  "issues": null,
+  "layoutMs": 1.1,
+  "sourceTokens": 124,
+  "createTokens": 121,
+  "patches": [],
+  "notes": 1
+}

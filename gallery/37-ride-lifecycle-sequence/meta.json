@@ -1,0 +1,17 @@
+{
+  "dir": "37-ride-lifecycle-sequence",
+  "title": "Ride lifecycle, request to receipt (Uber-style)",
+  "type": "sequence",
+  "score": 100,
+  "nodes": 10,
+  "edges": 44,
+  "crossings": 0,
+  "width": 1972,
+  "height": 2538,
+  "issues": null,
+  "layoutMs": 0.3,
+  "sourceTokens": 558,
+  "createTokens": 558,
+  "patches": [],
+  "notes": 0
+}

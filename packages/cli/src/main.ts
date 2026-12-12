@@ -1,0 +1,201 @@
+#!/usr/bin/env node
+import { fileURLToPath } from 'node:url';
+import { readFileSync, writeFileSync, existsSync, mkdirSync, appendFileSync } from 'node:fs';
+import { join } from 'node:path';
+import {
+  HLC, commit, diffText, emptyDoc, frames, outline, query, parse, parseOps, patchText, print, replay, versionOf,
+  type Commit, type Doc,
+} from '@scribex/core';
+import { layout, membershipOf, quality, readingHints, type Direction, type Scene } from '@scribex/layout';
+import { renderSvg } from '@scribex/render-svg';
+import { toMermaid } from './mermaid.ts';
+
+const HELP = `scribex — diagrams as code that agents can query (also runs as dgm)
+
+  scribex render <file|-> [-o out.png|.svg|.json] [--theme light|dark] [--direction down|right|up|left] [--scale 2] [--plain] [--prev old.json] [--compare old.dgm]
+  scribex render <file|-> --mermaid [-o out.mmd]   Mermaid source with the same content (roles as classDef)
+  scribex fmt <file> [-w]                 print canonical form (or rewrite in place)
+  scribex lint <file> [--json]            syntax diagnostics + layout quality report
+  scribex outline <file>                  compact node list for agents
+  scribex query <file> impact|depends <id,...> [--avoid ids] [--depth n]    what breaks / what it needs
+  scribex query <file> path|between <from,...> <to,...> [--avoid ids]      routes between nodes (ids or groups)
+  scribex query <file> cycles                                              loops of mutual dependency
+  scribex diff <a> <b>                    semantic patch from a to b (with @base guard)
+  scribex patch <base> <patch|-> [-o out] [--force]
+  scribex commit <log.jsonl> <patch|-> [--actor name] [-m msg]   append to an op log
+  scribex replay <log.jsonl> [--at key|--step n] [-o out] [--frames dir]
+  scribex history <log.jsonl>
+`;
+
+function args(argv: string[]) {
+  const pos: string[] = [];
+  const flags: Record<string, string | true> = {};
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (a === '--plain') flags[a.slice(2)] = true;
+    else if (a.startsWith('--')) { const n = argv[i + 1]; if (n !== undefined && !n.startsWith('-')) { flags[a.slice(2)] = n; i++; } else flags[a.slice(2)] = true; }
+    else if (a === '-o' || a === '-m') flags[a.slice(1)] = argv[++i];
+    else if (a === '-w') flags.w = true;
+    else pos.push(a);
+  }
+  return { pos, flags };
+}
+const read = (f: string) => (f === '-' ? readFileSync(0, 'utf8') : readFileSync(f, 'utf8'));
+const die = (m: string): never => { process.stderr.write(m + '\n'); process.exit(1); };
+
+function load(file: string): Doc {
+  const { doc, diagnostics } = parse(read(file));
+  for (const d of diagnostics) process.stderr.write(`${file}:${d.line}: ${d.severity}: ${d.message}${d.hint ? ` (${d.hint})` : ''}\n`);
+  if (diagnostics.some(d => d.severity === 'error')) throw Error('Invalid diagram: ' + file);
+  return doc;
+}
+
+async function emit(scene: Scene, out: string | undefined, flags: Record<string, string | true>) {
+  const theme = typeof flags.theme === 'string' ? flags.theme : undefined;
+  if (out?.endsWith('.json')) return writeFileSync(out, JSON.stringify(scene));
+  const svg = renderSvg(scene, { theme });
+  if (out?.endsWith('.png')) {
+    let Resvg: typeof import('@resvg/resvg-js').Resvg;
+    try { ({ Resvg } = await import('@resvg/resvg-js')); } catch { die('PNG output needs @resvg/resvg-js: pnpm add @resvg/resvg-js'); throw 0; }
+    const scale = Number(flags.scale ?? 2);
+    const png = new Resvg(svg, {
+      fitTo: { mode: 'zoom', value: scale },
+      // bundled Liberation Sans (metric-compatible with Helvetica/Arial, which layout measures with): same PNG everywhere
+      font: {
+        loadSystemFonts: false, defaultFontFamily: 'Liberation Sans', sansSerifFamily: 'Liberation Sans',
+        fontFiles: ['Regular', 'Bold'].map(w => fileURLToPath(new URL(`../fonts/LiberationSans-${w}.ttf`, import.meta.url))),
+      },
+    }).render().asPng();
+    return writeFileSync(out, png);
+  }
+  if (out) writeFileSync(out, svg); else process.stdout.write(svg);
+}
+
+function readLog(file: string): Commit[] {
+  if (!existsSync(file)) return [];
+  return readFileSync(file, 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l));
+}
+
+async function main() {
+  const [cmd, ...rest] = process.argv.slice(2);
+  const { pos, flags } = args(rest);
+  const out = typeof flags.o === 'string' ? flags.o : undefined;
+  const dir = typeof flags.direction === 'string' ? (flags.direction as Direction) : undefined;
+  switch (cmd) {
+    case 'render': {
+      const doc = load(pos[0] ?? die('render: missing input'));
+      if (flags.mermaid) { const mm = toMermaid(doc); if (out) writeFileSync(out, mm); else process.stdout.write(mm); break; }
+      if (out?.endsWith('.excalidraw')) die('render: the CLI outputs images (.png/.svg) or --mermaid; Excalidraw files come from the MCP server');
+      const prev = typeof flags.prev === 'string' ? JSON.parse(readFileSync(flags.prev, 'utf8')) : undefined;
+      const compare = typeof flags.compare === 'string' ? load(flags.compare) : undefined;
+      const reading = !flags.plain;
+      const anchor = prev ?? (compare && layout(compare, { direction: dir, reading }));
+      await emit(layout(doc, { direction: dir, prev: anchor, compare, reading }), out, flags);
+      break;
+    }
+    case 'fmt': {
+      const file = pos[0] ?? die('fmt: missing input');
+      if (flags.w && file !== '-') writeFileSync(file, print(load(file)));
+      else process.stdout.write(print(load(file)));
+      break;
+    }
+    case 'lint': {
+      const file = pos[0] ?? die('lint: missing input');
+      const { doc, diagnostics } = parse(read(file));
+      if (diagnostics.some(d => d.severity === 'error')) {
+        if (flags.json) console.log(JSON.stringify({ diagnostics }, null, 2));
+        else for (const d of diagnostics) console.log(`${file}:${d.line}: ${d.severity}: ${d.message}`);
+        process.exitCode = 2;
+        break;
+      }
+      const scene = layout(doc, { direction: dir, reading: !flags.plain });
+      const q = quality(scene, membershipOf(doc));
+      if (flags.json) { process.stdout.write(JSON.stringify({ diagnostics, readingHints: readingHints(doc, scene), quality: q, layoutMs: scene.stats.ms }, null, 2) + '\n'); break; }
+      for (const d of diagnostics) console.log(`${file}:${d.line}: ${d.severity}: ${d.message}${d.hint ? ` (${d.hint})` : ''}`);
+      for (const hint of readingHints(doc, scene)) console.log('reading: ' + hint);
+      console.log(`score ${q.score}/100  nodes ${q.nodes}  edges ${q.edges}  crossings ${q.crossings}  bends ${q.bends}  overlaps ${q.nodeOverlaps + q.labelOverlaps + q.edgeThroughNode + q.groupViolations}  ${scene.width}x${scene.height}  ${scene.stats.ms}ms`);
+      if (diagnostics.some(d => d.severity === 'error')) process.exitCode = 2;
+      break;
+    }
+    case 'query': {
+      const [file, op, a, b] = pos;
+      const doc = load(file ?? die('query: missing input'));
+      const ids = (v?: string) => v?.split(',').map(x => x.trim()).filter(Boolean);
+      const two = op === 'path' || op === 'between';
+      if (!op || (op !== 'cycles' && !a) || (two && !b)) die('query: expected impact|depends <ids>, path|between <from> <to>, or cycles');
+      const flag = (k: string) => typeof flags[k] === 'string' ? flags[k] as string : undefined;
+      try {
+        process.stdout.write(query(doc, { op: op as 'impact', nodes: two ? undefined : ids(a), from: two ? ids(a) : undefined,
+          to: two ? ids(b) : undefined, avoid: ids(flag('avoid')), depth: flag('depth') === undefined ? undefined : Number(flag('depth')) }));
+      } catch (error) { die('query: ' + (error instanceof Error ? error.message : String(error))); }
+      break;
+    }
+    case 'outline': process.stdout.write(outline(load(pos[0] ?? die('outline: missing input')))); break;
+    case 'diff': {
+      if (pos.length < 2) die('diff: need two files');
+      process.stdout.write(diffText(load(pos[0]), load(pos[1])));
+      break;
+    }
+    case 'patch': {
+      if (pos.length < 2) die('patch: need base and patch');
+      const patch = read(pos[1]);
+      const r = patchText(load(pos[0]), patch, { force: !!flags.force });
+      for (const p of r.problems) process.stderr.write(`patch: ${p}\n`);
+      if (r.conflict) die(`patch: base mismatch (patch made against ${r.conflict.expected}, file is ${r.conflict.actual}); use --force to apply anyway`);
+      if (!r.ok) { process.exitCode = 2; break; }
+      const text = print(r.doc);
+      if (out) writeFileSync(out, text); else process.stdout.write(text);
+      break;
+    }
+    case 'commit': {
+      const [logFile, patchFile] = pos;
+      if (!logFile || !patchFile) die('commit: need log and patch');
+      const patch = read(patchFile);
+      {
+        const log = readLog(logFile);
+        const clock = new HLC(typeof flags.actor === 'string' ? flags.actor : 'cli');
+        if (log.length) clock.observe(log.reduce((m, c) => (c.key > m ? c.key : m), log[0].key));
+        const doc = replay(log);
+        const parsed = parseOps(patch, 'patch', doc);
+        for (const d of parsed.diagnostics) process.stderr.write(`patch:${d.line}: ${d.message}\n`);
+        if (parsed.diagnostics.some(d => d.severity === 'error')) { process.exitCode = 2; break; }
+        if (parsed.base && parsed.base !== versionOf(doc) && !flags.force) throw Error(`commit: base mismatch (expected ${parsed.base}, log head is ${versionOf(doc)})`);
+        const r = commit(doc, parsed.ops, clock, typeof flags.m === 'string' ? flags.m : undefined);
+        appendFileSync(logFile, JSON.stringify(r.commit) + '\n');
+        console.log(`${r.commit.key} ${r.commit.parent} -> ${r.commit.version} (${r.commit.ops.length} ops)`);
+      }
+      break;
+    }
+    case 'history': {
+      for (const c of readLog(pos[0] ?? die('history: missing log')).sort((a, b) => (a.key < b.key ? -1 : 1))) {
+        const { ms, actor } = HLC.parse(c.key);
+        console.log(`${c.key}  ${new Date(ms).toISOString()}  ${actor.padEnd(10)} ${c.version}  ${c.ops.length} ops${c.msg ? '  ' + c.msg : ''}`);
+      }
+      break;
+    }
+    case 'replay': {
+      const log = readLog(pos[0] ?? die('replay: missing log')).sort((a, b) => (a.key < b.key ? -1 : 1));
+      if (typeof flags.frames === 'string') {
+        mkdirSync(flags.frames, { recursive: true });
+        let prev: Scene | undefined, i = 0;
+        for (const { doc } of frames(log)) {
+          const scene = layout(doc, { direction: dir, prev });
+          writeFileSync(join(flags.frames, `${String(i++).padStart(4, '0')}.svg`), renderSvg(scene));
+          prev = scene;
+        }
+        console.log(`wrote ${i} frames to ${flags.frames}`);
+        break;
+      }
+      let until = typeof flags.at === 'string' ? flags.at : undefined;
+      if (typeof flags.step === 'string') until = log[Math.min(log.length - 1, Number(flags.step))]?.key;
+      const doc = log.length ? replay(log, { until }) : emptyDoc();
+      if (out && !out.endsWith('.dgm')) await emit(layout(doc, { direction: dir }), out, flags);
+      else if (out) writeFileSync(out, print(doc));
+      else process.stdout.write(print(doc));
+      break;
+    }
+    case undefined: case 'help': case '--help': case '-h': process.stdout.write(HELP); break;
+    default: die(`unknown command '${cmd}'\n\n${HELP}`);
+  }
+}
+main().catch(e => die(String(e?.stack ?? e)));

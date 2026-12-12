@@ -1,0 +1,17 @@
+{
+  "dir": "07-git-internals",
+  "title": "Git object model",
+  "type": "flow",
+  "score": 97.7,
+  "nodes": 12,
+  "edges": 10,
+  "crossings": 0,
+  "width": 677,
+  "height": 799,
+  "issues": null,
+  "layoutMs": 2.3,
+  "sourceTokens": 211,
+  "createTokens": 204,
+  "patches": [],
+  "notes": 1
+}

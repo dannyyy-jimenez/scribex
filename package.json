@@ -1,0 +1,33 @@
+{
+  "name": "scribex-monorepo",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "bench": "tsx packages/bench/src/run.ts",
+    "bench:views": "tsx packages/bench/src/views.ts",
+    "bench:hierarchy": "tsx packages/bench/src/hierarchy.ts",
+    "bench:reading": "tsx packages/bench/src/reading.ts",
+    "bench:palette": "tsx packages/bench/src/palette.ts",
+    "bench:retention": "tsx packages/bench/src/retention.ts",
+    "size": "tsx scripts/size.ts",
+    "scribex": "tsx packages/cli/src/main.ts",
+    "dgm": "tsx packages/cli/src/main.ts",
+    "agent-bench": "tsx packages/bench/src/agent.ts",
+    "bench:structure": "tsx packages/bench/src/structure.ts",
+    "sync:docs": "tsx scripts/sync-docs.ts",
+    "build:web": "tsx scripts/build-web.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "esbuild": "^0.28.2",
+    "fast-check": "^4.11.0",
+    "terser": "^5.51.4",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  },
+  "packageManager": "pnpm@10.28.0"
+}

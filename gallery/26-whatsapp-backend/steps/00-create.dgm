@@ -1,0 +1,32 @@
+title: WhatsApp-style messaging backend
+direction: down
+
+group clients: Clients [external] {
+  alice: Alice | sender [external]
+  bob: Bob | recipient [external]
+  linked: Linked device | web, desktop [external]
+}
+lb: Edge load balancers | TLS, Noise handshake [infra]
+group chat: Chat tier [compute] {
+  gw: Chat gateways | Erlang, 2M sockets each [compute]
+  router: Message router | per-user ordering [compute]
+  receipts: Receipts | sent, delivered, read [compute]
+  presence: Presence | last seen, typing [compute]
+}
+group state: State [storage] {
+  registry: Session registry | user to gateway [db]
+  offline: Offline queue | encrypted, 30 days [db]
+}
+push: Push service [compute]
+apns: APNs, FCM [external]
+
+alice, bob, linked -> lb
+lb -> gw: persistent socket
+gw -> router: send(to Bob)
+router -> registry: where is Bob?
+router -> gw: deliver if online
+router -> offline: store if offline
+gw -> receipts: delivered, read
+gw -> presence
+offline -> push: wake Bob
+push -> apns

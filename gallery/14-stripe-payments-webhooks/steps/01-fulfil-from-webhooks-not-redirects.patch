@@ -1,0 +1,12 @@
+group stripe {
+  + events: Event delivery | retries 3 days [infra]
+}
+group merchant {
+  + hooks: Webhook endpoint | verify signature [api]
+  + queue: Job queue | at-least-once [infra]
+  + fulfil: Fulfilment | ship order [compute]
+}
++ api -> events: payment_intent.succeeded
++ events -> hooks: POST signed event
++ hooks -> queue: enqueue, 2xx fast
++ queue -> fulfil

@@ -1,0 +1,28 @@
+direction: down
+title: E-commerce order lifecycle
+
+start [initial]
+placed: Placed | cart checked out [round, api]
+authorized: Authorized | card hold [round, compute]
+paid: Paid | captured [round, compute]
+packing: Fulfilling | picking, packing [round, compute]
+shipped: Shipped | with carrier [round, compute]
+delivered: Delivered [round, compute]
+returned: Return requested [round, api]
+refunded: Refunded [round, error]
+cancelled: Cancelled | hold released [round, error]
+done [final]
+
+start -> placed
+placed -> authorized: auth ok
+placed -> cancelled: auth declined [error]
+authorized -> paid: capture
+authorized -> cancelled: customer cancels [error]
+paid -> packing: allocated
+packing -> shipped: label scanned
+shipped -> delivered: proof of delivery
+delivered -> returned: within 30 days
+returned -> refunded: item received
+delivered -> done
+refunded -> done
+cancelled -> done

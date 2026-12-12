@@ -1,0 +1,60 @@
+title: Home timeline fan-out (Twitter/X-style)
+direction: right
+
+author: Author | posts a tweet [external]
+reader: Follower | opens home timeline [external]
+api: API gateway | auth, rate limits [api]
+group write: Write path [compute] {
+  tweets: Tweet service | validate, assign Snowflake id [compute]
+  media: Media service | images, video [compute]
+  links: Link shortener | t.co [compute]
+  fanout: Fan-out service | skips > 1M followers [compute]
+}
+group read: Read path [compute] {
+  timeline: Timeline mixer | merge sources [compute]
+  candidates: Out-of-network | candidate sources [compute]
+  ranker: Ranker | heavy ranker, ML [compute]
+  safety: Visibility filters | blocks, mutes, safety [compute]
+  ads: Ads mixer [compute]
+  hydrate: Hydration | tweets, users, counts [compute]
+}
+group storage: Storage [storage] {
+  store: Tweet store | Manhattan [db]
+  graph: Social graph | follower lists [db]
+  cache: Timeline cache | Redis list per user, 800 ids [db]
+  users: User store [db]
+  blobs: Blob store | media [db]
+  emb: Embeddings | SimClusters [db]
+}
+apns: APNs, FCM [external]
+group async: Async consumers [infra] {
+  kafka: Kafka | tweet events [infra]
+  search: Search index | Earlybird [db]
+  notif: Notifications [compute]
+  trends: Trends | counts per region [compute]
+  abuse: Spam classifiers [compute]
+}
+
+author -> api: POST tweet
+api -> tweets
+tweets -> media -> blobs
+tweets -> links
+tweets -> store: persist
+tweets -> kafka
+kafka -> fanout
+kafka -> search
+kafka -> notif
+kafka -> trends
+kafka -> abuse
+notif -> apns
+fanout -> graph: load followers
+fanout -> cache: push id to each follower
+reader -> api: GET home
+api -> timeline
+timeline -> cache: precomputed ids
+timeline -> store: big accounts (fan-out on read)
+timeline -> candidates
+candidates -> emb
+timeline -> ranker -> safety -> ads -> hydrate
+hydrate -> store
+hydrate -> users

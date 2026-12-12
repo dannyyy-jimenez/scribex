@@ -1,0 +1,29 @@
+title: Login with passkey
+type: sequence
+
+user: User | browser [external]
+group edge: Our platform [infra] {
+  web: Web App [compute]
+  api: Auth API [api]
+  db: User store [storage]
+}
+idp: Passkey provider | platform authenticator [external]
+
+user -> web: click "Sign in"
+web -> api: POST /login/options
+api -> db: load credentials
+db -.-> api: credential ids
+api -.-> web: challenge
+note over web, api: challenge expires after 5 minutes
+web -> idp: navigator.credentials.get()
+idp -> idp: user verification
+idp -.-> web: signed assertion
+web -> api: POST /login/verify
+alt valid: signature and counter ok {
+  api -> db: bump sign counter
+  db -.-> api: ok
+  api -.-> web: session cookie [highlight]
+} else invalid {
+  api -.-> web: 401 [error]
+}
+web -.-> user: signed in

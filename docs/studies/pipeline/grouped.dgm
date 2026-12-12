@@ -1,0 +1,26 @@
+title: Fleet telemetry
+direction: right
+
+group intake: 1. Collect [api] {
+  vehicles: Vehicles | GPS positions [external]
+  depots: Depots | fuel readings [external]
+  gateway: MQTT gateway [api]
+}
+group filter: 2. Check and store [storage] {
+  check: Validator | checks schema [compute, highlight]
+  quarantine: Quarantine | keep 7 days [error]
+  archive: Raw archive | keep 90 days [storage]
+}
+group report: 3. Summarize [compute] {
+  aggregate: Aggregator | 5-minute windows [compute]
+  dashboard: Dashboard | fleet totals [external]
+  alerts: Alert service | low fuel [api]
+}
+
+vehicles -> gateway
+depots -> gateway
+gateway -> check
+check -> quarantine: invalid [error]
+check -> aggregate: valid
+check -> archive: valid
+aggregate -> dashboard, alerts

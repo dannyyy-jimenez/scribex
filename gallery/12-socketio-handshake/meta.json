@@ -1,0 +1,17 @@
+{
+  "dir": "12-socketio-handshake",
+  "title": "Socket.IO connect, upgrade and room broadcast",
+  "type": "sequence",
+  "score": 100,
+  "nodes": 6,
+  "edges": 15,
+  "crossings": 0,
+  "width": 1108,
+  "height": 1090,
+  "issues": null,
+  "layoutMs": 0.2,
+  "sourceTokens": 299,
+  "createTokens": 293,
+  "patches": [],
+  "notes": 1
+}

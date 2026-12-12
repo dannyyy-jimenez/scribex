@@ -1,0 +1,64 @@
+title: Food delivery platform (DoorDash-style)
+direction: down
+
+group apps: Apps [external] {
+  customer: Customer app [external]
+  merchant: Merchant tablet [external]
+  dasher: Courier app | location every 5s [external]
+}
+gw: API gateway | auth, rate limits [api]
+group commerce: Commerce [compute] {
+  menu: Menu service | items, hours [compute]
+  cart: Cart [compute]
+  order: Order service | order state machine [compute]
+  promo: Promotions [compute]
+  pricing: Pricing | fees, taxes [compute]
+}
+group logistics: Logistics [compute] {
+  dispatch: Dispatch | assignment optimizer [compute]
+  eta: ETA models | prep + travel time [compute]
+  loc: Courier location [compute]
+  batching: Batching | stack two orders [compute]
+}
+group merchant_int: Merchant integration [compute] {
+  tablet: Tablet API [api]
+  pos: POS connectors [compute]
+}
+payments: Payments | auth, capture, refunds [compute]
+payouts: Payouts | couriers, merchants [compute]
+group data: Data [storage] {
+  odb: Orders DB [db]
+  menudb: Menu DB [db]
+  geo: Geo cache | Redis [db]
+  kafka: Event bus | Kafka [infra]
+  wh: Warehouse | Snowflake [db]
+}
+notify: Notifications [compute]
+support: Support tools | refunds, chat [compute]
+psp: Card processor [external]
+pos_ext: Restaurant POS [external]
+
+customer, merchant, dasher -> gw
+gw -> menu, cart
+gw -> tablet
+gw -> loc: courier pings
+cart -> pricing
+cart -> promo
+cart -> order: checkout
+order -> payments: authorize
+payments -> psp
+order -> tablet: new order
+tablet -> pos
+pos -> pos_ext
+order -> dispatch: needs courier
+dispatch -> eta
+dispatch -> batching
+dispatch -> geo: nearby couriers
+loc -> geo
+menu -> menudb
+order -> odb
+order -> kafka: order events
+kafka -> notify
+kafka -> wh
+kafka -> payouts
+support -> order: adjust, refund

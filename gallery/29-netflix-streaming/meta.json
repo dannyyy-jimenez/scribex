@@ -1,0 +1,30 @@
+{
+  "dir": "29-netflix-streaming",
+  "title": "Netflix-style video streaming",
+  "type": "flow",
+  "score": 86.1,
+  "nodes": 25,
+  "edges": 26,
+  "crossings": 0,
+  "width": 2193,
+  "height": 1108,
+  "issues": null,
+  "layoutMs": 14.5,
+  "sourceTokens": 499,
+  "createTokens": 365,
+  "patches": [
+    {
+      "msg": "add personalization",
+      "tokens": 87,
+      "fullTokens": 460,
+      "quality": "quality 86.5/100 · 23 nodes · 23 edges · 0 crossings · 1825×1101px"
+    },
+    {
+      "msg": "billing and subtitles",
+      "tokens": 49,
+      "fullTokens": 499,
+      "quality": "quality 86.1/100 · 25 nodes · 26 edges · 0 crossings · 2193×1108px"
+    }
+  ],
+  "notes": 0
+}

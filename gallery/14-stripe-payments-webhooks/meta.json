@@ -1,0 +1,30 @@
+{
+  "dir": "14-stripe-payments-webhooks",
+  "title": "Card payments with webhooks",
+  "type": "flow",
+  "score": 86.9,
+  "nodes": 11,
+  "edges": 11,
+  "crossings": 0,
+  "width": 937,
+  "height": 1344,
+  "issues": null,
+  "layoutMs": 6.6,
+  "sourceTokens": 256,
+  "createTokens": 141,
+  "patches": [
+    {
+      "msg": "fulfil from webhooks not redirects",
+      "tokens": 100,
+      "fullTokens": 225,
+      "quality": "quality 86/100 · 10 nodes · 10 edges · 0 crossings · 937×1179px"
+    },
+    {
+      "msg": "idempotency",
+      "tokens": 46,
+      "fullTokens": 256,
+      "quality": "quality 86.9/100 · 11 nodes · 11 edges · 0 crossings · 937×1344px"
+    }
+  ],
+  "notes": 0
+}

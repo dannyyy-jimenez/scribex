@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>dgm gallery</title>
+<style>
+  :root { color-scheme: light; --ink: #1f2328; --muted: #6b7280; --line: #e5e7eb; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; color: var(--ink); background: #fff; }
+  header { max-width: 1400px; margin: 0 auto; padding: 40px 24px 8px; }
+  h1 { font-size: 20px; font-weight: 600; margin: 0 0 4px; }
+  header p { margin: 0; color: var(--muted); }
+  main { max-width: 1400px; margin: 0 auto; padding: 24px; display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 24px; }
+  figure { margin: 0; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; display: flex; flex-direction: column; }
+  figure a { display: flex; align-items: center; justify-content: center; height: 220px; padding: 12px; background: #fafafa; border-bottom: 1px solid var(--line); }
+  figure img { max-width: 100%; max-height: 100%; object-fit: contain; }
+  figcaption { padding: 10px 12px; font-weight: 600; }
+  .n { color: var(--muted); font-weight: 400; margin-right: 4px; }
+  .meta { color: var(--muted); font-weight: 400; font-size: 12px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>dgm gallery</h1>
+  <p>40 diagrams built through the MCP server. Click a diagram for the full-size PNG.</p>
+</header>
+<main>
+    <figure>
+      <a href="01-url-shortener/diagram.png"><img src="01-url-shortener/diagram.png" alt="URL shortener" loading="lazy"></a>
+      <figcaption><span class="n">01</span> URL shortener<br><span class="meta">architecture / flow · small · 10 nodes, 9 edges · 3 patches</span></figcaption>
+    </figure>
+    <figure>
+      <a href="02-dns-resolution/diagram.png"><img src="02-dns-resolution/diagram.png" alt="DNS resolution for www.example.com" loading="lazy"></a>
+      <figcaption><span class="n">02</span> DNS resolution for www.example.com<br><span class="meta">sequence · small · 7 participants, 11 messages</span></figcaption>
+    </figure>
+    <figure>
+      <a href="03-tcp-tls13-handshake/diagram.png"><img src="03-tcp-tls13-handshake/diagram.png" alt="TCP and TLS 1.3 handshake" loading="lazy"></a>
+      <figcaption><span class="n">03</span> TCP and TLS 1.3 handshake<br><span class="meta">sequence · small · 5 participants, 9 messages</span></figcaption>
+    </figure>
+    <figure>
+      <a href="04-rate-limiter/diagram.png"><img src="04-rate-limiter/diagram.png" alt="API rate limiter (token bucket)" loading="lazy"></a>
+      <figcaption><span class="n">04</span> API rate limiter (token bucket)<br><span class="meta">architecture / flow · small · 8 nodes, 7 edges</span></figcaption>
+    </figure>
+    <figure>
+      <a href="05-order-state-machine/diagram.png"><img src="05-order-state-machine/diagram.png" alt="E-commerce order lifecycle" loading="lazy"></a>
+      <figcaption><span class="n">05</span> E-commerce order lifecycle<br><span class="meta">state machine · medium · 11 nodes, 13 edges</span></figcaption>
+    </figure>
+    <figure>
+      <a href="06-feature-flags/diagram.png"><img src="06-feature-flags/diagram.png" alt="Feature flag platform" loading="lazy"></a>
+      <figcaption><span class="n">06</span> Feature flag platform<br><span class="meta">architecture / flow · small · 8 nodes, 7 edges</span></figcaption>
+    </figure>
+    <figure>
+      <a href="07-git-internals/diagram.png"><img src="07-git-internals/diagram.png" alt="Git object model" loading="lazy"></a>
+      <figcaption><span class="n">07</span> Git object model<br><span class="meta">architecture / flow · medium · 12 nodes, 10 edges</span></figcaption>
+    </figure>
+    <figure>
+      <a href="08-ride-state-machine/diagram.png"><img src="08-ride-state-machine/diagram.png" alt="Ride lifecycle" loading="lazy"></a>
+      <figcaption><span class="n">08</span> Ride lifecycle<br><span class="meta">state machine · small · 10 nodes, 13 edges · 2 patches</span></figcaption>
+    </figure>
+    <figure>
+      <a href="09-mcp-client-server/diagram.png"><img src="09-mcp-client-server/diagram.png" alt="MCP tool call (Streamable HTTP)" loading="lazy"></a>
+      <figcaption><span class="n">09</span> MCP tool call (Streamable HTTP)<br><span class="meta">sequence · medium · 5 participants, 13 messages</span></figcaption>
+    </figure>
+    <figure>
+      <a href="10-circuit-breaker/diagram.png"><img src="10-circuit-breaker/diagram.png" alt="Circuit breaker" loading="lazy"></a>
+      <figcaption><span class="n">10</span> Circuit breaker<br><span class="meta">state machine · small · 5 nodes, 6 edges</span></figcaption>
+    </figure>
+    <figure>
+      <a href="11-socketio-cluster/diagram.png"><img src="11-socketio-cluster/diagram.png" alt="Socket.IO cluster with Redis adapter" loading="lazy"></a>
+      <figcaption><span class="n">11</span> Socket.IO cluster with Redis adapter<br><span class="meta">architecture / flow · small · 9 nodes, 9 edges · 2 patches</span></figcaption>
+    </figure>
+    <figure>
+      <a href="12-socketio-handshake/diagram.png"><img src="12-socketio-handshake/diagram.png" alt="Socket.IO connect, upgrade and room broadcast" loading="lazy"></a>
+      <figcaption><span class="n">12</span> Socket.IO connect, upgrade and room broadcast<br><span class="meta">sequence · medium · 6 participants, 15 messages</span></figcaption>
+    </figure>
+    <figure>
+      <a href="13-oauth-oidc-login/diagram.png"><img src="13-oauth-oidc-login/diagram.png" alt="OIDC login (authorization code)" loading="lazy"></a>
+      <figcaption><span class="n">13</span> OIDC login (authorization code)<br><span class="meta">sequence · medium · 8 participants, 16 messages · 2 patches</span></figcaption>
+    </figure>
+    <figure>
+      <a href="14-stripe-payments-webhooks/diagram.png"><img src="14-stripe-payments-webhooks/diagram.png" alt="Card payments with webhooks" loading="lazy"></a>
+      <figcaption><span class="n">14</span> Card payments with webhooks<br><span class="meta">architecture / flow · medium · 11 nodes, 11 edges · 2 patches</span></figcaption>
+    </figure>
+    <figure>
+      <a href="15-stripe-idempotency/diagram.png"><img src="15-stripe-idempotency/diagram.png" alt="Idempotent payment request with retry" loading="lazy"></a>
+      <figcaption><span class="n">15</span> Idempotent payment request with retry<br><span class="meta">sequence · medium · 6 participants, 14 messages</span></figcaption>
+    </figure>
+    <figure>
+      <a href="16-whatsapp-e2e-key-exchange/diagram.png"><img src="16-whatsapp-e2e-key-exchange/diagram.png" alt="End-to-end session setup (Signal X3DH)" loading="lazy"></a>
+      <figcaption><span class="n">16</span> End-to-end session setup (Signal X3DH)<br><span class="meta">sequence · medium · 6 participants, 14 messages</span></figcaption>
+    </figure>
+    <figure>
+      <a href="17-cicd-pipeline/diagram.png"><img src="17-cicd-pipeline/diagram.png" alt="CI/CD pipeline with canary releases" loading="lazy"></a>
+      <figcaption><span class="n">17</span> CI/CD pipeline with canary releases<br><span class="meta">architecture / flow · medium · 11 nodes, 11 edges · 2 patches</span></figcaption>
+    </figure>
+    <figure>
+      <a href="18-llm-rag-pipeline/diagram.png"><img src="18-llm-rag-pipeline/diagram.png" alt="RAG question answering" loading="lazy"></a>
+      <figcaption><span class="n">18</span> RAG question answering<br><span class="meta">architecture / flow · medium · 13 nodes, 12 edges · 2 patches</span></figcaption>
+    </figure>
+    <figure>
+      <a href="19-webrtc-signaling/diagram.png"><img src="19-webrtc-signaling/diagram.png" alt="WebRTC call setup with STUN and TURN" loading="lazy"></a>
+      <figcaption><span class="n">19</span> WebRTC call setup with STUN and TURN<br><span class="meta">sequence · medium · 6 participants, 18 messages</span></figcaption>
+    </figure>
+    <figure>
+      <a href="20-auth-refresh-tokens/diagram.png"><img src="20-auth-refresh-tokens/diagram.png" alt="Access and refresh tokens with rotation" loading="lazy"></a>
+      <figcaption><span class="n">20</span> Access and refresh tokens with rotation<br><span class="meta">sequence · medium · 6 participants, 17 messages</span></figcaption>
+    </figure>
+    <figure>
+      <a href="21-notification-service/diagram.png"><img src="21-notification-service/diagram.png" alt="Notification service" loading="lazy"></a>
+      <figcaption><span class="n">21</span> Notification service<br><span class="meta">architecture / flow · medium · 17 nodes, 20 edges · 2 patches</span></figcaption>
+    </figure>
+    <figure>
+      <a href="22-iot-telemetry/diagram.png"><img src="22-iot-telemetry/diagram.png" alt="IoT telemetry platform" loading="lazy"></a>
+      <figcaption><span class="n">22</span> IoT telemetry platform<br><span class="meta">architecture / flow · medium · 12 nodes, 12 edges</span></figcaption>
+    </figure>
+    <figure>
+      <a href="23-data-warehouse-elt/diagram.png"><img src="23-data-warehouse-elt/diagram.png" alt="ELT data warehouse" loading="lazy"></a>
+      <figcaption><span class="n">23</span> ELT data warehouse<br><span class="meta">architecture / flow · medium · 13 nodes, 12 edges</span></figcaption>
+    </figure>
+    <figure>
+      <a href="24-search-indexing/diagram.png"><img src="24-search-indexing/diagram.png" alt="Search indexing and query path" loading="lazy"></a>
+      <figcaption><span class="n">24</span> Search indexing and query path<br><span class="meta">architecture / flow · small · 10 nodes, 9 edges · 1 patches</span></figcaption>
+    </figure>
+    <figure>
+      <a href="25-crdt-collaborative-editor/diagram.png"><img src="25-crdt-collaborative-editor/diagram.png" alt="Collaborative editing with a CRDT (Yjs)" loading="lazy"></a>
+      <figcaption><span class="n">25</span> Collaborative editing with a CRDT (Yjs)<br><span class="meta">sequence · medium · 5 participants, 15 messages</span></figcaption>
+    </figure>
+    <figure>
+      <a href="26-whatsapp-backend/diagram.png"><img src="26-whatsapp-backend/diagram.png" alt="WhatsApp-style messaging backend" loading="lazy"></a>
+      <figcaption><span class="n">26</span> WhatsApp-style messaging backend<br><span class="meta">architecture / flow · large · 25 nodes, 26 edges · 2 patches</span></figcaption>
+    </figure>
+    <figure>
+      <a href="27-slack-realtime-messaging/diagram.png"><img src="27-slack-realtime-messaging/diagram.png" alt="Slack-style real-time messaging" loading="lazy"></a>
+      <figcaption><span class="n">27</span> Slack-style real-time messaging<br><span class="meta">architecture / flow · large · 25 nodes, 26 edges</span></figcaption>
+    </figure>
+    <figure>
+      <a href="28-uber-ride-matching/diagram.png"><img src="28-uber-ride-matching/diagram.png" alt="Ride matching (Uber-style marketplace)" loading="lazy"></a>
+      <figcaption><span class="n">28</span> Ride matching (Uber-style marketplace)<br><span class="meta">architecture / flow · large · 25 nodes, 28 edges</span></figcaption>
+    </figure>
+    <figure>
+      <a href="29-netflix-streaming/diagram.png"><img src="29-netflix-streaming/diagram.png" alt="Netflix-style video streaming" loading="lazy"></a>
+      <figcaption><span class="n">29</span> Netflix-style video streaming<br><span class="meta">architecture / flow · large · 25 nodes, 26 edges · 2 patches</span></figcaption>
+    </figure>
+    <figure>
+      <a href="30-twitter-timeline-fanout/diagram.png"><img src="30-twitter-timeline-fanout/diagram.png" alt="Home timeline fan-out (Twitter/X-style)" loading="lazy"></a>
+      <figcaption><span class="n">30</span> Home timeline fan-out (Twitter/X-style)<br><span class="meta">architecture / flow · large · 25 nodes, 27 edges</span></figcaption>
+    </figure>
+    <figure>
+      <a href="31-kubernetes-cluster/diagram.png"><img src="31-kubernetes-cluster/diagram.png" alt="Kubernetes control plane and nodes" loading="lazy"></a>
+      <figcaption><span class="n">31</span> Kubernetes control plane and nodes<br><span class="meta">architecture / flow · large · 23 nodes, 23 edges · 2 patches</span></figcaption>
+    </figure>
+    <figure>
+      <a href="32-kafka-event-driven-commerce/diagram.png"><img src="32-kafka-event-driven-commerce/diagram.png" alt="Event-driven e-commerce on Kafka" loading="lazy"></a>
+      <figcaption><span class="n">32</span> Event-driven e-commerce on Kafka<br><span class="meta">architecture / flow · large · 25 nodes, 28 edges · 2 patches</span></figcaption>
+    </figure>
+    <figure>
+      <a href="33-food-delivery-platform/diagram.png"><img src="33-food-delivery-platform/diagram.png" alt="Food delivery platform (DoorDash-style)" loading="lazy"></a>
+      <figcaption><span class="n">33</span> Food delivery platform (DoorDash-style)<br><span class="meta">architecture / flow · large · 26 nodes, 27 edges</span></figcaption>
+    </figure>
+    <figure>
+      <a href="34-core-banking-ledger/diagram.png"><img src="34-core-banking-ledger/diagram.png" alt="Core banking ledger (double-entry)" loading="lazy"></a>
+      <figcaption><span class="n">34</span> Core banking ledger (double-entry)<br><span class="meta">architecture / flow · large · 24 nodes, 23 edges</span></figcaption>
+    </figure>
+    <figure>
+      <a href="35-multiplayer-game-backend/diagram.png"><img src="35-multiplayer-game-backend/diagram.png" alt="Multiplayer game backend" loading="lazy"></a>
+      <figcaption><span class="n">35</span> Multiplayer game backend<br><span class="meta">architecture / flow · medium · 17 nodes, 19 edges</span></figcaption>
+    </figure>
+    <figure>
+      <a href="36-ecommerce-marketplace-platform/diagram.png"><img src="36-ecommerce-marketplace-platform/diagram.png" alt="E-commerce marketplace platform" loading="lazy"></a>
+      <figcaption><span class="n">36</span> E-commerce marketplace platform<br><span class="meta">architecture / flow · very large · 61 nodes, 66 edges</span></figcaption>
+    </figure>
+    <figure>
+      <a href="37-ride-lifecycle-sequence/diagram.png"><img src="37-ride-lifecycle-sequence/diagram.png" alt="Ride lifecycle, request to receipt (Uber-style)" loading="lazy"></a>
+      <figcaption><span class="n">37</span> Ride lifecycle, request to receipt (Uber-style)<br><span class="meta">sequence · very large · 10 participants, 44 messages</span></figcaption>
+    </figure>
+    <figure>
+      <a href="38-whatsapp-message-delivery/diagram.png"><img src="38-whatsapp-message-delivery/diagram.png" alt="WhatsApp-style message delivery with receipts" loading="lazy"></a>
+      <figcaption><span class="n">38</span> WhatsApp-style message delivery with receipts<br><span class="meta">sequence · very large · 9 participants, 30 messages</span></figcaption>
+    </figure>
+    <figure>
+      <a href="39-kubernetes-rollout-sequence/diagram.png"><img src="39-kubernetes-rollout-sequence/diagram.png" alt="Kubernetes rollout, kubectl apply to Ready pod" loading="lazy"></a>
+      <figcaption><span class="n">39</span> Kubernetes rollout, kubectl apply to Ready pod<br><span class="meta">sequence · very large · 12 participants, 29 messages</span></figcaption>
+    </figure>
+    <figure>
+      <a href="40-multi-region-saas/diagram.png"><img src="40-multi-region-saas/diagram.png" alt="Multi-region SaaS platform (cell per region)" loading="lazy"></a>
+      <figcaption><span class="n">40</span> Multi-region SaaS platform (cell per region)<br><span class="meta">architecture / flow · very large · 61 nodes, 69 edges</span></figcaption>
+    </figure>
+</main>
+</body>
+</html>

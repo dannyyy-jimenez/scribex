@@ -1,0 +1,30 @@
+{
+  "dir": "32-kafka-event-driven-commerce",
+  "title": "Event-driven e-commerce on Kafka",
+  "type": "flow",
+  "score": 82.9,
+  "nodes": 25,
+  "edges": 28,
+  "crossings": 2,
+  "width": 3070,
+  "height": 1073,
+  "issues": null,
+  "layoutMs": 7.1,
+  "sourceTokens": 501,
+  "createTokens": 318,
+  "patches": [
+    {
+      "msg": "shipping saga step",
+      "tokens": 60,
+      "fullTokens": 386,
+      "quality": "quality 86.9/100 · 19 nodes · 20 edges · 0 crossings · 3038×576px"
+    },
+    {
+      "msg": "fraud analytics and dlq",
+      "tokens": 121,
+      "fullTokens": 501,
+      "quality": "quality 82.9/100 · 25 nodes · 28 edges · 2 crossings · 3070×1073px"
+    }
+  ],
+  "notes": 0
+}

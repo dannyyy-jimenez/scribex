@@ -1,0 +1,17 @@
+{
+  "dir": "25-crdt-collaborative-editor",
+  "title": "Collaborative editing with a CRDT (Yjs)",
+  "type": "sequence",
+  "score": 100,
+  "nodes": 5,
+  "edges": 15,
+  "crossings": 0,
+  "width": 1072,
+  "height": 1114,
+  "issues": null,
+  "layoutMs": 0.1,
+  "sourceTokens": 295,
+  "createTokens": 293,
+  "patches": [],
+  "notes": 1
+}

@@ -1,0 +1,33 @@
+title: OIDC login (authorization code)
+type: sequence
+
+user: User [external]
+browser: Browser [external]
+api: Resource API | validates JWT [compute]
+
+group app: Web app [compute] {
+  bff: App backend | confidential client [compute]
+}
+group idp: Identity provider [infra] {
+  authz: /authorize | login, consent [infra]
+  token: /token [api]
+}
+
+user -> browser: "click \"Sign in\""
+browser -> bff: GET /login
+bff -.-> browser: 302 to /authorize (state, nonce, code_challenge)
+note pkce right of bff: PKCE binds the code to this login attempt
+browser -> authz: GET /authorize
+authz -.-> browser: login page
+user -> browser: credentials
+browser -> authz: POST credentials
+authz -.-> browser: 302 /callback?code&state
+browser -> bff: GET /callback?code&state
+bff -> token: POST code + code_verifier + client secret [highlight]
+token -.-> bff: id_token, access_token, refresh_token [highlight]
+note verify right of bff: verify id_token: signature, iss, aud, nonce
+bff -> api: GET /me (Bearer access_token)
+api -.-> bff: profile
+bff -.-> browser: Set-Cookie session
+bff -> token: refresh_token grant (after 10 min)
+token -.-> bff: new access_token, rotated refresh_token

@@ -1,0 +1,50 @@
+direction: right
+title: Notification service
+
+napi: Notification API | validate, dedupe key [api]
+prefs: Preferences | opt-outs, quiet hours [cylinder]
+tmpl: Templates | i18n rendering [compute]
+tracker: Delivery tracking | sent, delivered, opened [cylinder]
+dlq: Dead letter queue | retries exhausted [error]
+
+group producers: Producers [external] {
+  orders: Order service [compute]
+  marketing: Campaigns [compute]
+  security: Security alerts [compute]
+}
+group queues: Per-channel queues [infra] {
+  emailq: Email queue | high, normal, low [infra]
+  pushq: Push queue | high, normal, low [infra]
+  smsq: SMS queue | high, normal, low [infra]
+}
+group workers: Channel workers [compute] {
+  email: Email worker | batching [compute]
+  push: Push worker | token bucket per app [compute]
+  sms: SMS worker | per-country limits [compute]
+}
+group providers: Providers [external] {
+  ses: Amazon SES [external]
+  apns: APNs, FCM [external]
+  twilio: Twilio [external]
+}
+
+orders -> napi
+marketing -> napi
+security -> napi
+napi -> emailq
+emailq -> email
+email -> ses
+napi -> pushq
+napi -> smsq
+pushq -> push
+push -> apns
+smsq -> sms
+sms -> twilio
+napi -> prefs: check
+napi -> tmpl: render
+apns -> tracker: status callbacks
+ses -> tracker: status callbacks
+twilio -> tracker: status callbacks
+push -> dlq [error]
+email -> dlq [error]
+sms -> dlq [error]

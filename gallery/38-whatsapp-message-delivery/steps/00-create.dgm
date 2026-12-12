@@ -1,0 +1,48 @@
+title: WhatsApp-style message delivery with receipts
+type: sequence
+
+alice: Alice | sender [external]
+group server: Chat backend [compute] {
+  gwa: Gateway A | Alice's socket [compute]
+  router: Router | per-chat ordering [compute]
+  registry: Session registry [db]
+  offline: Offline queue [db]
+  gwb: Gateway B | Bob's socket [compute]
+}
+push: Push | APNs, FCM [infra]
+bob: Bob | recipient [external]
+
+alice -> alice: encrypt with Signal session (Double Ratchet)
+alice -> gwa: send(msg id, ciphertext)
+gwa -> router: route to Bob
+router -.-> gwa: stored
+gwa -.-> alice: ack: one grey tick (sent) [highlight]
+router -> registry: where is Bob?
+alt online: Bob connected {
+  registry -.-> router: Gateway B
+  router -> gwb: deliver
+  gwb -> bob: message
+  bob -> bob: decrypt, advance ratchet
+  bob -.-> gwb: delivery ack
+} else asleep: Bob offline {
+  registry -.-> router: no session
+  router -> offline: enqueue (encrypted, 30-day TTL)
+  router -> push: wake Bob (no content)
+  push -> bob: silent push
+  bob -> gwb: reconnect, authenticate
+  gwb -> registry: register session
+  gwb -> offline: fetch pending
+  offline -.-> gwb: queued messages
+  gwb -> bob: messages, in order
+  bob -.-> gwb: delivery ack
+  gwb -> offline: delete delivered
+}
+gwb -> router: receipt: delivered
+router -> gwa: receipt: delivered
+gwa -> alice: two grey ticks (delivered) [highlight]
+bob -> bob: opens chat
+bob -> gwb: receipt: read
+gwb -> router: receipt: read
+router -> gwa: receipt: read
+gwa -> alice: two blue ticks (read) [highlight]
+note over router: server sees only metadata; content is end-to-end encrypted

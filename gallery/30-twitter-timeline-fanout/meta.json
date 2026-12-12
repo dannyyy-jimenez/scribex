@@ -1,0 +1,17 @@
+{
+  "dir": "30-twitter-timeline-fanout",
+  "title": "Home timeline fan-out (Twitter/X-style)",
+  "type": "flow",
+  "score": 79,
+  "nodes": 25,
+  "edges": 27,
+  "crossings": 3,
+  "width": 2108,
+  "height": 1409,
+  "issues": null,
+  "layoutMs": 10.2,
+  "sourceTokens": 500,
+  "createTokens": 483,
+  "patches": [],
+  "notes": 0
+}

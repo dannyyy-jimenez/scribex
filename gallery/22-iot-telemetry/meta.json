@@ -1,0 +1,17 @@
+{
+  "dir": "22-iot-telemetry",
+  "title": "IoT telemetry platform",
+  "type": "flow",
+  "score": 87.4,
+  "nodes": 12,
+  "edges": 12,
+  "crossings": 0,
+  "width": 1938,
+  "height": 540,
+  "issues": null,
+  "layoutMs": 2.7,
+  "sourceTokens": 255,
+  "createTokens": 249,
+  "patches": [],
+  "notes": 0
+}

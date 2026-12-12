@@ -1,0 +1,17 @@
+{
+  "dir": "04-rate-limiter",
+  "title": "API rate limiter (token bucket)",
+  "type": "flow",
+  "score": 89.7,
+  "nodes": 8,
+  "edges": 7,
+  "crossings": 0,
+  "width": 906,
+  "height": 606,
+  "issues": null,
+  "layoutMs": 3.6,
+  "sourceTokens": 166,
+  "createTokens": 165,
+  "patches": [],
+  "notes": 0
+}

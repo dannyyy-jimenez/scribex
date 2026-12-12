@@ -1,0 +1,15 @@
+type: force
+title: Services that exchange messages
+orders: Orders [compute]
+cart: Cart [api]
+billing: Billing [compute]
+stock: Stock [storage]
+queue: Queue [infra]
+email: Email [compute]
+ledger: Ledger [storage]
+cart -- orders
+orders -- billing
+orders -- stock
+orders -- queue
+queue -- email
+billing -- ledger

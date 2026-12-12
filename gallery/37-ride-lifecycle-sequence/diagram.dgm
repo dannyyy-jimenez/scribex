@@ -1,0 +1,68 @@
+title: Ride lifecycle, request to receipt (Uber-style)
+type: sequence
+
+rider: Rider app [external]
+driver: Driver app [external]
+push: Push | APNs, FCM [infra]
+gw: API gateway [api]
+pay: Payments [compute]
+psp: Card processor [external]
+
+group core: Marketplace services [compute] {
+  trip: Trip service | state machine [compute]
+  price: Pricing | fare, surge [compute]
+  match: Dispatch | matcher [compute]
+  loc: Location | geo index [compute]
+}
+
+loop pings: every 4s while online {
+  driver -> gw: location ping
+  gw -> loc: update H3 cell
+}
+rider -> gw: fare estimate (pickup, dropoff)
+gw -> price: quote
+price -> loc: supply near pickup
+loc -.-> price: driver count
+price -.-> gw: upfront fare, surge 1.4x
+gw -.-> rider: quote id, valid 2 min
+rider -> gw: request ride (quote id)
+gw -> trip: create trip
+trip -> pay: authorize hold
+pay -> psp: auth $24.80
+psp -.-> pay: approved
+pay -.-> trip: hold id
+trip -> match: find driver
+match -> loc: candidates within 2 km
+loc -.-> match: 12 drivers
+match -> match: rank by ETA, batch window 2s
+loop offers: until accepted or 3 drivers tried {
+  match -> push: offer to driver
+  push -> driver: trip offer, 15s timeout
+  alt accept: driver accepts {
+    driver -> gw: accept
+    gw -> match: accepted
+  } else timeout: no response {
+    match -> match: next candidate
+  }
+}
+match -.-> trip: driver assigned
+trip -> push: driver on the way
+push -> rider: driver, car, ETA 4 min [highlight]
+driver -> gw: arrived at pickup
+gw -> trip: ARRIVED
+trip -> push: driver is here
+push -> rider: driver is here
+driver -> gw: start trip
+gw -> trip: ON_TRIP
+driver -> gw: end trip
+gw -> trip: COMPLETED
+trip -> price: final fare (route, time)
+price -.-> trip: $23.10
+trip -> pay: capture $23.10 [highlight]
+pay -> psp: capture
+psp -.-> pay: captured
+pay -.-> trip: receipt id
+trip -> push: receipt, rate your driver
+push -> rider: receipt
+rider -> gw: rating 5, tip $3
+gw -> trip: rating, tip

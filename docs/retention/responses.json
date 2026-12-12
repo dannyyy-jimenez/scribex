@@ -1,0 +1,39 @@
+{
+  "reconstructions": {
+    "full": "Amber>Coral,Delta;Birch>Delta,Elm;Coral>Flint;Delta>Flint,Grove;Elm>Grove;Flint>Hazel,Indigo;Grove>Indigo,Lumen;Hazel>Juniper;Indigo>Juniper,Kite",
+    "extra": "Amber>Coral,Delta;Birch>Delta,Elm;Coral>Flint;Delta>Flint,Grove;Elm>Grove;Flint>Hazel,Indigo;Grove>Indigo,Lumen;Hazel>Juniper;Indigo>Juniper,Kite;Juniper>Lumen;Kite>Lumen",
+    "missing": "Amber>Delta,Coral;Birch>Elm,Delta;Coral>Flint;Delta>Grove,Flint;Elm>Grove;Flint>Indigo,Hazel;Grove>Lumen,Indigo;Hazel>Juniper;Kite",
+    "names": "Amber;Birch;Coral;Delta;Elm;Flint;Grove;Hazel;Indigo;Juniper;Kite;Lumen",
+    "guesses": "Amber>Birch,Coral;Birch>Delta,Elm;Coral>Elm,Flint;Delta>Grove;Elm>Grove,Hazel;Flint>Hazel;Grove>Indigo,Juniper;Hazel>Juniper,Kite;Indigo>Lumen;Juniper>Lumen;Kite>Lumen",
+    "short": "Am>Cd;Bi>De;Co>F;D>Fg;E>G;Fl>Hi;Gr>Il;Ha;I;Ju;Ki;Lu",
+    "alternate": "Amber>Coral;Birch>Delta;Coral>Flint;Delta>Flint;Elm>Grove;Flint>Harbor;Grove>Indigo;Harbor>Juniper;Indigo>Juniper;Juniper;Kite;Luna",
+    "tiny": "Amb>B,Cr;B>D,E;Cr>F,G;D>H;E>I;F>J;G>K;H>L;I>L;J>L;K>L"
+  },
+  "runs": {
+    "dgm": [
+      ["full", "Amber Birch Coral Delta Elm Flint Grove Hazel Indigo Juniper Kite Lumen | initials A>CD B>DE C>F D>FG E>G F>HI G>IL H>J I>JK"],
+      ["full", "Amber Birch Coral Delta Elm Flint Grove Hazel Indigo Juniper Kite Lumen|out initials:CD DE F FG G HI IL J JK"],
+      ["full", "AmberBirchCoralDeltaElmFlintGroveHazelIndigoJuniperKiteLumen>C dDeFFgGHiIlJJk"],
+      ["full", "AmbBirCorDelElmFlinGrovHazIndJuniKitLum>CdDeFFgGHiIlJJk"],
+      ["full", "AmBiCoDEFlGrHaIJuKiLu>CdDeFFgGHiIlJJk"],
+      ["short"]
+    ],
+    "elk": [
+      ["full", "Amber Birch Coral Delta Elm Flint Grove Hazel Indigo Juniper Kite Lumen. Initials: A>DC B>ED C>F D>GF E>G F>IH G>LI H>J I>KJ"],
+      ["full", "Amber Birch Coral Delta Elm Flint Grove Hazel Indigo Juniper Kite Lumen|A:DC B:ED C:F D:GF E:G F:IH G:LI H:J I:KJ"],
+      ["missing", "Amber Birch Coral Delta Elm Flint Grove Hazel Indigo Juniper Kite Lumen|truncated"],
+      ["names", "AmbrBrchCorlDltaElmFlntGrovHazlIndgoJuniprKiteLumn|?"],
+      ["guesses", "AmbBrCorDelElmFlGrHzInJuKtLum123231"],
+      ["guesses", "AmbBCrDEFGHIJKL12323"],
+      ["tiny"]
+    ],
+    "dagre": [
+      ["full", "Amber Birch Coral Delta Elm Flint Grove Hazel Indigo Juniper Kite Lumen. Initials: A>CD B>DE C>F D>FG E>G F>HI G>IL H>J I>JK"],
+      ["full", "Amber Birch Coral Delta Elm Flint Grove Hazel Indigo Juniper Kite Lumen A>CD B>DE C>F D>FG E>G F>HI G>IL H>J I>JK"],
+      ["extra", "AmberBirchCoralDeltaElmFlintGroveHazelIndigoJuniperKiteLumen:CdDeFFgGHiIlJJkLL"],
+      ["extra", "AmbBirCorDelElmFliGroHazIndJunKiteLum:CdDeFFgGHiIlJJkLL"],
+      ["extra", "AmBiCoDeElFlGrHaInJuKiLu:CDFFGHIJJ"],
+      ["alternate"]
+    ]
+  }
+}

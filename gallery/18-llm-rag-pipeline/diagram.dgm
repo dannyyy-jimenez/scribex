@@ -1,0 +1,35 @@
+direction: right
+title: RAG question answering
+
+vdb: Vector DB | HNSW index + metadata [cylinder]
+
+group ingest: Ingestion [infra] {
+  docs: Sources | Confluence, PDFs, tickets [external]
+  loader: Loader | parse, clean [compute]
+  chunker: Chunker | 512 tokens, overlap 64 [compute]
+  embedder: Embedding model | batch [compute]
+}
+group query: Query path [compute] {
+  user: User | chat UI [external]
+  api: Chat API | auth, session [api]
+  retriever: Retriever | top-k 40, filters [compute]
+  llm: LLM | generate [compute]
+  qembed: Query embedding [compute]
+  rerank: Reranker | cross-encoder, top 8 [highlight, compute]
+  prompt: Prompt builder | context + citations [compute]
+}
+
+docs -> loader
+loader -> chunker
+chunker -> embedder
+embedder -> vdb: upsert vectors
+user -> api: question
+retriever -> vdb: ANN search [highlight]
+llm -> api: answer + sources
+api -> qembed
+qembed -> retriever
+retriever -> rerank
+rerank -> prompt
+prompt -> llm
+
+note on vdb: ANN gives recall; the reranker gives precision

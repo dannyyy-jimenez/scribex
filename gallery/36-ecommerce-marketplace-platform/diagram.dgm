@@ -1,0 +1,158 @@
+direction: right
+title: E-commerce marketplace platform
+
+kafka: Kafka | domain events [infra]
+schema: Schema registry [cylinder]
+support: Support | tickets, chat [compute]
+returns: Returns | RMA, refunds [compute]
+seller: Seller portal [external]
+featstore: Feature store | online features [cylinder]
+psp: Card networks, PSP [external]
+carriers: Carriers | UPS, FedEx, DHL [external]
+email: Email, SMS, push providers [external]
+bi: BI dashboards [external]
+bff: Storefront BFF | GraphQL, web + mobile [api]
+exp: Experiments | A/B assignment [compute]
+
+group clients: Clients [external] {
+  web: Web storefront [external]
+  ios: iOS app [external]
+  android: Android app [external]
+}
+group edge: Edge [infra] {
+  cdn: CDN | static, images [infra]
+  waf: WAF | bot defense [infra]
+  gw: API gateway | auth, rate limits [api]
+}
+group identity: Identity [compute] {
+  auth: Auth | OAuth, sessions [compute]
+  users: Accounts | profiles, addresses [compute]
+  usersdb: Accounts DB [cylinder]
+}
+group discovery: Discovery [compute] {
+  catalog: Catalog | products, variants [compute]
+  catalogdb: Catalog DB | Postgres [cylinder]
+  search: Search | query understanding [compute]
+  searchidx: Search index | Elasticsearch [cylinder]
+  reco: Recommendations | similar, bought together [compute]
+  ads: Sponsored ads | auction [compute]
+  media: Media | resize, transcode [compute]
+  mediastore: Media store | S3 [cylinder]
+}
+group cartg: Cart [compute] {
+  cart: Cart [compute]
+  cartcache: Cart cache | Redis [cylinder]
+  pricing: Pricing | list, sale price [compute]
+  promo: Promotions | coupons [compute]
+}
+group commerce: Checkout [compute] {
+  tax: Tax | per jurisdiction [compute]
+  checkout: Checkout | orchestration [compute]
+  loyalty: Loyalty | points [compute]
+  promise: Delivery promise | date by ZIP [compute]
+}
+group ordersg: Orders [compute] {
+  orders: Orders | order state machine [compute]
+  ordersdb: Orders DB | sharded by customer [cylinder]
+}
+group payments: Payments [compute] {
+  pay: Payments | auth, capture, refund [compute]
+  fraud: Fraud | risk score [compute]
+  ledger: Ledger | double-entry [cylinder]
+  invoice: Invoicing | VAT invoices [compute]
+  payouts: Payouts | seller settlement [compute]
+}
+group inventory: Inventory [compute] {
+  inv: Inventory | reservations [compute]
+  invdb: Inventory DB [cylinder]
+}
+group fulfil: Fulfillment and notifications [compute] {
+  fulfilment: Fulfillment | split shipments [compute]
+  shipping: Shipping | rates, labels [compute]
+  wms: Warehouse management | pick, pack [compute]
+  tracking: Tracking | carrier webhooks [compute]
+  notify: Notifications | templates, prefs [compute]
+}
+group engage: Engagement [compute] {
+  wishlist: Wishlists [compute]
+  qa: Product Q&A [compute]
+  reviews: Reviews | ratings, moderation [compute]
+  reviewsdb: Reviews DB [cylinder]
+}
+group sellers: Seller platform [compute] {
+  sellerapi: Seller API [api]
+  listings: Listings | offers, stock feeds [compute]
+}
+group data: Data platform [storage] {
+  cdc: CDC | Debezium [infra]
+  lake: Data lake | Iceberg [cylinder]
+  dw: Warehouse | analytics [cylinder]
+  training: Model training | nightly [compute]
+}
+
+web -> cdn
+ios -> cdn
+android -> cdn
+cdn -> waf
+waf -> gw
+seller -> sellerapi
+gw -> bff
+gw -> auth
+auth -> users
+users -> usersdb
+bff -> catalog
+bff -> search
+bff -> reco
+bff -> cart
+bff -> checkout
+bff -> exp
+catalog -> catalogdb
+catalog -> media
+media -> mediastore
+search -> searchidx
+search -> ads
+reco -> featstore
+cart -> cartcache
+cart -> pricing
+pricing -> promo
+checkout -> tax
+checkout -> inv: reserve
+checkout -> pay: authorize
+checkout -> orders: create
+pay -> fraud
+pay -> psp
+pay -> ledger
+orders -> ordersdb
+orders -> kafka: OrderPlaced
+inv -> invdb
+kafka -> fulfilment
+kafka -> notify
+kafka -> cdc
+fulfilment -> wms
+fulfilment -> shipping
+shipping -> carriers
+carriers -> tracking: webhooks
+tracking -> kafka: Shipped, Delivered
+notify -> email
+returns -> pay: refund
+support -> returns
+reviews -> reviewsdb
+bff -> reviews
+bff -> wishlist
+bff -> qa
+bff -> support: chat
+checkout -> loyalty
+checkout -> promise
+promise -> inv
+kafka -> invoice
+sellerapi -> listings
+listings -> catalog: offers
+listings -> inv: stock feed
+ledger -> payouts: seller balances
+kafka -> schema
+cdc -> lake
+lake -> dw
+dw -> bi
+lake -> training
+training -> featstore
+catalog -> searchidx: index

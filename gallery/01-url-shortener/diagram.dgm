@@ -1,0 +1,24 @@
+direction: right
+title: URL shortener
+
+client: Client | browser, API caller [external]
+api: API | POST /shorten, GET /:code [api]
+writer: Write path | allocate code [compute]
+db: Cassandra | code to long URL [cylinder]
+reader: Redirect path | 301 lookup [compute]
+cache: Redis | hot codes, LRU [cylinder]
+ids: ID allocator | ZooKeeper, 1M-id ranges [infra]
+clicks: Kafka | click events [infra]
+stats: Analytics | per-code counts [compute]
+
+client -> api: HTTPS
+api -> writer: shorten
+writer -> db: insert base62(id)
+api -> reader: redirect [highlight]
+reader -> cache: get [highlight]
+reader -> db: on miss
+writer -> ids: lease range
+reader -> clicks: emit
+clicks -> stats
+
+note on cache: 99% of redirects end here

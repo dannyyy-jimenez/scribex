@@ -1,0 +1,7 @@
++ ids: ID allocator | ZooKeeper, 1M-id ranges [infra]
++ writer -> ids: lease range
+~ writer -> db: insert base62(id)
++ clicks: Kafka | click events [infra]
++ stats: Analytics | per-code counts [compute]
++ reader -> clicks: emit
++ clicks -> stats

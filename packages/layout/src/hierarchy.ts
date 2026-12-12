@@ -1,0 +1,183 @@
+import type { Doc, Style } from '@scribex/core';
+import type { Scene, SceneNode } from './types.ts';
+import { textWidth } from './measure.ts';
+
+interface Item {
+  id: string; label: string; value: number; style?: Style; children: Item[];
+  x: number; y: number; r: number;
+}
+
+function tree(doc: Doc) {
+  const item = (id: string, label: string, value: number, style?: Style): Item =>
+    ({ id, label, value, style, children: [], x: 0, y: 0, r: Math.sqrt(value) });
+  const root = item('', '', 0);
+  const groups = new Map<string, Item>();
+  for (const g of doc.groups.values()) groups.set(g.id, item(g.id, g.label, 0, g.style));
+  const parent = (id?: string) => id ? groups.get(id) ?? root : root;
+  for (const g of doc.groups.values()) parent(g.parent).children.push(groups.get(g.id)!);
+  for (const n of doc.nodes.values()) {
+    const v = Number(n.style?.value);
+    if (!(v > 0 && Number.isFinite(v))) throw Error(`${n.id} needs a positive finite value`);
+    parent(n.group).children.push(item(n.id, n.label, v, n.style));
+  }
+  let depth = 0, seen = 0;
+  function visit(a: Item, level: number) {
+    if (level > 64) throw Error('Hierarchy exceeds 64 levels');
+    if (a.children.length) depth = Math.max(depth, level + 1);
+    a.children = a.children.filter(b => {
+      b.style = { ...a.style, ...b.style };
+      if (groups.get(b.id) === b) { seen++; visit(b, level + 1); }
+      a.value += b.value;
+      return b.value > 0;
+    }).sort((b, c) => c.value - b.value);
+    if (!Number.isFinite(a.value)) throw Error('Hierarchy total exceeds numeric range');
+  }
+  visit(root, 0);
+  if (seen !== groups.size) throw Error('Group cycle');
+  return { root, depth };
+}
+
+// Insert a disk tangent to an exposed pair. Prefer the candidate nearest the
+// centre. Keep a bounded active frontier and fall back to a free right edge.
+function pack(a: Item) {
+  if (!a.children.length) return;
+  const disks = a.children;
+  for (const d of disks) pack(d);
+  disks.sort((b, c) => c.r - b.r);
+  const gap = disks[0].r * 0.035;
+  const frontier: [Item, Item][] = [];
+  let right = disks[0].r;
+  for (let i = 1; i < disks.length; i++) {
+    const d = disks[i];
+    d.x = right + gap + d.r;
+    let best = d.x, index = -1;
+    for (let j = 0; j < frontier.length; j++) {
+      const [b, c] = frontier[j];
+      const dx = c.x - b.x, dy = c.y - b.y, len = Math.hypot(dx, dy);
+      const u = b.r + d.r + gap, v = c.r + d.r + gap;
+      if (len > u + v || !len) continue;
+      const along = (len + (u - v) * ((u + v) / len)) / 2;
+      const off = u * Math.sqrt(Math.max(0, 1 - (along / u) ** 2));
+      const x = b.x + dx / len * along - dy / len * off;
+      const y = b.y + dy / len * along + dx / len * off;
+      const dist = Math.hypot(x, y);
+      if (dist >= best) continue;
+      let clear = true;
+      for (let k = i - 1; k >= 0; k--) {
+        const p = disks[k];
+        if (p === b || p === c) continue;
+        const r = p.r + d.r + gap * 0.99;
+        if (Math.abs(x - p.x) < r && (x - p.x) ** 2 + (y - p.y) ** 2 < r * r) { clear = false; break; }
+      }
+      if (clear) { index = j; best = dist; d.x = x; d.y = y; }
+      else {
+        // Close obstructed gaps. A later, smaller disk may use another pair.
+        frontier.splice(j--, 1);
+      }
+    }
+    if (index >= 0) {
+      const [b, c] = frontier.splice(index, 1)[0];
+      frontier.push([b, d], [d, c]);
+    } else frontier.push([disks[i - 1], d], [d, disks[i - 1]]);
+    if (frontier.length > 64) frontier.shift();
+    right = Math.max(right, d.x + d.r);
+  }
+  // Enclose all children, then allow room above them for a group caption.
+  let left = Infinity, top = Infinity, bottom = -Infinity;
+  for (const d of disks) {
+    left = Math.min(left, d.x - d.r);
+    top = Math.min(top, d.y - d.r); bottom = Math.max(bottom, d.y + d.r);
+  }
+  for (const d of disks) {
+    d.x -= (left + right) / 2; d.y -= (top + bottom) / 2;
+    a.r = Math.max(a.r, Math.hypot(d.x, d.y) + d.r);
+  }
+  if (a.id) a.r *= 1.23;
+}
+
+export function hierarchy(doc: Doc, scene: Scene) {
+  const { root, depth } = tree(doc);
+  const kind = doc.meta.type;
+  scene.width = kind === 'treemap' ? 864 : 704;
+  scene.height = kind === 'treemap' ? 544 : 704;
+  if (!root.value) return;
+  function mark(a: Item, x: number, y: number, w: number, h: number): SceneNode {
+    const branch = !!a.children.length;
+    const n: SceneNode = { id: branch ? 'group:' + a.id : a.id, x, y, w, h, shape: 'box', style: a.style,
+      lines: [], mark: { kind, branch, title: a.label + ' · ' + a.value } };
+    scene.nodes.push(n);
+    return n;
+  }
+  function label(n: SceneNode, a: Item, available: number, height: number, x: number, y: number) {
+    if (height < 18 || textWidth(a.label, 14, true) + 6 > available) return;
+    n.lines = [a.label];
+    if (!a.children.length && height >= 40 && textWidth(String(a.value), 12) + 6 <= available) n.sub = [String(a.value)];
+    n.mark!.label = [x, y];
+  }
+  if (kind === 'pack') {
+    pack(root);
+    const unit = 320 / root.r;
+    function draw(a: Item, x: number, y: number) {
+      const r = a.r * unit;
+      const n = mark(a, x - r, y - r, 2 * r, 2 * r);
+      n.shape = 'circle';
+      if (a.children.length) label(n, a, r * 0.68, r * 0.186, r, r * 0.105);
+      else {
+        const chord = (halfHeight: number) => 2 * Math.sqrt(Math.max(0, r * r - halfHeight ** 2));
+        const full = chord(20) >= Math.max(widthOf(a), textWidth(String(a.value), 12) + 6);
+        label(n, a, full ? chord(20) : chord(10), full ? 40 : 18, r, r);
+      }
+      for (const b of a.children) draw(b, x + b.x * unit, y + b.y * unit);
+    }
+    for (const a of root.children) draw(a, 352 + a.x * unit, 352 + a.y * unit);
+  } else if (kind === 'treemap') {
+    // Binary partition at the prefix nearest half the weight, along the longer axis.
+    function tile(items: Item[], x: number, y: number, w: number, h: number) {
+      if (items.length === 1) {
+        const a = items[0], n = mark(a, x, y, w, h);
+        if (!a.children.length) return label(n, a, w, h, w / 2, h / 2);
+        const head = h > 72 && w > widthOf(a) ? 26 : 0;
+        if (head) label(n, a, w, head, w / 2, head / 2);
+        tile(a.children, x, y + head, w, h - head);
+        return;
+      }
+      const sum = items.reduce((total, a) => total + a.value, 0);
+      let i = 1, prefix = items[0].value;
+      while (i < items.length - 1 && prefix + items[i].value / 2 < sum / 2) prefix += items[i++].value;
+      const split = prefix / sum;
+      const dx = w >= h ? w * split : 0, dy = w >= h ? 0 : h * split;
+      tile(items.slice(0, i), x, y, w >= h ? dx : w, w >= h ? h : dy);
+      tile(items.slice(i), x + dx, y + dy, w - dx, h - dy);
+    }
+    tile(root.children, 32, 32, 800, 480);
+  } else {
+    const ring = 256 / depth;
+    function sectors(parent: Item, start: number, end: number, inner: number) {
+      let angle = start;
+      for (const a of parent.children) {
+        const next = angle + (end - start) * (a.value / parent.value);
+        const mid = (angle + next) / 2, r = inner + ring / 2;
+        const n = mark(a, 32, 32, 640, 640);
+        n.mark!.sector = [inner, inner + ring, angle, next];
+        const diameter = Math.min(ring, 2 * r * Math.sin(Math.min(Math.PI, next - angle) / 2));
+        const box = Math.sqrt(Math.max(0, diameter ** 2 - (diameter < 56 ? 18 : 38) ** 2));
+        label(n, a, box, diameter < 56 ? 18 : box, 320 + r * Math.cos(mid), 320 + r * Math.sin(mid));
+        sectors(a, angle, next, inner + ring);
+        angle = next;
+      }
+    }
+    sectors(root, -Math.PI / 2, 1.5 * Math.PI, 64);
+  }
+  // Retain a short, readable takeaway when the marks get too small for names.
+  const leaves = scene.nodes.filter(n => !n.mark!.branch);
+  if (leaves.some(n => !n.lines.length)) {
+    const top = [...doc.nodes.values()].sort((a, b) => Number(b.style!.value) - Number(a.style!.value)).slice(0, 3);
+    const summary = [`Largest of ${leaves.length} items`, ...top.map(n => n.label + ' · ' + n.style!.value)];
+    for (const line of summary) scene.width = Math.max(scene.width, textWidth(line, 14, true) + 64);
+    scene.nodes.push({ id: 'summary:top', x: 32, y: scene.height, w: scene.width - 64, h: summary.length * 20,
+      shape: 'text', lines: summary });
+    scene.height += summary.length * 20 + 24;
+  }
+}
+
+function widthOf(a: Item) { return textWidth(a.label, 14, true) + 8; }

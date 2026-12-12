@@ -1,0 +1,25 @@
+type: heatgraph
+title: Checkout service — connections per component
+direction: down
+
+web: Web App | Next.js storefront [external]
+api: API Gateway | auth, rate limits, routing [api]
+auth: Auth | session + token checks [compute]
+orders: Order Service | pricing, inventory holds [compute]
+catalog: Catalog Service | products, search index [compute]
+db: Postgres | orders, products [storage]
+cache: Redis | sessions, hot reads [storage]
+queue: Kafka | order events [infra]
+email: Email Worker | receipts [compute]
+analytics: Analytics | event pipeline [compute]
+warehouse: Snowflake | reporting [storage]
+
+web -> api: HTTPS
+api -> auth: verify
+api -> orders, catalog
+orders -> db
+catalog -> db, cache
+auth -> cache
+orders -> queue: OrderPlaced
+queue -> email, analytics
+analytics -> warehouse

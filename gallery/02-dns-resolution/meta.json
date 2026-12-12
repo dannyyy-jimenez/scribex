@@ -1,0 +1,17 @@
+{
+  "dir": "02-dns-resolution",
+  "title": "DNS resolution for www.example.com",
+  "type": "sequence",
+  "score": 100,
+  "nodes": 7,
+  "edges": 11,
+  "crossings": 0,
+  "width": 1303,
+  "height": 822,
+  "issues": null,
+  "layoutMs": 0.2,
+  "sourceTokens": 256,
+  "createTokens": 254,
+  "patches": [],
+  "notes": 1
+}

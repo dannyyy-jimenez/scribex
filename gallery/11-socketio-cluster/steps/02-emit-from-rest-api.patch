@@ -1,0 +1,5 @@
++ api: Order service | REST API [compute]
++ emitter: Redis emitter | @socket.io/redis-emitter [api]
++ api -> emitter: io.to("chat:42").emit()
++ emitter -> pubsub: publish
++ note on pubsub: every broadcast is published once and delivered to each node's local room members

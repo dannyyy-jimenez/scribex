@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>dgm on a website</title>
+<style>
+  :root { --text: #18181B; --muted: #71717A; --line: #E4E4E7; --soft: #FAFAFA; --code: #F4F4F5; --accent: #5285C4; color-scheme: light; }
+  :root.dark { --text: #FAFAFA; --muted: #A1A1AA; --line: #27272A; --soft: #0F0F12; --code: #18181B; --accent: #7AA7E0; color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.6 Helvetica, Arial, 'Liberation Sans', sans-serif; color: var(--text); background: var(--soft); }
+  :root.dark body { background: #09090B; }
+  header { border-bottom: 1px solid var(--line); background: inherit; }
+  .bar { max-width: 1040px; margin: 0 auto; padding: 14px 24px; display: flex; align-items: center; gap: 16px; }
+  .bar b { font-size: 15px; }
+  .bar span { color: var(--muted); font-size: 13px; }
+  .bar button { margin-left: auto; }
+  main { max-width: 1040px; margin: 0 auto; padding: 8px 24px 64px; }
+  h1 { font-size: 28px; line-height: 1.25; margin: 32px 0 6px; letter-spacing: -0.01em; }
+  .lede { color: var(--muted); margin: 0 0 8px; max-width: 680px; }
+  section { margin-top: 40px; }
+  h2 { font-size: 18px; margin: 0 0 2px; }
+  h2 small { font-weight: 400; color: var(--muted); font-size: 13px; margin-left: 8px; }
+  .how { color: var(--muted); font-size: 14px; margin: 0 0 12px; max-width: 720px; }
+  .card { background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 20px; }
+  :root.dark .card { background: #09090B; }
+  .split { display: grid; grid-template-columns: minmax(0, 1fr) 260px; gap: 16px; align-items: start; }
+  pre { margin: 12px 0 0; background: var(--code); border-radius: 8px; padding: 12px 14px; font: 12.5px/1.55 ui-monospace, Menlo, Consolas, monospace; overflow-x: auto; color: var(--text); }
+  pre .c { color: var(--muted); }
+  .panel { border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; font-size: 13px; background: #fff; min-height: 120px; }
+  :root.dark .panel { background: #09090B; }
+  .panel h3 { margin: 0 0 6px; font-size: 13px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
+  .panel .v { font-size: 15px; font-weight: 600; }
+  .panel .d { color: var(--muted); }
+  button { font: inherit; font-size: 13px; border: 1px solid var(--line); background: transparent; color: var(--text); border-radius: 6px; padding: 5px 10px; cursor: pointer; }
+  .row { display: flex; align-items: center; gap: 12px; margin-top: 12px; font-size: 13px; color: var(--muted); }
+  input[type=range] { flex: 1; accent-color: var(--accent); }
+  .pill { font-size: 12px; border: 1px solid var(--line); border-radius: 999px; padding: 1px 8px; color: var(--muted); }
+  .live { color: #31965C; border-color: #31965C; }
+  img.dgm { display: block; max-width: 100%; height: auto; }
+  @media (max-width: 760px) { .split { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<header><div class="bar"><b>Engineering handbook</b><span>Checkout · Architecture</span><button id="theme" type="button">Dark</button></div></header>
+<main>
+  <h1>Checkout architecture</h1>
+  <p class="lede">How a page shows dgm diagrams. The source lives in dgm (edited by people or agents through MCP); the page only
+    draws it, so it always shows the current version.</p>
+
+  <section>
+    <h2>1. Image <small>zero JavaScript</small></h2>
+    <p class="how">An SVG rendered by the server. Works in any CMS, README or email. The link is read-only and can be rotated or
+      revoked; use an expiring link for anything private.</p>
+    <div class="card"><img class="dgm" id="img" alt="Checkout architecture diagram"></div>
+    <pre id="code-img"></pre>
+  </section>
+
+  <section>
+    <h2>2. Interactive component <small><span class="pill live" id="livepill">live</span> 5.8 KB gzip</small></h2>
+    <p class="how">The server sends the laid-out scene; <code>&lt;scribex-diagram&gt;</code> draws it in a shadow root (page styles
+      cannot leak in), follows the reader's light/dark preference, reads out as a list to screen readers, and animates
+      edits in as they are made. Click a component.</p>
+    <div class="split">
+      <div class="card"><scribex-diagram id="live" live="2"></scribex-diagram></div>
+      <div class="panel" id="panel"><h3>Selected</h3><div class="d">Click a component or a connection.</div></div>
+    </div>
+    <pre id="code-live"></pre>
+  </section>
+
+  <section>
+    <h2>3. History <small>every version, replayable</small></h2>
+    <p class="how">Each edit is a commit. The same component shows any past version with <code>at=</code>; drag to replay
+      how the design evolved.</p>
+    <div class="card"><scribex-diagram id="replay"></scribex-diagram>
+      <div class="row"><span id="step">version 1 of 1</span><input type="range" id="slider" min="0" max="0" value="0"><span id="msg"></span></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>4. Inline source <small>no server · 30.9 KB gzip</small></h2>
+    <p class="how">For docs sites and static pages: write the diagram in the page and lay it out in the browser. Same
+      layout and style as the server.</p>
+    <div class="card"><scribex-diagram id="inline">
+title: Order events
+direction: right
+api: Order Service | writes orders [compute]
+outbox: Outbox | same transaction [storage]
+relay: Relay | polls, publishes [compute]
+bus: Kafka | order events [infra]
+email: Email Worker | receipts [compute]
+search: Search Indexer | product search [compute]
+api -> outbox: insert
+outbox -> relay
+relay -> bus: OrderPlaced
+bus -> email, search
+note on relay: at-least-once; consumers dedupe by order id
+    </scribex-diagram></div>
+    <pre id="code-inline"></pre>
+  </section>
+</main>
+<script type="module">
+  import '../dist/scribex-web.full.js';
+  const q = new URLSearchParams(location.search);
+  const api = q.get('api'), id = q.get('id'), k = q.get('k');
+  const base = `${api}/d/${id}`;
+  const esc = s => s.replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]);
+  const short = u => u.replace(api, 'https://scribex.dev').replace(/k=[\w-]+/, 'k=…');
+
+  const img = document.getElementById('img');
+  img.src = `${base}.svg?k=${k}`;
+  document.getElementById('code-img').innerHTML = esc(`<picture>\n  <source media="(prefers-color-scheme: dark)" srcset="${short(`${base}.svg?k=${k}`)}&theme=dark">\n  <img src="${short(`${base}.svg?k=${k}`)}" alt="Checkout architecture">\n</picture>`);
+
+  const live = document.getElementById('live');
+  live.setAttribute('src', `${base}.scene.json?k=${k}`);
+  document.getElementById('code-live').innerHTML = esc(`<script type="module" src="https://cdn.example.com/scribex-web.js"><\/script>\n<scribex-diagram src="${short(`${base}.scene.json?k=${k}`)}" live="5"></scribex-diagram>`)
+    + `\n<span class="c">${esc(`// clicks: el.addEventListener('scribex-select', e => show(e.detail.id))`)}</span>`;
+  live.addEventListener('scribex-select', e => {
+    const s = live.scene, { id, kind } = e.detail;
+    const p = document.getElementById('panel');
+    if (kind === 'node') {
+      const n = s.nodes.find(n => n.id === id);
+      const out = s.edges.filter(x => x.from === id && !x.style?.pinline).length, inn = s.edges.filter(x => x.to === id && !x.style?.pinline).length;
+      p.innerHTML = `<h3>Component</h3><div class="v">${esc(n.lines.join(' '))}</div><div class="d">${esc((n.sub ?? []).join(' '))}</div>
+        <p class="d">id <code>${esc(id)}</code> · ${inn} in · ${out} out${n.style?.role ? ` · ${esc(n.style.role)}` : ''}</p>`;
+    } else {
+      const x = s.edges.find(x => x.id === id);
+      const name = i => esc(s.nodes.find(n => n.id === i)?.lines.join(' ') ?? i);
+      p.innerHTML = `<h3>Connection</h3><div class="v">${name(x.from)} → ${name(x.to)}</div><div class="d">${esc(x.label?.lines.join(' ') ?? 'no label')}</div>`;
+    }
+  });
+
+  // history: list commits, then step the same component through them
+  const replay = document.getElementById('replay');
+  const log = await (await fetch(`${base}.log.json?k=${k}`, { credentials: 'omit' })).json();
+  const slider = document.getElementById('slider');
+  slider.max = String(log.length - 1);
+  const go = i => {
+    replay.setAttribute('at', log[i].key);
+    document.getElementById('step').textContent = `version ${i + 1} of ${log.length}`;
+    document.getElementById('msg').textContent = log[i].msg ?? '';
+  };
+  replay.setAttribute('src', `${base}.scene.json?k=${k}`);
+  slider.value = String(log.length - 1); go(log.length - 1);
+  slider.addEventListener('input', () => go(Number(slider.value)));
+  window.replayTo = i => { slider.value = String(i); go(i); };
+
+  document.getElementById('code-inline').innerHTML = esc(`<script type="module" src="https://cdn.example.com/scribex-web.full.js"><\/script>\n<scribex-diagram>\n  api: Order Service | writes orders [compute]\n  api -> outbox: insert\n  …\n</scribex-diagram>`);
+
+  const tb = document.getElementById('theme');
+  tb.addEventListener('click', () => {
+    const dark = document.documentElement.classList.toggle('dark');
+    tb.textContent = dark ? 'Light' : 'Dark';
+    img.src = `${base}.svg?k=${k}${dark ? '&theme=dark' : ''}`;
+    for (const el of document.querySelectorAll('scribex-diagram')) el.setAttribute('theme', dark ? 'dark' : 'light');
+  });
+  for (const el of document.querySelectorAll('scribex-diagram')) el.setAttribute('theme', 'light');
+</script>
+</body>
+</html>

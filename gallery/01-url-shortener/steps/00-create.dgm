@@ -1,0 +1,11 @@
+title: URL shortener
+direction: right
+
+client: Client | browser, API caller [external]
+api: API | POST /shorten [api]
+writer: Write path | allocate code [compute]
+db: Cassandra | code to long URL [db]
+
+client -> api: HTTPS
+api -> writer: shorten
+writer -> db: insert

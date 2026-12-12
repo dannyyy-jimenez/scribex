@@ -1,0 +1,31 @@
+direction: down
+title: CI/CD pipeline with canary releases
+
+gh: GitHub | push to main [external]
+registry: Registry | signed images [cylinder]
+rollback: Rollback | previous image [error]
+
+group ci: CI [compute] {
+  lint: Lint + typecheck [compute]
+  test: Unit tests | 8 parallel shards [compute]
+  build: Build + scan | image, SBOM, CVE gate [compute]
+}
+group cd: CD [infra] {
+  argo: Argo CD | GitOps sync [infra]
+  prod: Production | 100% rollout [infra]
+  staging: Staging | e2e tests [infra]
+  canary: Canary | 5% traffic [infra]
+  analysis: Canary analysis | error rate, p99 [compute]
+}
+
+gh -> lint: webhook
+gh -> test: webhook
+lint -> build
+test -> build
+build -> registry: push
+registry -> argo: new tag
+argo -> staging: deploy
+staging -> canary: approved
+canary -> analysis
+analysis -> prod: healthy
+analysis -> rollback: SLO breach [error]

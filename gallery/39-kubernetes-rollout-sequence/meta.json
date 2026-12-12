@@ -1,0 +1,17 @@
+{
+  "dir": "39-kubernetes-rollout-sequence",
+  "title": "Kubernetes rollout, kubectl apply to Ready pod",
+  "type": "sequence",
+  "score": 100,
+  "nodes": 12,
+  "edges": 29,
+  "crossings": 0,
+  "width": 2560,
+  "height": 1866,
+  "issues": null,
+  "layoutMs": 0.2,
+  "sourceTokens": 502,
+  "createTokens": 507,
+  "patches": [],
+  "notes": 1
+}

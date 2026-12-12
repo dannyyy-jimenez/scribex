@@ -1,0 +1,24 @@
+title: Checkout service
+direction: down
+
+web: Web App | Next.js storefront [external]
+api: API Gateway | auth, rate limits, routing [api]
+group core: Order path [compute highlight] {
+  orders: Order Service | pricing, inventory holds [compute]
+  db: Postgres | orders, products [storage]
+}
+catalog: Catalog Service | products, search index [compute]
+cache: Redis | sessions, hot reads [storage]
+queue: Kafka | order events [infra]
+email: Email Worker | receipts [compute]
+
+web -> api: HTTPS
+api -> orders, catalog
+orders -> db [highlight]
+catalog -> db, cache
+orders -> queue: OrderPlaced
+queue -> email
+
+note on api: 600 req/min per key; 429 above
+note on db: p99 write 12 ms. Single primary, two replicas
+note on queue: 7-day retention

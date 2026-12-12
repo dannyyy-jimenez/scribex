@@ -1,0 +1,346 @@
+import type { Scene, SceneEdge, SceneGroup, SceneNode } from '@scribex/layout';
+
+const FAMILY = "Helvetica, Arial, 'Liberation Sans', sans-serif";
+const LH = 20, FS = 14, SFS = 12, SLH = 16, SGAP = 3, LFS = 11, LLH = 14, BASE = 0.35;
+
+export type RoleName = 'external' | 'infra' | 'compute' | 'storage' | 'api' | 'error';
+export interface Theme {
+  bg: string; text: string; sub: string; edge: string; labelBg: string; labelText: string; groupText: string;
+  roles: Record<RoleName, { fill: string; stroke: string }>;
+  /** sticky notes and sequence frames: annotation, not architecture, so outside the role palette */
+  note: { fill: string; stroke: string };
+  frame: { fill: string; stroke: string };
+}
+/** Design tokens: docs/DESIGN.md. Colour encodes responsibility, never decoration. */
+export const THEMES: Record<string, Theme> = {
+  light: {
+    bg: '#FFFFFF', text: '#18181B', sub: '#52525B', edge: '#71717A', labelBg: '#FFFFFF', labelText: '#52525B', groupText: '#52525B',
+    roles: {
+      external: { fill: '#F4F4F5', stroke: '#A1A1AA' },
+      infra: { fill: '#FFF4E8', stroke: '#E88A32' },
+      compute: { fill: '#E8F3E9', stroke: '#31965C' },
+      storage: { fill: '#EEF0F6', stroke: '#78839B' },
+      api: { fill: '#EAF2FC', stroke: '#5285C4' },
+      error: { fill: '#FCEBEC', stroke: '#CB6262' },
+    },
+    note: { fill: '#FEF7DA', stroke: '#D4B24C' },
+    frame: { fill: '#F4F4F5', stroke: '#A1A1AA' },
+  },
+  dark: {
+    bg: '#09090B', text: '#FAFAFA', sub: '#A1A1AA', edge: '#71717A', labelBg: '#09090B', labelText: '#A1A1AA', groupText: '#A1A1AA',
+    roles: {
+      external: { fill: '#18181B', stroke: '#71717A' },
+      infra: { fill: '#2B1D0E', stroke: '#E88A32' },
+      compute: { fill: '#0F2417', stroke: '#3DAA6B' },
+      storage: { fill: '#1A1D26', stroke: '#8A94AB' },
+      api: { fill: '#0E1B2D', stroke: '#6A9BD8' },
+      error: { fill: '#2B1416', stroke: '#D97474' },
+    },
+    note: { fill: '#29240F', stroke: '#B8993F' },
+    frame: { fill: '#18181B', stroke: '#71717A' },
+  },
+};
+const ROLE_NAMES: RoleName[] = ['external', 'infra', 'compute', 'storage', 'api', 'error'];
+/** Role from style, else inferred from shape (cylinders are storage), else neutral. */
+export const roleOf = (style: Record<string, string> | undefined, shape?: string): RoleName =>
+  (style?.role as RoleName) && ROLE_NAMES.includes(style!.role as RoleName) ? (style!.role as RoleName) : shape === 'cylinder' ? 'storage' : 'external';
+
+export const esc = (s: string) => s.replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+const n1 = (v: number) => (Math.round(v * 10) / 10).toString();
+
+export function css(t: Theme): string {
+  let r = '';
+  for (const k of ROLE_NAMES) {
+    const c = t.roles[k];
+    r += `.r-${k}{fill:${c.fill};stroke:${c.stroke}}.g.r-${k}{fill:${c.fill}}.gt.r-${k}{fill:${k === 'external' ? t.groupText : c.stroke};stroke:none}.e.r-${k}{stroke:${c.stroke};fill:none}.a.r-${k}{fill:${c.stroke};stroke:none}`;
+  }
+  return `.n{stroke-width:1.25}.n.x{fill:none;stroke:none}` +
+    `.t{fill:${t.text};font-size:${FS}px;font-weight:600}.s{fill:${t.sub};font-size:${SFS}px}` +
+    `.e{fill:none;stroke:${t.edge};stroke-width:1.25}.e.d{stroke-dasharray:5 4}.e.h{stroke-width:2}.a{fill:${t.edge}}` +
+    `.lb{fill:${t.labelBg}}.lt{fill:${t.labelText};font-size:${LFS}px}` +
+    `.g{fill-opacity:.45;stroke-width:1;stroke-dasharray:5 4}.gt{font-size:12px;font-weight:600}` +
+    `.ti{fill:${t.text};font-size:16px;font-weight:600}.e.ll{stroke:${t.sub};stroke-width:1;stroke-dasharray:3 4;opacity:.6}.e.pn{stroke:${t.note.stroke};stroke-width:1.25;stroke-dasharray:2 3}.nt{font-weight:400}.n.st{fill:${t.note.fill};stroke:${t.note.stroke}}.n.ac{stroke-width:1}.hl{stroke-width:2.5}.halo{fill:none;stroke-width:3;stroke-opacity:.28}.e.hl{stroke-width:2.5;stroke:${t.text}}.a.hl{fill:${t.text}}.g.hl{stroke-dasharray:none;stroke-width:1.75;fill-opacity:.75}.fr{fill:none;stroke:${t.frame.stroke};stroke-width:1}.ft{fill:${t.frame.fill};stroke:${t.frame.stroke};stroke-width:1}.fk{fill:${t.text};font-size:11px;font-weight:600}.fl{fill:${t.labelText};font-size:11px;stroke:${t.bg};stroke-width:4px;paint-order:stroke;stroke-linejoin:round}.fs{stroke:${t.frame.stroke};stroke-width:1;stroke-dasharray:5 4}.dim{opacity:.28}.dot{fill:${t.text}}.ring{fill:none;stroke:${t.text};stroke-width:1.5}` + r;
+}
+
+function textLines(lines: string[], cx: number, cy: number, cls: string, lh: number, fs: number, extra = ''): string {
+  const n = lines.length;
+  let s = '';
+  for (let i = 0; i < n; i++) {
+    const y = cy + (i - (n - 1) / 2) * lh + fs * BASE;
+    s += `<text class="${cls}" x="${n1(cx)}" y="${n1(y)}" text-anchor="middle"${extra}>${esc(lines[i])}</text>`;
+  }
+  return s;
+}
+
+// Lightness encodes magnitude. Keep the strongest contrast against the page at the high end.
+const ramp = [[31,29,53],[59,49,108],[95,76,173],[146,123,230],[195,174,255],[239,229,255]];
+function heatPaint(value: number, theme: Theme) {
+  const t = Math.min(1, Math.max(0, theme === THEMES.dark ? value : 1-value)) * (ramp.length-1);
+  const i = Math.min(Math.floor(t), ramp.length-2);
+  const rgb = ramp[i].map((v,k)=>Math.round(v+(ramp[i+1][k]-v)*(t-i)));
+  // Choose whichever text color has the higher WCAG contrast ratio.
+  const [r,g,b] = rgb.map(v=>((v/255+.055)/1.055)**2.4);
+  return { fill:'rgb('+rgb.join(',')+')', ink:.2126*r+.7152*g+.0722*b > .179 ? '#000' : '#fff' };
+}
+
+/** Shape + text for one node, in node-local coordinates (origin = top-left). */
+export function nodeInner(n: SceneNode, theme = THEMES.light): string {
+  const { w, h } = n;
+  const st = n.style;
+  const heat = n.heat;
+  const shade = heat === undefined ? '' : [237, 245, 255].map((v, i) =>
+    Math.round(v + ([22, 76, 138][i] - v) * Math.max(0, Math.min(1, heat))).toString(16).padStart(2, '0')).join('');
+  const attr = (shade ? ` style="fill:#${shade}"` : '') + (st?.fill ? ` fill="${esc(st.fill)}"` : '') + (st?.stroke ? ` stroke="${esc(st.stroke)}"` : '') +
+    (st?.dashed ? ' stroke-dasharray="5 4"' : '') + (st?.width ? ` stroke-width="${esc(st.width)}"` : '');
+  const hl = st?.highlight ? ' hl' : '';
+  const cls = n.shape === 'text' ? 'n x' : st?.pin && !st.role ? `n st${hl}` : `n r-${roleOf(st, n.shape)}${st?.activation ? ' ac' : ''}${hl}`;
+  if (n.bar) return `<rect class="${cls}" width="${w}" height="${h}"/>` + textLines(n.lines, w / 2, -15, 't', LH, FS);
+  if (n.site) {
+    const { polygon, title, width } = n.site;
+    const fill = polygon ? `<polygon class="n r-${roleOf(st)}" points="${polygon.map(p => p.join(',')).join(' ')}"/>` : '';
+    const label = n.lines.length ? `<rect class="lb" x="${4 - width / 2}" y="12" width="${width}" height="22" rx="4"/>` +
+      textLines(n.lines, 4, 23, 't', LH, FS) : '';
+    return `<title>${esc(title)}</title>${fill}<circle class="dot" cx="4" cy="4" r="4" stroke="white"/>${label}`;
+  }
+  if (n.cell) {
+    const {fill, ink} = heatPaint(heat!,theme);
+    return (n.cellTitle ? `<title>${esc(n.cellTitle)}</title>` : '') +
+      `<rect width="${w}" height="${h}" fill="${fill}" shape-rendering="crispEdges"/>` +
+      textLines(n.lines, w / 2, h / 2, 't', LH, FS, ` style="fill:${ink};font-variant-numeric:tabular-nums"`);
+  }
+  if (n.mark) {
+    const m = n.mark;
+    const paint = `class="${cls}"` + (m.branch && m.kind === 'pack' ? ' fill-opacity=".38"' : '');
+    let svg = `<title>${esc(m.title)}</title>`;
+    if (m.sector) {
+      const [r, R, a, b] = m.sector, mid = (a + b) / 2;
+      const point = (radius: number, t: number) => `${w / 2 + radius * Math.cos(t)} ${h / 2 + radius * Math.sin(t)}`;
+      const arc = (radius: number, end: number, dir: number) =>
+        [mid, end].map(t => `A${radius} ${radius} 0 0 ${dir} ${point(radius, t)}`).join('');
+      svg += `<path ${paint} d="M${point(R, a)}${arc(R, b, 1)}L${point(r, b)}${arc(r, a, 0)}Z"/>`;
+    } else if (m.kind === 'pack') {
+      svg += `<circle ${paint} cx="${w / 2}" cy="${h / 2}" r="${w / 2}"/>`;
+    } else svg += `<rect ${paint} width="${w}" height="${h}"/>`;
+    if (m.label) {
+      const [x, y] = m.label;
+      svg += textLines(n.lines, x, y - (n.sub ? 9 : 0), 't', LH, FS);
+      if (n.sub) svg += textLines(n.sub, x, y + 10, 's', SLH, SFS);
+    }
+    return svg;
+  }
+  if (n.bubbleRadius !== undefined) {
+    const circle = n.bubbleRadius > 0 ? `<circle class="${cls}" cx="${w / 2}" cy="46" r="${n1(n.bubbleRadius)}"/>` : '';
+    return circle + textLines(n.lines, w / 2, 102, 't', LH, FS) + textLines(n.sub ?? [], w / 2, 121, 's', SLH, SFS);
+  }
+  if (st?.activation) return `<rect class="${cls}" x=".5" y=".5" width="${w - 1}" height="${h - 1}" rx="2"/>`;
+  let shape: string;
+  let cy = h / 2;
+  switch (n.shape) {
+    case 'round': shape = `<rect class="${cls}" x=".6" y=".6" width="${w - 1.2}" height="${h - 1.2}" rx="14"${attr}/>`; break;
+    case 'pill': shape = `<rect class="${cls}" x=".6" y=".6" width="${w - 1.2}" height="${h - 1.2}" rx="${n1(h / 2)}"${attr}/>`; break;
+    case 'circle': shape = `<ellipse class="${cls}" cx="${n1(w / 2)}" cy="${n1(h / 2)}" rx="${n1(w / 2 - 0.6)}" ry="${n1(h / 2 - 0.6)}"${attr}/>`; break;
+    case 'diamond': shape = `<path class="${cls}" d="M${n1(w / 2)} .6L${n1(w - 0.6)} ${n1(h / 2)}L${n1(w / 2)} ${n1(h - 0.6)}L.6 ${n1(h / 2)}Z" stroke-linejoin="round"${attr}/>`; break;
+    case 'hexagon': { const k = n1(Math.min(h * 0.3, w / 4)); shape = `<path class="${cls}" d="M${k} .6H${n1(w - +k)}L${n1(w - 0.6)} ${n1(h / 2)}L${n1(w - +k)} ${n1(h - 0.6)}H${k}L.6 ${n1(h / 2)}Z" stroke-linejoin="round"${attr}/>`; break; }
+    case 'note': shape = `<path class="${cls}" d="M.6 .6H${w - 12}L${n1(w - 0.6)} 12V${n1(h - 0.6)}H.6Z M${w - 12} .6V12H${n1(w - 0.6)}" stroke-linejoin="round"${attr}/>`; break;
+    case 'cylinder': {
+      const ry = 7, rx = n1(w / 2 - 0.6);
+      shape = `<path class="${cls}" d="M.6 ${ry}A${rx} ${ry - 0.6} 0 0 1 ${n1(w - 0.6)} ${ry}V${h - ry}A${rx} ${ry - 0.6} 0 0 1 .6 ${h - ry}Z M.6 ${ry}A${rx} ${ry - 0.6} 0 0 0 ${n1(w - 0.6)} ${ry}"${attr}/>`;
+      cy += ry / 2;
+      break;
+    }
+    case 'text': shape = ''; break;
+    case 'initial': return `<circle cx="${n1(w / 2)}" cy="${n1(h / 2)}" r="${n1(w / 2 - 2)}" class="dot"/>`;
+    case 'final': return `<circle cx="${n1(w / 2)}" cy="${n1(h / 2)}" r="${n1(w / 2 - 0.75)}" class="ring"/><circle cx="${n1(w / 2)}" cy="${n1(h / 2)}" r="${n1(w / 2 - 5)}" class="dot"/>`;
+    default: shape = `<rect class="${cls}" x=".6" y=".6" width="${w - 1.2}" height="${h - 1.2}" rx="8"${attr}/>`;
+  }
+  if (hl && n.shape !== 'diamond' && n.shape !== 'circle' && n.shape !== 'text')
+    shape = `<rect class="halo r-${roleOf(st, n.shape)}" x="-4.5" y="-4.5" width="${w + 9}" height="${h + 9}" rx="${n.shape === 'pill' ? n1(h / 2 + 4) : 11}" style="fill:none"/>` + shape;
+  const ink = heat === undefined ? '' : ` style="fill:${heat > 0.57 ? '#fff' : '#101827'}"`;
+  const tAttr = ink || (st?.color ? ` fill="${esc(st.color)}"` : '');
+  const sub = n.sub ?? [];
+  const block = n.lines.length * LH + (sub.length ? SGAP + sub.length * SLH : 0);
+  const top = cy - block / 2;
+  let text = textLines(n.lines, w / 2, top + (n.lines.length * LH) / 2, st?.pin ? 't nt' : 't', LH, FS, tAttr);
+  if (sub.length) text += textLines(sub, w / 2, top + n.lines.length * LH + SGAP + (sub.length * SLH) / 2, 's', SLH, SFS, ink);
+  return shape + text;
+}
+
+/** Polyline with rounded corners; shortened at arrow ends so the line does not poke through the tip. */
+export function edgePath(p: number[], trimStart: number, trimEnd: number, r = 6): string {
+  const pts = p.slice();
+  const trim = (i: number, j: number, d: number) => {
+    const dx = pts[j] - pts[i], dy = pts[j + 1] - pts[i + 1], len = Math.hypot(dx, dy);
+    if (len > d) { pts[i] += (dx / len) * d; pts[i + 1] += (dy / len) * d; }
+  };
+  const k = pts.length;
+  if (trimEnd) trim(k - 2, k - 4, trimEnd);
+  if (trimStart) trim(0, 2, trimStart);
+  let d = `M${n1(pts[0])} ${n1(pts[1])}`;
+  for (let i = 2; i < k - 2; i += 2) {
+    const px = pts[i - 2], py = pts[i - 1], cx = pts[i], cy = pts[i + 1], nx = pts[i + 2], ny = pts[i + 3];
+    const l1 = Math.hypot(cx - px, cy - py), l2 = Math.hypot(nx - cx, ny - cy);
+    const rr = Math.min(r, l1 / 2, l2 / 2);
+    if (rr < 0.5) { d += `L${n1(cx)} ${n1(cy)}`; continue; }
+    const ax = cx - ((cx - px) / l1) * rr, ay = cy - ((cy - py) / l1) * rr;
+    const bx = cx + ((nx - cx) / l2) * rr, by = cy + ((ny - cy) / l2) * rr;
+    d += `L${n1(ax)} ${n1(ay)}Q${n1(cx)} ${n1(cy)} ${n1(bx)} ${n1(by)}`;
+  }
+  d += `L${n1(pts[k - 2])} ${n1(pts[k - 1])}`;
+  return d;
+}
+
+function arrowHead(tx: number, ty: number, fx: number, fy: number, fill: string, cls = 'a'): string {
+  const dx = tx - fx, dy = ty - fy, len = Math.hypot(dx, dy) || 1;
+  const ux = dx / len, uy = dy / len, L = 8, W = 3.5;
+  const bx = tx - ux * L, by = ty - uy * L;
+  return `<path class="${cls}"${fill} d="M${n1(tx)} ${n1(ty)}L${n1(bx - uy * W)} ${n1(by + ux * W)}L${n1(bx + uy * W)} ${n1(by - ux * W)}Z"/>`;
+}
+
+export function edgeInner(e: SceneEdge): string {
+  const p = e.points;
+  if (p.length < 4) return '';
+  const end = e.arrow !== 'none', start = e.arrow === 'both';
+  const role = e.style?.role;
+  const rc = role ? ` r-${roleOf(e.style)}` : '';
+  if (e.band !== undefined) {
+    const [x, y, X, Y] = p, mid = (x + X) / 2, r = e.band / 2;
+    return `<path class="r-${roleOf(e.style)}" style="stroke:none;fill-opacity:.88" d="M${x} ${y-r}C${mid} ${y-r} ${mid} ${Y-r} ${X} ${Y-r}V${Y+r}C${mid} ${Y+r} ${mid} ${y+r} ${x} ${y+r}Z"><title>${esc(e.description ?? '')}</title></path>`;
+  }
+  if (e.style?.pinline) return `<path class="e pn" d="${edgePath(p, 0, 0, 4)}"/>`;
+  if (e.style?.lifeline) return `<path class="e ll" d="M${n1(p[0])} ${n1(p[1])}V${n1(p[p.length - 1])}"/>`;
+  const hl = e.style?.highlight ? ' hl' : '';
+  const cls = 'e' + rc + (e.line === 'dashed' || role === 'error' ? ' d' : e.line === 'thick' ? ' h' : '') + hl;
+  const stroke = e.style?.color ?? e.style?.stroke;
+  const sAttr = stroke ? ` stroke="${esc(stroke)}"` : '';
+  const fAttr = stroke ? ` fill="${esc(stroke)}"` : '';
+  let s = `<path class="${cls}"${sAttr} d="${edgePath(p, start ? 6 : 0, end ? 6 : 0)}"/>`;
+  const k = p.length;
+  if (end) s += arrowHead(p[k - 2], p[k - 1], p[k - 4], p[k - 3], fAttr, 'a' + rc + hl);
+  if (start) s += arrowHead(p[0], p[1], p[2], p[3], fAttr, 'a' + rc + hl);
+  return s;
+}
+
+export function labelInner(e: SceneEdge): string {
+  const l = e.label;
+  if (!l) return '';
+  return `<rect class="lb" x="${n1(l.x)}" y="${n1(l.y)}" width="${l.w}" height="${l.h}" rx="4"/>` +
+    textLines(l.lines, l.x + l.w / 2, l.y + l.h / 2, 'lt', LLH, LFS);
+}
+
+/** Sequence frame: a thin box with a tab naming the kind (loop, alt, ...) and the condition; else/and sections
+ *  are a dashed divider with their condition. */
+function frameInner(g: SceneGroup): string {
+  const kind = g.style!.frame!;
+  const cond = g.label ? `[${g.label}]` : '';
+  if (kind === 'else' || kind === 'and') {
+    return `<path class="fs" d="M${n1(g.x)} ${n1(g.y + 4)}H${n1(g.x + g.w)}"/>` +
+      (cond ? `<rect class="lb" x="${n1(g.x + 8)}" y="${n1(g.y + 8)}" width="${Math.round(cond.length * 4.8 + 10)}" height="14" rx="3"/>` +
+        `<text class="fl" x="${n1(g.x + 12)}" y="${n1(g.y + 18)}">${esc(cond)}</text>` : '');
+  }
+  const tw = Math.round(kind.length * 6.6 + 18);
+  return `<rect class="fr" x="${n1(g.x)}" y="${n1(g.y)}" width="${n1(g.w)}" height="${n1(g.h)}" rx="4"/>` +
+    `<path class="ft" d="M${n1(g.x)} ${n1(g.y + 4)}Q${n1(g.x)} ${n1(g.y)} ${n1(g.x + 4)} ${n1(g.y)}H${n1(g.x + tw)}V${n1(g.y + 13)}L${n1(g.x + tw - 7)} ${n1(g.y + 20)}H${n1(g.x)}Z"/>` +
+    `<text class="fk" x="${n1(g.x + 8)}" y="${n1(g.y + 14)}">${esc(kind)}</text>` +
+    (cond ? `<text class="fl" x="${n1(g.x + tw + 8)}" y="${n1(g.y + 14)}">${esc(cond)}</text>` : '');
+}
+
+export function groupInner(g: SceneGroup): string {
+  if (g.style?.frame) return frameInner(g);
+  const role = roleOf(g.style);
+  const hl = g.style?.highlight ? ' hl' : '';
+  const f = g.style?.fill ? ` fill="${esc(g.style.fill)}"` : '';
+  return `<rect class="g r-${role}${hl}"${f} x="${g.x}" y="${g.y}" width="${g.w}" height="${g.h}" rx="12"/>` +
+    `<text class="gt r-${role}" x="${n1(g.x + 14)}" y="${n1(g.y + 19)}">${esc(g.label)}</text>`;
+}
+
+export const TITLE_H = 44;
+
+
+export function headingHeight(s: Scene) {
+  return (s.title ? TITLE_H : 0) + (s.guide?.length ? s.guide.length * 20 + (s.title ? 0 : 14) : 0);
+}
+
+export function heading(s: Scene) {
+  let text = s.title ? `<text class="ti" x="32" y="34">${esc(s.title)}</text>` : '';
+  s.guide?.forEach((line, i) => {
+    text += `<text class="t" x="32" y="${(s.title ? 57 : 30) + 20 * i}">${esc(line)}</text>`;
+  });
+  return text;
+}
+
+/** `focus:` keeps the named nodes/groups (and what connects them) at full strength and dims the rest. */
+export function focusSets(scene: Scene): { nodes: Set<string>; edges: Set<string>; groups: Set<string> } | undefined {
+  if (!scene.focus?.length) return undefined;
+  const want = new Set(scene.focus);
+  const nodes = new Set<string>(), groups = new Set<string>(), edges = new Set<string>();
+  const inside = (n: SceneNode, g: SceneGroup) => n.x >= g.x && n.y >= g.y && n.x + n.w <= g.x + g.w && n.y + n.h <= g.y + g.h;
+  for (const n of scene.nodes) if (want.has(n.id) || (n.style?.pin ?? '').split(',').some(t => want.has(t.trim()))) nodes.add(n.id);
+  for (const g of scene.groups) if (want.has(g.id)) { groups.add(g.id); for (const n of scene.nodes) if (inside(n, g)) nodes.add(n.id); }
+  for (const g of scene.groups) if (!groups.has(g.id) && scene.nodes.some(n => nodes.has(n.id) && inside(n, g))) groups.add(g.id);
+  for (const e of scene.edges) if ((nodes.has(e.from) && nodes.has(e.to)) || e.style?.highlight || want.has(e.id)) edges.add(e.id);
+  // sequence: lifelines and activation bars of focused participants stay too
+  for (const n of scene.nodes) if (n.id.startsWith('act:') && nodes.has(n.id.split(':')[1])) nodes.add(n.id);
+  return { nodes, edges, groups };
+}
+
+/** Group equal-density cells into horizontal runs to keep the DOM small. */
+export function fieldInner(scene: Scene, theme = THEMES.light) {
+  if (scene.heatScale) {
+    const {min,max} = scene.heatScale;
+    const x = scene.width/2-64, y = scene.height-32;
+    const swatches = Array.from({length:8},(_,i) =>
+      `<rect x="${x+16*i}" y="${y-5}" width="16" height="10" fill="${heatPaint(i/7,theme).fill}"/>`).join('');
+    return `<g shape-rendering="crispEdges">${swatches}</g>` +
+      `<text class="s" text-anchor="end" x="${x-10}" y="${y+4}">${esc(String(min))}</text>` +
+      `<text class="s" x="${x+138}" y="${y+4}">${esc(String(max))}</text>`;
+  }
+  const grid = scene.field;
+  if (!grid) return '';
+  const paths = Array<string>(32).fill('');
+  for (let i = 0; i < grid.length;) {
+    const start = i, v = grid[i++];
+    while (i < grid.length && i % 120 && grid[i] === v) i++;
+    paths[v] += `M${32 + start % 120 * 6} ${32 + Math.floor(start / 120) * 6}h${6 * (i - start)}v6H${32 + start % 120 * 6}Z`;
+  }
+  return paths.map((d, i) => d ? `<path shape-rendering="crispEdges" fill="rgb(${[237, 245, 255].map((v, j) =>
+    Math.round(v + ([22, 76, 138][j] - v) * i / 31)).join(',')})" d="${d}"/>` : '').join('');
+}
+
+export interface SvgOptions {
+  theme?: string | Theme;
+  background?: boolean;
+  /** Tag each message and its label with the same 1-based replay position. */
+  sequenceSteps?: boolean;
+}
+
+export function renderSvg(scene: Scene, opts: SvgOptions = {}): string {
+  const theme = typeof opts.theme === 'object' ? opts.theme : THEMES[opts.theme ?? scene.theme ?? 'light'] ?? THEMES.light;
+  const top = headingHeight(scene);
+  const W = scene.width, H = scene.height + top;
+  let s = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" font-family="${esc(FAMILY)}"><style>${css(theme)}</style>`;
+  if (opts.background !== false) s += `<rect width="${W}" height="${H}" fill="${theme.bg}"/>`;
+  s += heading(scene);
+  s += top ? `<g transform="translate(0 ${top})">` : '<g>';
+  s += fieldInner(scene,theme);
+  const f = focusSets(scene);
+  const dim = (on: boolean, inner: string) => (f && !on && inner ? `<g class="dim">${inner}</g>` : inner);
+  // sequence frames are drawn last so activation bars never cover their tabs
+  for (const g of scene.groups) if (!g.style?.frame) s += dim(!f || f.groups.has(g.id), groupInner(g));
+  for (const draw of [edgeInner, labelInner]) {
+    let step = 0;
+    for (const e of scene.edges) {
+      let inner = draw(e);
+      if (opts.sequenceSteps && !e.style?.lifeline && !e.style?.pinline) {
+        step++;
+        if (inner) inner = `<g data-step="${step}">${inner}</g>`;
+      }
+      s += dim(!f || f.edges.has(e.id), inner);
+    }
+  }
+  for (const n of scene.nodes) {
+    const id = opts.sequenceSteps ? ` data-part="${esc(n.id)}"` : '';
+    s += dim(!f || f.nodes.has(n.id), `<g${id} transform="translate(${n.x} ${n.y})">${nodeInner(n,theme)}</g>`);
+  }
+  for (const g of scene.groups) if (g.style?.frame) s += dim(!f, groupInner(g));
+  return s + '</g></svg>';
+}

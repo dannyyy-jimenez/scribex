@@ -1,0 +1,22 @@
+title: Notification service
+direction: right
+
+group producers: Producers [external] {
+  orders: Order service [compute]
+  marketing: Campaigns [compute]
+  security: Security alerts [compute]
+}
+napi: Notification API | validate, dedupe key [api]
+group queues: Per-channel queues [infra] {
+  emailq: Email queue | high, normal, low [infra]
+}
+group workers: Channel workers [compute] {
+  email: Email worker | batching [compute]
+}
+group providers: Providers [external] {
+  ses: Amazon SES [external]
+}
+
+orders, marketing, security -> napi
+napi -> emailq
+emailq -> email -> ses

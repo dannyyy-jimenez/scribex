@@ -1,0 +1,17 @@
+{
+  "dir": "03-tcp-tls13-handshake",
+  "title": "TCP and TLS 1.3 handshake",
+  "type": "sequence",
+  "score": 100,
+  "nodes": 5,
+  "edges": 9,
+  "crossings": 0,
+  "width": 738,
+  "height": 798,
+  "issues": null,
+  "layoutMs": 0.3,
+  "sourceTokens": 205,
+  "createTokens": 205,
+  "patches": [],
+  "notes": 2
+}

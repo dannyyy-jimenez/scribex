@@ -1,0 +1,20 @@
+title: Card payments with webhooks
+direction: down
+
+shopper: Shopper | browser [external]
+group merchant: Merchant [compute] {
+  web: Checkout page | Stripe Elements [compute]
+  backend: Backend | create PaymentIntent [compute]
+}
+group stripe: Stripe [external] {
+  api: Payments API | PaymentIntents [api]
+}
+network: Card network | Visa, Mastercard [external]
+issuer: Issuing bank | auth, 3DS [external]
+
+shopper -> web: pay
+web -> backend: create intent
+backend -> api: POST /payment_intents
+web -> api: confirm with client_secret
+api -> network: authorize
+network -> issuer

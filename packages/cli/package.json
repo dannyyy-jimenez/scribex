@@ -1,0 +1,20 @@
+{
+  "name": "@scribex/cli",
+  "license": "MIT",
+  "version": "0.0.1",
+  "type": "module",
+  "bin": {
+    "scribex": "./src/main.ts",
+    "dgm": "./src/main.ts"
+  },
+  "dependencies": {
+    "@scribex/core": "workspace:*",
+    "@scribex/layout": "workspace:*",
+    "@scribex/render-svg": "workspace:*",
+    "@resvg/resvg-js": "^2.6.2"
+  },
+  "files": [
+    "src",
+    "fonts"
+  ]
+}

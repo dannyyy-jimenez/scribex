@@ -1,0 +1,24 @@
+title: Feature flag platform
+direction: down
+
+admin: Admin UI | targeting rules [external]
+group ctl: Flag control plane [compute] {
+  flags: Flag service | rules, segments [compute]
+  stream: Streamer | SSE fan-out [api]
+  pg: Postgres | flags, audit log [db]
+}
+group app: Customer app [infra] {
+  server: App server | checkout [compute]
+  sdk: Server SDK | local eval, no network hop [compute]
+}
+events: Event pipeline | exposures [infra]
+exp: Experiments | metrics, A/B results [compute]
+
+admin -> flags: edit rule
+flags -> stream: publish change
+flags -> pg: write + audit
+stream -> sdk: push ruleset
+server -> sdk: variation("new-checkout")
+sdk -> events: exposure events
+events -> exp
+

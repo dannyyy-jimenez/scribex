@@ -1,0 +1,21 @@
+title: API rate limiter (token bucket)
+direction: down
+
+client: Client | API key [external]
+gw: API gateway | Envoy [api]
+group rl: Rate limit service [compute] {
+  limiter: Limiter | Lua: refill + take [compute]
+  rules: Rules | per key, per route [compute]
+}
+redis: Redis cluster | bucket per key [db]
+check: Over limit? [decision]
+svc: Upstream service | orders API [compute]
+reject: 429 Too Many Requests | Retry-After [error]
+
+client -> gw: request
+gw -> limiter: should_rate_limit
+limiter -> rules: lookup limit
+limiter -> redis: EVALSHA
+gw -> check: verdict
+check -> svc: no
+check -> reject: yes [error]

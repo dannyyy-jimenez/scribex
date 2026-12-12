@@ -1,0 +1,8 @@
++ prefs: Preferences | opt-outs, quiet hours [db]
++ tmpl: Templates | i18n rendering [compute]
++ napi -> prefs: check
++ napi -> tmpl: render
++ tracker: Delivery tracking | sent, delivered, opened [db]
++ apns, ses, twilio -> tracker: status callbacks
++ dlq: Dead letter queue | retries exhausted [error]
++ push, email, sms -> dlq [error]

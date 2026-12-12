@@ -1,0 +1,53 @@
+title: Core banking ledger (double-entry)
+direction: right
+
+group channels: Channels [external] {
+  mobile: Mobile app [external]
+  cards: Card network | auth messages [external]
+  ach: ACH, wires | batch files [external]
+}
+gw: API gateway | mTLS, idempotency keys [api]
+group payments: Payment orchestration [compute] {
+  orch: Orchestrator | payment state machine [compute]
+  limits: Limits | daily, velocity [compute]
+  fraud: Fraud scoring | rules + ML [compute]
+  fx: FX service | quotes [compute]
+  kyc: KYC | identity checks [compute]
+  sanctions: Sanctions screening | OFAC lists [compute]
+}
+group ledger: Ledger [storage] {
+  lsvc: Ledger service | post balanced entries [compute]
+  journal: Journal | append-only, fixes via reversals [db]
+  balances: Balances | per account, versioned [db]
+  outbox: Outbox [db]
+  holds: Holds | card authorizations [db]
+}
+group downstream: Downstream [compute] {
+  bus: Event bus | Kafka [infra]
+  statements: Statements [compute]
+  notify: Notifications [compute]
+  gl: General ledger export | daily [compute]
+  reports: Regulatory reports [compute]
+  dw: Data warehouse [db]
+}
+recon: Reconciliation | vs partner bank files [compute]
+audit: Audit log | WORM storage [db]
+bank: Partner bank | settlement [external]
+
+mobile, cards, ach -> gw
+gw -> orch
+orch -> limits
+orch -> fraud
+orch -> fx
+orch -> kyc
+orch -> sanctions
+orch -> lsvc: post transfer
+lsvc -> journal: debit + credit, sum = 0 [highlight]
+lsvc -> balances: optimistic lock
+lsvc -> outbox
+lsvc -> holds: card auth
+outbox -> bus
+bus -> statements, notify, gl, reports, dw
+bus -> audit
+recon -> journal
+recon -> bank: settlement files

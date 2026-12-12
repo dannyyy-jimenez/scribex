@@ -1,0 +1,16 @@
+direction: right
+title: Circuit breaker
+
+start [initial]
+closed: Closed | calls pass through [round, compute]
+open: Open | fail fast [round, error]
+half: Half-open | trial calls [round, api]
+
+start -> closed
+closed -> open: failure rate > 50% in 10s window [error]
+open -> half: after 30s cool-down
+half -> closed: 5 trial calls succeed
+half -> open: any trial fails [error]
+closed -> closed: success or slow call recorded
+
+note on open: callers get a fallback without touching the dependency

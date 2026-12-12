@@ -1,0 +1,27 @@
+title: DNS resolution for www.example.com
+type: sequence
+
+browser: Browser | cache miss [external]
+stub: Stub resolver | OS, /etc/resolv.conf [compute]
+
+group isp: Recursive DNS [infra] {
+  rec: Recursive resolver | 1.1.1.1, cache [infra]
+}
+group auth: Authoritative servers [external] {
+  root: Root server | . [external]
+  tld: TLD server | .com [external]
+  ns: Authoritative NS | example.com [external]
+}
+
+browser -> stub: "getaddrinfo(\"www.example.com\")"
+stub -> rec: A www.example.com? (UDP 53)
+rec -> root: A www.example.com?
+root -.-> rec: referral: .com NS
+rec -> tld: A www.example.com?
+tld -.-> rec: referral: example.com NS + glue
+rec -> ns: A www.example.com?
+ns -.-> rec: A 93.184.215.14, TTL 300
+rec -> rec: cache for TTL
+note right of rec: later lookups skip root and TLD
+rec -.-> stub: A 93.184.215.14
+stub -.-> browser: address

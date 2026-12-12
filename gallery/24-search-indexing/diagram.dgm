@@ -1,0 +1,31 @@
+direction: right
+title: Search indexing and query path
+focus: user, sapi, ranker, alias, shards
+
+reindex: Reindex job | build v13, swap alias [compute]
+
+group write: Indexing path [infra] {
+  pg: Postgres | products [cylinder]
+  cdc: Debezium | CDC from WAL [infra]
+  kafka: Kafka | product-changes [infra]
+  indexer: Indexer workers | enrich, tokenize [compute]
+}
+group es: Elasticsearch cluster [storage] {
+  alias: products alias | points at v12 [api]
+  shards: Index v12 | 12 primaries, 1 replica [cylinder]
+}
+group read: Query path [compute] {
+  user: Shopper [external]
+  sapi: Search API | parse, spellcheck [api]
+  ranker: Ranker | learning-to-rank [compute]
+}
+
+pg -> cdc
+cdc -> kafka
+kafka -> indexer
+indexer -> alias: bulk upsert
+alias -> shards
+user -> sapi: q=running shoes
+sapi -> alias: BM25 + filters
+sapi -> ranker: top 200
+reindex -> alias: atomic swap

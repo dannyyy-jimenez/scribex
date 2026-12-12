@@ -1,0 +1,22 @@
+{
+  "name": "@scribex/mcp",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@scribex/core": "workspace:*",
+    "@scribex/layout": "workspace:*",
+    "@scribex/render-svg": "workspace:*",
+    "@scribex/excalidraw": "workspace:*"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261209.1",
+    "typescript": "^7.0.2",
+    "wrangler": "^4.173.1"
+  }
+}

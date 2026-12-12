@@ -1,0 +1,13 @@
+type: bubbles
+title: Monthly cost by service (USD)
+group services: Compute [compute] {
+  auth: Auth [value=120]
+  orders: Orders [value=650]
+  catalog: Catalog [value=320]
+  worker: Email worker [value=60]
+}
+group persistence: Storage [storage] {
+  primary: Postgres [value=900]
+  cache: Redis [value=200]
+  archive: Archive [value=75]
+}

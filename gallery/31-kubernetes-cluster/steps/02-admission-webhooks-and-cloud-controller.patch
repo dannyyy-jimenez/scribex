@@ -1,0 +1,8 @@
+group cp {
+  + webhooks: Admission webhooks | policy, mutation [compute]
+  + ccm: cloud-controller-manager | LBs, routes [compute]
+}
++ cloud: Cloud provider API [external]
++ api -> webhooks: admission review
++ ccm -> api: watch services, nodes
++ ccm -> cloud

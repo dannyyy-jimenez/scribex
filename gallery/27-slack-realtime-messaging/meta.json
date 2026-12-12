@@ -1,0 +1,17 @@
+{
+  "dir": "27-slack-realtime-messaging",
+  "title": "Slack-style real-time messaging",
+  "type": "flow",
+  "score": 77.8,
+  "nodes": 25,
+  "edges": 26,
+  "crossings": 2,
+  "width": 2530,
+  "height": 1274,
+  "issues": null,
+  "layoutMs": 9.9,
+  "sourceTokens": 507,
+  "createTokens": 497,
+  "patches": [],
+  "notes": 0
+}

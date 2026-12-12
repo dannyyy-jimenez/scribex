@@ -1,0 +1,107 @@
+/** MCP tool definitions. Descriptions are written for the agent: they teach the DSL in a few lines. */
+export const DSL_PRIMER = `Scribex syntax (one statement per line):
+  direction: right            # down|right|up|left; pick the reading direction deliberately
+  title: My diagram
+  api: API Gateway | auth, rate limits [api]   # id: Title | description [shape role]
+  db: Postgres [db]           # db/database=cylinder (storage role by default)
+  # shapes: box round pill cylinder diamond circle hexagon note text
+  # roles: external infra compute storage api error (semantic colour; e.g. [pill compute])
+  api -> db: reads            # edge with label;  -.-> dashed, ==> thick, <-> both, -- none
+  api -> cache, queue         # fan-out;  a -> b -> c chains
+  group backend: Backend [compute] {   # dashed boundary, nestable
+    api
+  }
+Annotate and emphasise:
+  note on api: 600 req/min per key        # sticky note pinned beside its target(s): note on a, b: ...
+  api [highlight]   api -> db [highlight]   group g: G [compute, highlight] {   # emphasis
+  focus: api, db                          # dim everything except these (and their notes/edges)
+State diagrams: [round] states plus  start [initial]  and  done [final].
+Sequence diagrams: add  type: sequence ; nodes are participants (columns, in order), edges are
+messages (rows, in order; -.-> for replies, a -> a for self calls), groups box participants.
+Calls answered by a reply get activation bars automatically.
+  note over web, api: text    note right of api: text    # placed after the previous message
+  loop retry: every 5s {  ...messages...  }              # also opt, par, critical, break
+  alt ok: valid {  ...  } else bad: invalid {  ...  }    # par ... } and label { ... }
+For a first draft, use the reader’s vocabulary and a specific title. Give each step a short name,
+put its action or units after | and label decision exits with known conditions. Keep IDs stable
+when renaming. The renderer recaps a labelled fork automatically. Avoid guessing missing facts.
+For weighted hierarchies use type: pack, treemap or sunburst and one positive [value=42] per leaf.
+For a matrix use type: heatmap with nodes like a: Row name [column=Q1, value=42].
+Use type: heatgraph for flows shaded by degree or [value=42]. Layout is automatic.`;
+
+export const PATCH_PRIMER = `Patch syntax (same DSL, prefixed):
+  @base <version>             # optional guard; rejected if the diagram moved on
+  + cache: Redis [db]         # add (or update) a node
+  + api -> cache: lookups     # add an edge
+  ~ db: Postgres 16           # change label (only fields you write change)
+  ~ api [pill]                # change shape
+  ~ api [error]               # change role
+  ~ api -> db:                # clear an edge label
+  - legacy                    # delete node (and its edges)
+  - api -> db                 # delete edge
+  ~ api -> db#2: retry        # parallel edges are addressed as a -> b#2, #3, ...
+  + note on db: p99 12 ms     # add a sticky note
+  ~ api [highlight]           # emphasise;  ~ api [-highlight] removes it
+  direction: down             # change a setting`;
+
+export const TOOLS = [
+  {
+    name: 'diagram_create',
+    description: `Create a stored diagram from Scribex source. Returns its id, version, a view link that expires in an hour, and a layout quality report. Diagrams are private to the caller.\n\n${DSL_PRIMER}`,
+    inputSchema: { type: 'object', properties: { source: { type: 'string' }, title: { type: 'string' } }, required: ['source'] },
+  },
+  {
+    name: 'diagram_patch',
+    description: `Edit a stored diagram with a small patch instead of resending it. Returns the new version, what changed, and the quality report.\n\n${PATCH_PRIMER}`,
+    inputSchema: { type: 'object', properties: { id: { type: 'string' }, patch: { type: 'string' }, message: { type: 'string' } }, required: ['id', 'patch'] },
+  },
+  {
+    name: 'diagram_read',
+    description: 'Read a stored diagram. view=outline (default: ids, labels, groups and degrees; cheapest), full (canonical source), or neighborhood (source of the nodes within depth hops of around). For impact, dependencies, routes or loops use diagram_query instead of reading.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        id: { type: 'string' }, view: { type: 'string', enum: ['outline', 'full', 'neighborhood'] },
+        around: { type: 'array', items: { type: 'string' } }, depth: { type: 'number' },
+      },
+      required: ['id'],
+    },
+  },
+  {
+    name: 'diagram_query',
+    description: 'Answer a structural question exactly instead of reading the whole diagram. Arrows mean "uses": a -> b means a depends on b. op=impact: everything that depends on nodes, directly or transitively (what breaks if they fail). op=depends: everything nodes rely on. op=path: a shortest route from one of from to one of to, or none. op=between: every node on some route from from to to. op=cycles: loops of mutual dependency. avoid excludes nodes from routes (e.g. is there a path that skips auth). depth limits hops. Ids may be node or group ids (a group means all its members); get ids from diagram_read view=outline. Results list ids grouped by hop count.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        id: { type: 'string' }, op: { type: 'string', enum: ['impact', 'depends', 'path', 'between', 'cycles'] },
+        nodes: { type: 'array', items: { type: 'string' } }, from: { type: 'array', items: { type: 'string' } },
+        to: { type: 'array', items: { type: 'string' } }, avoid: { type: 'array', items: { type: 'string' } }, depth: { type: 'number' },
+      },
+      required: ['id', 'op'],
+    },
+  },
+  {
+    name: 'diagram_history',
+    description: 'List commits (sortable key, version, op count, message). Use a key with diagram_at to read any past version.',
+    inputSchema: { type: 'object', properties: { id: { type: 'string' }, limit: { type: 'number' } }, required: ['id'] },
+  },
+  {
+    name: 'diagram_at',
+    description: 'Source of a stored diagram as of a commit key (replay). Also returns the diff from that version to the current one.',
+    inputSchema: { type: 'object', properties: { id: { type: 'string' }, key: { type: 'string' } }, required: ['id', 'key'] },
+  },
+  {
+    name: 'diagram_share',
+    description: 'Read-only view links for a diagram (SVG, a scene for the @scribex/web renderer, Excalidraw). action=link returns the permanent link (anyone holding it can view; nobody can edit), or with ttl (seconds, up to 30 days) a link that expires. action=rotate replaces the keys so every earlier link stops working; action=revoke turns links off until the next rotate. Only share a permanent link when the user asks to publish or embed the diagram.',
+    inputSchema: {
+      type: 'object',
+      properties: { id: { type: 'string' }, action: { type: 'string', enum: ['link', 'rotate', 'revoke'] }, ttl: { type: 'number' } },
+      required: ['id'],
+    },
+  },
+  {
+    name: 'diagram_check',
+    description: `Validate and lay out Scribex source without storing it. Returns diagnostics (with fix hints) and the quality report; set svg=true to also get the SVG.\n\n${DSL_PRIMER}`,
+    inputSchema: { type: 'object', properties: { source: { type: 'string' }, svg: { type: 'boolean' } }, required: ['source'] },
+  },
+] as const;

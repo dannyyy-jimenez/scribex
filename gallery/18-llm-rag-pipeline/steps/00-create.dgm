@@ -1,0 +1,24 @@
+title: RAG question answering
+direction: right
+
+group ingest: Ingestion [infra] {
+  docs: Sources | Confluence, PDFs, tickets [external]
+  loader: Loader | parse, clean [compute]
+  chunker: Chunker | 512 tokens, overlap 64 [compute]
+  embedder: Embedding model | batch [compute]
+}
+vdb: Vector DB | HNSW index + metadata [db]
+group query: Query path [compute] {
+  user: User | chat UI [external]
+  api: Chat API | auth, session [api]
+  retriever: Retriever | top-k 8 [compute]
+  llm: LLM | generate [compute]
+}
+
+docs -> loader -> chunker -> embedder
+embedder -> vdb: upsert vectors
+user -> api: question
+api -> retriever
+retriever -> vdb: ANN search
+retriever -> llm
+llm -> api: answer

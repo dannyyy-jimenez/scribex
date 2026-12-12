@@ -1,0 +1,17 @@
+{
+  "dir": "06-feature-flags",
+  "title": "Feature flag platform",
+  "type": "flow",
+  "score": 95.6,
+  "nodes": 8,
+  "edges": 7,
+  "crossings": 0,
+  "width": 440,
+  "height": 984,
+  "issues": null,
+  "layoutMs": 4.6,
+  "sourceTokens": 179,
+  "createTokens": 176,
+  "patches": [],
+  "notes": 0
+}

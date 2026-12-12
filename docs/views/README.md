@@ -1,0 +1,71 @@
+# Metric views
+
+Run `pnpm dgm render docs/views/heatmap.dgm -o heatmap.png` or change the filename to another example. All ten use the existing parser, layout, SVG and web renderer. The PNGs below are CLI output. Excalidraw and Mermaid exports do not preserve the chart encodings.
+
+## Native hierarchy views
+
+[Pack source](pack.dgm) · [Treemap source](treemap.dgm) · [Sunburst source](sunburst.dgm) · [D3 comparison](bench.md)
+
+| Circle packing | Binary treemap | Sunburst |
+|---|---|---|
+| ![Pack](pack.png) | ![Treemap](treemap.png) | ![Sunburst](sunburst.png) |
+
+Use the same weighted leaves and nested groups. Change the type to switch layouts. Leaf circle area, rectangle area within each content region, and angular span represent value respectively. Treemap headers reserve space. Supply positive finite values, with units in the title. Tiny marks retain SVG titles. When names cannot fit, the renderer adds a short list of the largest items. Use smaller groups for printing. Run `pnpm bench:hierarchy` to reproduce the timing and label coverage experiment.
+
+```text
+type: pack
+title: Monthly cost (USD)
+group cloud: Cloud [compute] {
+  api: API [value=450]
+  db: Database [value=1200]
+  cache: Redis [value=320]
+}
+```
+
+## Networks and spatial views
+
+| [Force source](force.dgm) | [Sankey source](sankey.dgm) |
+|---|---|
+| ![Force](force.png) | ![Sankey](sankey.png) |
+| [Density source](density.dgm) | [Voronoi source](voronoi.dgm) |
+| ![Density](density.png) | ![Voronoi](voronoi.png) |
+
+These four use flat input. Force layouts use fixed simulation steps for neighborhoods up to 400 nodes without self loops. Links can cross. Sankey ribbons take positive `value` on directed links in a DAG. Bars show the larger of inflow and outflow. Edge titles give exact amounts. Links spanning several ranks can pass behind bars. The graph scorer checks connector center chords and cannot validate curved ribbons.
+
+Density and Voronoi use `x` and `y` observations between 0 and 100 with the origin at the lower left. Distances are in the rendered 720 × 480 plane. Density adds Gaussian kernels with optional positive weights on a 120 × 80 grid, then scales to the peak. Voronoi assigns each region to its closest site. Coincident sites are invalid.
+
+## Heatmap
+
+[Source](heatmap.dgm) · [Full-size PNG](heatmap.png)
+
+![Quality scores for the eleven layout benchmarks](heatmap.png)
+
+Each node is one measurement. Its label identifies the row and its `column` identifies the column. First appearance sets the order. Omit a cell to leave it blank. The blank in this snapshot of [the benchmark](../bench.md) is the skipped tuned ELK run. Only dgm retained groups for platform and dgm-mcp.
+
+```text
+type: heatmap
+a: Checkout [column=dgm, value=95.8]
+b: Checkout [column=elk, value=91.5]
+```
+
+Both heat views map the smallest observed value to light blue and the largest to dark blue. Equal values use the midpoint. Compare colors within a single diagram. Values must be finite.
+
+## Heat graph
+
+[Source](heatgraph.dgm) · [Full-size PNG](heatgraph.png)
+
+![Checkout flow with incoming and outgoing connection counts](heatgraph.png)
+
+Add `type: heatgraph` to a flowchart to count incoming plus outgoing edges. A self-loop counts twice. To show your own metric, set `[value=42]` on one or more nodes. Unmeasured nodes keep their ordinary styling. Include units in the title.
+
+## Clustered bubbles
+
+[Source](bubbles.dgm) · [Full-size PNG](bubbles.png)
+
+![Illustrative monthly costs grouped by compute and storage](bubbles.png)
+
+Use `type: bubbles` with a nonnegative `value` per node. Circle area is proportional to value across all groups. Zero keeps its label with no circle. Flat groups use a deterministic grid in declaration order. Bubble and matrix views do not accept edges.
+
+## Measuring performance
+
+Run `pnpm bench:views` for median parse-to-SVG time and SVG bytes on these examples. The command also times quality checks separately on the 250, 500 and 1,000 node synthetic graphs. Each median uses 25 samples after a warm-up. Matrix headers count as scene nodes. The graph quality score is meaningful only for connected layouts.

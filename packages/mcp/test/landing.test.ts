@@ -1,0 +1,118 @@
+import { editTrail } from '../src/edits.ts';
+import { lessons, sources } from '../src/research.ts';
+import { readFileSync } from 'node:fs';
+import { gallery, galleryImage } from '../src/gallery.ts';
+import { layout, quality } from '@scribex/layout';
+
+import { expect, it } from 'vitest';
+import { parse, patchText, print, versionOf } from '@scribex/core';
+import { example, landing } from '../src/landing.ts';
+
+function request(path = '/', method = 'GET', shared = false) {
+  return landing(new Request('https://example.org' + path, {method}), path === '/landing.js', shared);
+}
+
+it('renders a valid sequence and preserves its exact copyable source', async () => {
+  expect(parse(example).diagnostics.filter(d => d.severity === 'error')).toEqual([]);
+  const response = request();
+  expect(response.headers.get('content-type')).toContain('text/html');
+  const html = await response.text();
+  const source = html.match(/<pre id="source">([\s\S]*?)<\/pre>/)![1];
+  expect(source.replace(/<[^>]+>/g, '')).toBe(example);
+  expect(source.match(/<b>/g)).toHaveLength(4);
+  expect(html.split('id="science"')[0].match(/class="lt"/g)).toHaveLength(4);
+  expect(html).toContain('201 Created');
+  expect(html).not.toContain('shared anonymous access');
+  expect(await request('/', 'GET', true).text()).toContain('shared anonymous access');
+  expect(await request().text()).not.toContain('shared anonymous access');
+});
+
+it('serves local controls and handles HEAD without a response body', async () => {
+  expect(await request('/', 'HEAD').text()).toBe('');
+  expect(request('/', 'POST').status).toBe(405);
+  const script = request('/landing.js');
+  expect(script.headers.get('content-type')).toContain('javascript');
+  expect(await script.text()).toContain('togglePlayback');
+});
+
+it('offers a working full-size diagram for every source and limits rendering to known examples', async () => {
+  const html = await request().text();
+  for (const item of gallery) {
+    const {doc, diagnostics} = parse(item.source);
+    expect(diagnostics,item.id).toEqual([]);
+    expect(quality(layout(doc)),item.id).toMatchObject({nodeOverlaps:0,labelOverlaps:0,edgeThroughNode:0});
+    const path = '/examples/'+item.id+'.svg';
+    expect(html).toContain('data-view="'+item.id+'"');
+    expect(html).toContain('src="'+path+'"');
+    const response = galleryImage(path);
+    expect(response.headers.get('content-type')).toContain('image/svg+xml');
+    expect(await response.text()).toContain('<svg');
+  }
+  expect(galleryImage('/examples/missing.svg').status).toBe(404);
+});
+
+it('shows the mean session times, exact answers and token counts of the repeated runs, including the small-system loss', async () => {
+  const html = await request().text();
+  const report = readFileSync(new URL('../../../docs/structure-bench.md',import.meta.url),'utf8');
+  const rows = report.split('\n').filter(row=>/^\| (12|60|300) \| Larger model \| (tools|prose|mermaid|dgm) \| 3 \|/.test(row));
+  expect(rows).toHaveLength(12);
+  const labels: Record<string,string> = {tools:'Scribex tools', prose:'Prose', mermaid:'Mermaid', dgm:'Scribex source'};
+  for (const row of rows) {
+    const [,size,,arm,,exact,,seconds,range,tokens] = row.split('|').map(s=>s.trim());
+    const panel = html.split('id="system-'+size+'"')[1].split('class="comparison"')[0];
+    expect(panel).toContain(`<span>${labels[arm]}</span><span title="${range} across runs">${seconds}</span><span>${exact}</span><span>${Number(tokens).toLocaleString('en-US')}</span>`);
+  }
+  expect(html).toContain('2s</strong><h3>longer');
+  expect(html).toContain('103s</strong><h3>saved');
+});
+
+it('matches each Mermaid export to the same ordered Scribex calls and replies', async () => {
+  const html = await request().text();
+  expect(lessons).toHaveLength(6);
+  for (const lesson of lessons) {
+    const {doc,diagnostics} = parse(sources(lesson).scribex);
+    expect(diagnostics).toEqual([]);
+    const asset = readFileSync(new URL('../public/compare/'+lesson.id+'.svg',import.meta.url),'utf8');
+    const labels = [...asset.matchAll(/class="messageText"[^>]*>([^<]*)</g)].map(m=>m[1]);
+    const routes = [...asset.matchAll(/class="messageLine(\d)" data-et="message"[^>]*data-from="([^"]+)" data-to="([^"]+)"/g)];
+    const edges = [...doc.edges.values()];
+    expect(labels).toEqual(edges.map(e=>e.label));
+    expect(routes.map(([,line,from,to])=>[from,to,line==='1'])).toEqual(edges.map(e=>[e.from,e.to,e.line==='dashed']));
+    for (const participant of doc.nodes.values()) expect(asset).toContain('>'+participant.label+'<');
+    const panel = html.split('id="lesson-'+lesson.id+'"')[1].split('</article>')[0];
+    expect(panel).toContain(lesson.url);
+    expect(panel.match(/data-answer="true"/g)).toHaveLength(1);
+    expect(panel.match(/data-caption=/g)).toHaveLength(edges.length);
+    edges.forEach((_,i)=>expect(panel.split('data-step="'+(i+1)+'"')).toHaveLength(3));
+  }
+});
+
+it('replays every displayed patch and rejects reuse without changing the new revision', async () => {
+  const {read,edits} = editTrail();
+  const html = await request().text();
+  let doc = parse(read).doc;
+  expect(edits).toHaveLength(3);
+  for (const e of edits) {
+    expect(e.base).toBe(versionOf(doc));
+    const applied = patchText(doc,e.patch);
+    expect(applied.ok).toBe(true);
+    expect(print(applied.doc)).toBe(e.full);
+    const stale = patchText(applied.doc,e.patch);
+    expect(stale).toMatchObject({ok:false,ops:[],conflict:{expected:e.base,actual:e.version}});
+    expect(print(stale.doc)).toBe(e.full);
+    expect(html).toContain(e.version);
+    doc = applied.doc;
+  }
+  const revisions = html.split('data-revision="').slice(1);
+  expect(revisions).toHaveLength(4);
+  expect(new Set(revisions.map(r=>r.match(/viewBox="(.*?)"/)?.[1])).size).toBe(1);
+});
+
+it('matches the edit totals to the benchmark report', async () => {
+  const report = readFileSync(new URL('../../../docs/tokens.md',import.meta.url),'utf8');
+  const rows=report.split('## Edit')[1].split('\n').filter(s=>/^\| [\w-]+ \| .+ \| \d+ \|/.test(s));
+  const sum=(col:number)=>rows.reduce((a,row)=>a+Number(row.split('|')[col]),0);
+  const html=await request().text();
+  expect(html).toContain('Across '+rows.length+' edits');
+  expect(html).toContain(sum(3).toLocaleString('en-US')+' Scribex patch tokens versus '+sum(4).toLocaleString('en-US'));
+});

@@ -1,0 +1,17 @@
+title: Ride lifecycle
+direction: down
+
+start [initial]
+requested: Requested | rider sets pickup [round api]
+matching: Matching | offer to nearby drivers [round compute]
+accepted: Driver assigned [round compute]
+ontrip: On trip [round compute]
+completed: Completed | fare charged [round compute]
+done [final]
+
+start -> requested
+requested -> matching: fare quote accepted
+matching -> accepted: driver accepts
+accepted -> ontrip: rider picked up
+ontrip -> completed: drop-off
+completed -> done

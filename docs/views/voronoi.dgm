@@ -1,0 +1,9 @@
+type: voronoi
+title: Nearest service center by straight-line distance
+a: Harbor [x=15, y=75, api]
+b: Park [x=39, y=65, compute]
+c: Hills [x=59, y=84, storage]
+d: Airport [x=83, y=60, infra]
+e: West [x=24, y=24, storage]
+f: South [x=57, y=32, api]
+g: River [x=81, y=16, compute]

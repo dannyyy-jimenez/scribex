@@ -1,0 +1,9 @@
+type: density
+title: Relative demand across pickup zones
+a: Harbor [x=15, y=75, value=80]
+b: Park [x=34, y=58, value=210]
+c: Hills [x=59, y=84, value=25]
+d: Airport [x=83, y=60, value=310]
+e: West [x=24, y=24, value=90]
+f: South [x=57, y=32, value=140]
+g: River [x=81, y=16, value=50]

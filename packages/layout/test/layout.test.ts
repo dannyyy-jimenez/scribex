@@ -1,0 +1,172 @@
+import { describe, expect, it } from 'vitest';
+import fc from 'fast-check';
+import { emptyDoc, apply, parse, type Op } from '@scribex/core';
+import { displacement, layout, membershipOf, quality, textWidth, wrap } from '@scribex/layout';
+
+const graphArb = fc.record({
+  n: fc.integer({ min: 1, max: 40 }),
+  edges: fc.array(fc.tuple(fc.nat(), fc.nat(), fc.boolean()), { maxLength: 70 }),
+  dir: fc.constantFrom('down', 'right', 'up', 'left' as const),
+  groups: fc.boolean(),
+}).map(({ n, edges, dir, groups }) => {
+  const ops: Op[] = [{ op: 'set_meta', key: 'direction', value: dir }];
+  if (groups) ops.push({ op: 'put_group', id: 'g1', parent: 'g0' });
+  for (let i = 0; i < n; i++) ops.push({ op: 'put_node', id: `n${i}`, label: i % 3 ? `Node ${i}` : `A longer label for node ${i}`, shape: (['box', 'round', 'diamond', 'circle', 'cylinder'] as const)[i % 5], ...(groups && i % 2 === 0 ? { group: `g${i % 3}` } : {}) });
+  for (const [a, b, l] of edges) ops.push({ op: 'put_edge', id: `n${a % n}->n${b % n}`, from: `n${a % n}`, to: `n${b % n}`, ...(l ? { label: 'calls' } : {}) });
+  const d = emptyDoc(); apply(d, ops); return d;
+});
+
+describe('measure', () => {
+  it('uses Helvetica/Arial metrics', () => {
+    expect(textWidth('Hello')).toBeCloseTo((722 + 556 + 222 + 222 + 556) * 14 / 1000);
+    expect(wrap('the quick brown fox jumps over the lazy dog', 100).length).toBeGreaterThan(1);
+  });
+});
+
+describe('layout', () => {
+  it('never overlaps nodes, edges never pass through nodes, deterministic', () => {
+    fc.assert(fc.property(graphArb, doc => {
+      for (const placement of ['blocks', 'qp'] as const) {
+        const s = layout(doc, { placement });
+        const q = quality(s, membershipOf(doc));
+        expect(q.nodeOverlaps).toBe(0);
+        expect(q.groupViolations).toBe(0);
+        expect(q.edgeThroughNode).toBe(0);
+        expect(JSON.stringify({ ...layout(doc, { placement }), stats: 0 })).toBe(JSON.stringify({ ...s, stats: 0 }));
+        for (const e of s.edges) expect(e.points.every(Number.isFinite)).toBe(true);
+      }
+    }), { numRuns: 300 });
+  }, 60_000);
+
+  it('edges are orthogonal', () => {
+    const s = layout(parse('a -> b, c, d\nb -> e\nc -> e\nd -> a').doc);
+    for (const e of s.edges) for (let i = 0; i + 3 < e.points.length; i += 2) {
+      const horizontal = Math.abs(e.points[i + 1] - e.points[i + 3]) < 0.01;
+      const vertical = Math.abs(e.points[i] - e.points[i + 2]) < 0.01;
+      expect(horizontal || vertical).toBe(true);
+    }
+  });
+
+  it('stays stable when a node is added (prev scene)', () => {
+    const src = 'web -> api\napi -> auth, orders, catalog\norders -> db\ncatalog -> db\nauth -> cache\n';
+    const a = layout(parse(src).doc);
+    const b = layout(parse(src + 'orders -> queue\n').doc, { prev: a });
+    expect(displacement(a, b)).toBeLessThan(60);
+  });
+});
+
+describe('network simplex', () => {
+  it('finds the minimum total edge length (brute force on small DAGs)', async () => {
+    const { networkSimplex } = await import('../src/nsimplex.ts');
+    fc.assert(fc.property(fc.integer({ min: 2, max: 6 }), fc.array(fc.tuple(fc.nat(), fc.nat()), { minLength: 1, maxLength: 9 }), (n, pairs) => {
+      const es = pairs.map(([a, b]) => [a % n, b % n]).filter(([a, b]) => a !== b).map(([a, b]) => (a < b ? [a, b] : [b, a]));
+      if (!es.length) return;
+      const src = Int32Array.from(es.map(e => e[0])), dst = Int32Array.from(es.map(e => e[1]));
+      const rank = new Int32Array(n);
+      for (let v = 0; v < n; v++) for (let e = 0; e < es.length; e++) if (dst[e] === v) rank[v] = Math.max(rank[v], rank[src[e]] + 1);
+      networkSimplex(n, src, dst, new Int32Array(es.length).fill(1), new Float64Array(es.length).fill(1), rank);
+      const len = (r: ArrayLike<number>) => es.reduce((s, [a, b]) => s + r[b] - r[a], 0);
+      for (const [a, b] of es) expect(rank[b] - rank[a]).toBeGreaterThanOrEqual(1);
+      // brute force: every assignment of ranks 0..n-1
+      let best = Infinity;
+      const r = new Int32Array(n);
+      const rec = (i: number) => {
+        if (i === n) { if (es.every(([a, b]) => r[b] - r[a] >= 1)) best = Math.min(best, len(r)); return; }
+        for (let k = 0; k < n; k++) { r[i] = k; rec(i + 1); }
+      };
+      rec(0);
+      expect(len(rank)).toBe(best);
+    }), { numRuns: 300 });
+  });
+});
+
+describe('sequence and state diagrams', () => {
+  it('lays out messages as ordered rows between participant columns', () => {
+    fc.assert(fc.property(fc.integer({ min: 1, max: 6 }), fc.array(fc.tuple(fc.nat(), fc.nat(), fc.boolean()), { maxLength: 20 }), (n, msgs) => {
+      let src = 'type: sequence\n';
+      for (let i = 0; i < n; i++) src += `p${i}: Participant ${i}\n`;
+      for (const [a, b, l] of msgs) src += `p${a % n} ${l ? '->' : '-.->'} p${b % n}${l ? ': message text' : ''}\n`;
+      const s = layout(parse(src).doc);
+      const nodes = s.nodes.filter(nd => !nd.style?.activation);
+      for (let i = 1; i < nodes.length; i++) expect(nodes[i].x).toBeGreaterThanOrEqual(nodes[i - 1].x + nodes[i - 1].w);
+      const rows = s.edges.filter(e => !e.style?.lifeline);
+      expect(rows.length).toBe(msgs.length);
+      for (const bar of s.nodes.filter(nd => nd.style?.activation)) expect(bar.h).toBeGreaterThan(0);
+      for (let i = 1; i < rows.length; i++) expect(rows[i].points[1]).toBeGreaterThan(rows[i - 1].points[rows[i - 1].points.length - 1]);
+      for (const e of rows) if (e.label) {
+        // labels never overlap a header and stay inside the canvas
+        for (const nd of nodes) expect(e.label.y >= nd.y + nd.h || e.label.x >= nd.x + nd.w || e.label.x + e.label.w <= nd.x).toBe(true);
+        expect(e.label.x + e.label.w).toBeLessThanOrEqual(s.width);
+      }
+      expect(quality(s).crossings).toBe(0);
+    }), { numRuns: 100 });
+  });
+  it('sizes initial and final states as small dots', () => {
+    const s = layout(parse('a [initial]\nb: Busy [round]\nc [final]\na -> b -> c\n').doc);
+    expect(s.nodes.find(n => n.id === 'a')!.w).toBe(24);
+    expect(s.nodes.find(n => n.id === 'c')!.shape).toBe('final');
+  });
+});
+
+const isOverlap = (a: { x: number; y: number; w: number; h: number }, b: typeof a) =>
+  a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+
+describe('notes, frames, highlight and focus', () => {
+  const seq = [
+    'type: sequence', 'web: Web', 'api: API', 'db: DB',
+    'web -> api: login', 'note over web, api: expires in 5 min',
+    'alt ok: valid {', '  api -> db: write', '  db -.-> api: done', '  api -.-> web: cookie [highlight]',
+    '} else bad: invalid {', '  api -.-> web: 401 [error]', '}',
+  ].join('\n');
+
+  it('boxes frames around their messages and reopens activations in each branch', () => {
+    const s = layout(parse(seq).doc);
+    const alt = s.groups.find(g => g.id === 'ok')!, els = s.groups.find(g => g.id === 'bad')!;
+    const msg = (id: string) => s.edges.find(e => e.label?.lines.join(' ') === id)!;
+    for (const m of ['write', 'cookie']) { const y = msg(m).points[1]; expect(y).toBeGreaterThan(alt.y); expect(y).toBeLessThan(els.y); }
+    expect(msg('401').points[1]).toBeGreaterThan(els.y);
+    expect(msg('401').points[1]).toBeLessThan(alt.y + alt.h);
+    // the API's bar is open in both branches: two separate bars, and the 401 starts from a bar edge
+    const apiBars = s.nodes.filter(n => n.style?.activation && n.id.startsWith('act:api'));
+    expect(apiBars.length).toBe(2);
+    const y401 = msg('401').points[1];
+    expect(apiBars.some(b => b.y <= y401 && b.y + b.h >= y401)).toBe(true);
+    expect(quality(s).crossings).toBe(0);
+  });
+
+  it('places a sequence note between its rows and spanning its participants', () => {
+    const s = layout(parse(seq).doc);
+    const note = s.nodes.find(n => n.shape === 'note')!;
+    const web = s.nodes.find(n => n.id === 'web')!, api = s.nodes.find(n => n.id === 'api')!;
+    expect(note.x).toBeLessThan(web.x + web.w / 2);
+    expect(note.x + note.w).toBeGreaterThan(api.x + api.w / 2);
+    const login = s.edges.find(e => e.label?.lines[0] === 'login')!;
+    expect(note.y).toBeGreaterThan(login.points[1]);
+  });
+
+  it('pins flowchart notes next to their target without overlapping anything', () => {
+    fc.assert(fc.property(fc.integer({ min: 2, max: 12 }), fc.array(fc.tuple(fc.nat(), fc.nat()), { maxLength: 16 }), fc.array(fc.nat(), { minLength: 1, maxLength: 3 }), (n, es, pins) => {
+      let src = '';
+      for (let i = 0; i < n; i++) src += `n${i}: Service ${i} | does things\n`;
+      for (const [a, b] of es) if (a % n !== b % n) src += `n${a % n} -> n${b % n}\n`;
+      pins.forEach((p, k) => { src += `note k${k} on n${p % n}: remember this detail ${k}\n`; });
+      const s = layout(parse(src).doc);
+      const notes = s.nodes.filter(nd => nd.shape === 'note');
+      expect(notes.length).toBe(pins.length);
+      for (const nt of notes) {
+        for (const o of s.nodes) if (o !== nt) expect(isOverlap(nt, o)).toBe(false);
+        expect(nt.x).toBeGreaterThanOrEqual(0);
+        expect(nt.x + nt.w).toBeLessThanOrEqual(s.width);
+        expect(s.edges.some(e => e.id === `pin:${nt.id}`)).toBe(true);
+      }
+    }), { numRuns: 60 });
+  });
+
+  it('carries highlight and focus into the scene', () => {
+    const s = layout(parse('focus: b\ngroup g: G [highlight] {\n  a: A\n}\nb: B [highlight]\na -> b [highlight]\n').doc);
+    expect(s.focus).toEqual(['b']);
+    expect(s.nodes.find(n => n.id === 'b')!.style?.highlight).toBe('true');
+    expect(s.edges.find(e => e.id === 'a->b')!.style?.highlight).toBe('true');
+    expect(s.groups.find(g => g.id === 'g')!.style?.highlight).toBe('true');
+  });
+});

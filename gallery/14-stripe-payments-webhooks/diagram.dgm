@@ -1,0 +1,31 @@
+direction: down
+title: Card payments with webhooks
+
+shopper: Shopper | browser [external]
+network: Card network | Visa, Mastercard [external]
+issuer: Issuing bank | auth, 3DS [external]
+
+group merchant: Merchant [compute] {
+  web: Checkout page | Stripe Elements [compute]
+  backend: Backend | create PaymentIntent [compute]
+  hooks: Webhook endpoint | verify signature [api]
+  queue: Job queue | at-least-once [infra]
+  fulfil: Fulfilment | ship order [compute]
+  db: Orders DB | idempotency keys, event ids [cylinder]
+}
+group stripe: Stripe [external] {
+  api: Payments API | PaymentIntents [api]
+  events: Event delivery | retries 3 days [infra]
+}
+
+shopper -> web: pay
+web -> backend: create intent
+backend -> api: POST /payment_intents (Idempotency-Key)
+web -> api: confirm with client_secret
+api -> network: authorize
+network -> issuer
+api -> events: payment_intent.succeeded
+events -> hooks: POST signed event
+hooks -> queue: enqueue, 2xx fast
+queue -> fulfil
+fulfil -> db: mark paid once

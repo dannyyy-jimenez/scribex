@@ -1,0 +1,22 @@
+title: dgm MCP on Cloudflare
+direction: right
+
+agent: AI agent | Claude, MCP client [external]
+
+group cf: Cloudflare [infra] {
+  worker: MCP Worker | JSON-RPC, /d/:id.svg [api]
+  group engine: dgm engine [compute] {
+    parse: Parser | DSL + patches [compute]
+    lay: Layout | layered, orthogonal [compute]
+    svg: SVG renderer | 2 KB, no DOM [compute]
+  }
+  dobj: Diagram DO | one per diagram [infra]
+  sql: DO SQLite | HLC-keyed commits [storage]
+}
+browser: Browser | @scribex/web, 2.6 KB [external]
+
+agent -> worker: tools/call
+worker -> dobj: RPC
+dobj -> parse -> lay -> svg
+dobj -> sql: append commit
+browser -> worker: GET svg

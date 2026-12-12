@@ -1,0 +1,17 @@
+{
+  "dir": "33-food-delivery-platform",
+  "title": "Food delivery platform (DoorDash-style)",
+  "type": "flow",
+  "score": 79.7,
+  "nodes": 26,
+  "edges": 27,
+  "crossings": 2,
+  "width": 1897,
+  "height": 1299,
+  "issues": null,
+  "layoutMs": 8.6,
+  "sourceTokens": 465,
+  "createTokens": 455,
+  "patches": [],
+  "notes": 0
+}

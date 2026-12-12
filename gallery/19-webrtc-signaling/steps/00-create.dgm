@@ -1,0 +1,36 @@
+title: WebRTC call setup with STUN and TURN
+type: sequence
+
+alice: Alice | browser [external]
+group infra: Call infrastructure [infra] {
+  sig: Signaling server | WebSocket [api]
+  stun: STUN server [infra]
+  turn: TURN server | relay [infra]
+}
+bob: Bob | browser [external]
+
+alice -> alice: getUserMedia, createOffer, setLocalDescription
+alice -> sig: offer (SDP)
+sig -> bob: offer (SDP)
+bob -> bob: setRemoteDescription, createAnswer
+bob -> sig: answer (SDP)
+sig -> alice: answer (SDP)
+note over sig: signaling only: media never flows through it
+par gather: ICE gathering {
+  alice -> stun: Binding request
+  stun -.-> alice: server-reflexive address
+  alice -> turn: Allocate (long-term credentials)
+  turn -.-> alice: relayed address
+} and trickle: trickle ICE {
+  alice -> sig: candidates
+  sig -> bob: candidates
+  bob -> sig: candidates
+  sig -> alice: candidates
+}
+alice -> bob: connectivity checks (STUN over UDP)
+alt direct: a candidate pair succeeds {
+  alice -> bob: DTLS handshake, then SRTP media (P2P) [highlight]
+} else relay: symmetric NAT on both sides {
+  alice -> turn: SRTP media
+  turn -> bob: SRTP media
+}

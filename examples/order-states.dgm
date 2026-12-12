@@ -1,0 +1,19 @@
+title: Order lifecycle
+direction: right
+
+start [initial]
+pending: Pending | awaiting payment [round api]
+paid: Paid | funds captured [round compute]
+shipped: Shipped | with carrier [round compute]
+delivered: Delivered [round compute]
+cancelled: Cancelled | refund issued [round error]
+done [final]
+
+start -> pending
+pending -> paid: payment ok
+pending -> cancelled: timeout 30m
+paid -> shipped: label printed
+paid -> cancelled: customer cancels
+shipped -> delivered: scan at door
+delivered -> done
+cancelled -> done

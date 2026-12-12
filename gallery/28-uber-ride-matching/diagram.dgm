@@ -1,0 +1,68 @@
+direction: down
+title: Ride matching (Uber-style marketplace)
+
+rider: Rider app [external]
+driver: Driver app | GPS ping every 4s [external]
+gw: API gateway | auth, rate limits [api]
+notify: Notifications | push to rider, driver [compute]
+apns: APNs, FCM [external]
+safety: Safety | RideCheck anomalies [compute]
+promos: Promotions | rider credits [compute]
+psp: Card processor [external]
+
+group supply: Supply [compute] {
+  loc: Location ingest | validate, snap to road [compute]
+  kafka: Kafka | driver-locations [infra]
+  geo: Geo index | H3 cells, Ringpop shards [cylinder]
+  status: Driver status | online, on trip [compute]
+  surge: Surge pricing | per H3 cell, 2 min [compute]
+}
+group demand: Demand [compute] {
+  quote: Quote service | fare estimate [compute]
+  trip: Trip service | state machine [compute]
+  fraud: Fraud check | device, payment risk [compute]
+  ratings: Ratings | rider and driver [compute]
+}
+group dispatch: Dispatch [compute] {
+  match: Matcher | batched, every 2s [compute]
+  eta: ETA service | road graph + ML [compute]
+  offers: Offer manager | 15s timeout [compute]
+}
+group storage: Storage [storage] {
+  maps: Map data | road graph tiles [cylinder]
+  docstore: Docstore | trips [cylinder]
+  lake: Data lake | Hudi, Hive [cylinder]
+}
+group async: Payments [compute] {
+  pay: Payments | auth hold, capture [compute]
+  receipts: Receipts | email, in-app [compute]
+}
+
+driver -> gw: location, accept offer
+rider -> gw: request ride
+gw -> loc
+loc -> kafka
+kafka -> geo: update cell
+kafka -> surge: supply count
+kafka -> lake
+gw -> quote
+quote -> surge: multiplier
+quote -> eta
+quote -> promos
+gw -> trip: create trip
+trip -> fraud
+trip -> pay: auth hold
+pay -> psp
+pay -> receipts
+trip -> match: find driver
+match -> geo: nearby drivers (k-ring)
+match -> status: available?
+match -> eta: rank by ETA
+eta -> maps
+match -> offers
+offers -> notify: offer to driver
+trip -> notify: driver on the way
+notify -> apns
+trip -> docstore
+trip -> safety: GPS anomalies
+trip -> ratings: after drop-off

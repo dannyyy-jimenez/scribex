@@ -1,0 +1,66 @@
+direction: right
+title: Event-driven e-commerce on Kafka
+
+shopper: Shopper [external]
+cdc: Debezium | outbox relay [infra]
+registry: Schema registry | Avro, compatibility [cylinder]
+t_orders: topic: orders | OrderPlaced, OrderCancelled [infra]
+t_pay: topic: payments | PaymentAuthorized, Failed [infra]
+t_inv: topic: inventory | StockReserved, OutOfStock [infra]
+saga: Order saga | compensations [compute]
+psp: Payment provider [external]
+t_ship: topic: shipments | Shipped, Delivered [infra]
+ship: Shipping service | labels, carriers [compute]
+carrier: Carriers | UPS, DHL [external]
+dlq: Dead letter topics | poison messages [error]
+email: Email provider [external]
+invdb: Inventory DB [cylinder]
+
+group front: Storefront [compute] {
+  web: Web app | Next.js [compute]
+  bff: Checkout API | GraphQL [api]
+}
+group orders: Order service [compute] {
+  osvc: Order service | create order [compute]
+  odb: Orders DB | Postgres [cylinder]
+  outbox: Outbox table | same transaction [cylinder]
+}
+group consumers: Order consumers [compute] {
+  pay: Payment service | idempotent consumer [compute]
+  inv: Inventory service | reservations [compute]
+  notify: Notification service | email, push [compute]
+  fraud: Fraud scoring | per order [compute]
+}
+group analytics: Analytics [storage] {
+  flink: Flink | real-time metrics [compute]
+  lake: Lakehouse | Iceberg [cylinder]
+}
+
+shopper -> web
+web -> bff
+bff -> osvc: place order
+osvc -> odb
+osvc -> outbox: OrderPlaced
+outbox -> cdc
+cdc -> registry: schema id
+cdc -> t_orders
+t_orders -> pay
+t_orders -> inv
+t_orders -> notify
+t_orders -> saga
+pay -> psp
+pay -> t_pay
+inv -> t_inv
+t_pay -> saga
+t_inv -> saga
+saga -> t_ship: ready to ship
+t_ship -> ship
+ship -> carrier
+t_orders -> fraud
+notify -> email
+inv -> invdb
+t_orders -> flink
+t_pay -> flink
+flink -> lake
+pay -> dlq [error]
+inv -> dlq [error]

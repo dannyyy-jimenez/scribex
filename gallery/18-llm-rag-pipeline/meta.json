@@ -1,0 +1,30 @@
+{
+  "dir": "18-llm-rag-pipeline",
+  "title": "RAG question answering",
+  "type": "flow",
+  "score": 85.5,
+  "nodes": 13,
+  "edges": 12,
+  "crossings": 1,
+  "width": 1750,
+  "height": 408,
+  "issues": "issues: aspect 5.88: very wide; try direction: down",
+  "layoutMs": 7.7,
+  "sourceTokens": 283,
+  "createTokens": 199,
+  "patches": [
+    {
+      "msg": "rerank and cite",
+      "tokens": 103,
+      "fullTokens": 264,
+      "quality": "quality 85.1/100 · 12 nodes · 12 edges · 1 crossings · 1750×408px"
+    },
+    {
+      "msg": "highlight retrieval",
+      "tokens": 31,
+      "fullTokens": 283,
+      "quality": "quality 85.5/100 · 13 nodes · 12 edges · 1 crossings · 1750×408px"
+    }
+  ],
+  "notes": 1
+}

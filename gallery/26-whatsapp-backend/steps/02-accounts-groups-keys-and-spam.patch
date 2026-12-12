@@ -1,0 +1,21 @@
+group account: Accounts [compute] {
+  + reg: Registration | phone + 6-digit code [api]
+  + contacts: Contact sync | hashed numbers [compute]
+}
++ sms: SMS gateway [external]
+group chat {
+  + spam: Spam detection | metadata only [compute]
+  + groupsvc: Group service | admins, invites [compute]
+}
+group state {
+  + groupsdb: Group membership [db]
+  + keys: Key directory | prekey bundles [db]
+  + profiles: Profiles | name, photo, about [db]
+}
++ lb -> reg, contacts
++ reg -> sms
++ contacts -> profiles
++ router -> groupsvc: expand group
++ groupsvc -> groupsdb
++ router -> spam
++ gw -> keys: prekeys

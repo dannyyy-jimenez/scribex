@@ -1,0 +1,39 @@
+title: Event-driven e-commerce on Kafka
+direction: right
+
+shopper: Shopper [external]
+group front: Storefront [compute] {
+  web: Web app | Next.js [compute]
+  bff: Checkout API | GraphQL [api]
+}
+group orders: Order service [compute] {
+  osvc: Order service | create order [compute]
+  odb: Orders DB | Postgres [db]
+  outbox: Outbox table | same transaction [db]
+}
+cdc: Debezium | outbox relay [infra]
+registry: Schema registry | Avro, compatibility [db]
+t_orders: topic: orders | OrderPlaced, OrderCancelled [infra]
+group consumers: Order consumers [compute] {
+  pay: Payment service | idempotent consumer [compute]
+  inv: Inventory service | reservations [compute]
+  notify: Notification service | email, push [compute]
+}
+t_pay: topic: payments | PaymentAuthorized, Failed [infra]
+t_inv: topic: inventory | StockReserved, OutOfStock [infra]
+saga: Order saga | compensations [compute]
+psp: Payment provider [external]
+
+shopper -> web -> bff
+bff -> osvc: place order
+osvc -> odb
+osvc -> outbox: OrderPlaced
+outbox -> cdc
+cdc -> registry: schema id
+cdc -> t_orders
+t_orders -> pay, inv, notify
+t_orders -> saga
+pay -> psp
+pay -> t_pay
+inv -> t_inv
+t_pay, t_inv -> saga

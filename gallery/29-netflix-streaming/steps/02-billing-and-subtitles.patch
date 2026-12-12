@@ -1,0 +1,8 @@
+group aws {
+  + bill: Billing | subscriptions [compute]
+}
+group pipeline {
+  + subs: Subtitles, dubs | timed text [compute]
+}
++ profile -> bill: plan, status
++ inspect -> subs -> package

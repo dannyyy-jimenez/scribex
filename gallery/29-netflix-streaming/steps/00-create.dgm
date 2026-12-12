@@ -1,0 +1,42 @@
+title: Netflix-style video streaming
+direction: down
+
+device: TV, phone, browser | player [external]
+group aws: Control plane (AWS) [infra] {
+  elb: AWS ELB [infra]
+  zuul: Zuul gateway | routing, auth [api]
+  playback: Playback API | manifests [compute]
+  steering: Steering | pick OCAs per client [compute]
+  drm: License service | Widevine, FairPlay [compute]
+  profile: Profiles, entitlements [compute]
+  cass: Cassandra | viewing history [db]
+  kafka: Keystone | Kafka events [infra]
+  analytics: Data platform | Iceberg, Spark [db]
+}
+group oc: CDN [infra] {
+  isp: OCA in ISP | embedded [infra]
+  ixp: OCA at IXP | fallback, 100 Gbps [infra]
+  fill: Fill controller | Open Connect, off-peak [infra]
+}
+group pipeline: Content pipeline [compute] {
+  master: Studio master | mezzanine file [external]
+  inspect: Inspection | QC [compute]
+  encode: Encoder farm | per-shot, AV1, HEVC [compute]
+  package: Packager | DASH, HLS, DRM [compute]
+  origin: Origin storage | S3 [db]
+}
+
+device -> elb: browse, play
+elb -> zuul
+zuul -> profile
+zuul -> playback
+playback -> steering
+playback -> drm
+profile -> cass
+zuul -> kafka: playback events
+kafka -> analytics
+device -> isp: video segments [highlight]
+steering -> fill: OCA health
+master -> inspect -> encode -> package -> origin
+origin -> fill: new titles
+fill -> isp, ixp: proactive fill

@@ -1,0 +1,3 @@
+~ retriever -> vdb [highlight]
+~ rerank [highlight]
++ note on vdb: ANN gives recall; the reranker gives precision

@@ -1,0 +1,147 @@
+direction: down
+title: Multi-region SaaS platform (cell per region)
+
+users: Tenants' users | browser, mobile, API [external]
+directory: Tenant directory | tenant to home region [cylinder]
+idp: Identity | SSO, SCIM [api]
+billing: Billing | plans, usage [compute]
+flags: Feature flags [compute]
+audit: Audit log | append-only [cylinder]
+stripe: Stripe [external]
+okta: Enterprise IdPs | Okta, Entra ID [external]
+email: Email provider [external]
+pager: On-call paging [external]
+github: GitHub | CI [external]
+deployer: Deploy orchestrator | region by region [compute]
+status: Status page [external]
+
+group edge: Global edge [infra] {
+  dns: GeoDNS | latency routing [infra]
+  cdn: CDN | static assets, WAF [infra]
+}
+group us: us-east-1 (primary for US tenants) [infra] {
+  us_lb: Load balancer | us [infra]
+  us_api: API service [api]
+  us_rt: Realtime | WebSocket [compute]
+  us_q: Job queue [infra]
+  us_work: Workers | exports, webhooks [compute]
+  us_cache: Cache | Redis [cylinder]
+  us_db: Primary DB | Postgres [cylinder]
+  us_replica: Read replica [cylinder]
+  us_search: Search [cylinder]
+  us_blob: Object storage | per-tenant keys [cylinder]
+  us_kms: KMS | tenant keys [infra]
+  us_cron: Scheduler | cron jobs [compute]
+  us_egress: Egress proxy | static IPs [infra]
+}
+group eu: eu-west-1 (EU data residency) [infra] {
+  eu_lb: Load balancer | eu [infra]
+  eu_api: API service [api]
+  eu_rt: Realtime | WebSocket [compute]
+  eu_q: Job queue [infra]
+  eu_work: Workers | exports, webhooks [compute]
+  eu_cache: Cache | Redis [cylinder]
+  eu_db: Primary DB | Postgres [cylinder]
+  eu_replica: Read replica [cylinder]
+  eu_search: Search [cylinder]
+  eu_blob: Object storage | per-tenant keys [cylinder]
+  eu_kms: KMS | tenant keys [infra]
+  eu_cron: Scheduler | cron jobs [compute]
+  eu_egress: Egress proxy | static IPs [infra]
+}
+group ap: ap-southeast-2 (APAC tenants) [infra] {
+  ap_lb: Load balancer | ap [infra]
+  ap_api: API service [api]
+  ap_rt: Realtime | WebSocket [compute]
+  ap_q: Job queue [infra]
+  ap_work: Workers | exports, webhooks [compute]
+  ap_cache: Cache | Redis [cylinder]
+  ap_db: Primary DB | Postgres [cylinder]
+  ap_replica: Read replica [cylinder]
+  ap_search: Search [cylinder]
+  ap_blob: Object storage | per-tenant keys [cylinder]
+  ap_kms: KMS | tenant keys [infra]
+  ap_cron: Scheduler | cron jobs [compute]
+  ap_egress: Egress proxy | static IPs [infra]
+}
+group obs: Observability [infra] {
+  telem: Telemetry pipeline | OTel from every region [infra]
+  metrics: Metrics | Prometheus, Thanos [cylinder]
+  logs: Logs | Loki [cylinder]
+  traces: Traces | Tempo [cylinder]
+  alerts: Alerting | SLO burn rates [compute]
+}
+group data: Analytics [storage] {
+  etl: ETL | CDC, de-identified [compute]
+  wh: Warehouse [cylinder]
+}
+
+users -> dns
+users -> cdn
+users -> idp: sign in (SSO)
+idp -> okta: SAML, OIDC
+idp -> audit: admin events
+deployer -> flags: progressive rollout
+billing -> stripe
+github -> deployer: release
+alerts -> pager
+alerts -> status
+telem -> metrics
+telem -> logs
+telem -> traces
+metrics -> alerts
+etl -> wh
+dns -> us_lb: home region
+us_lb -> us_api
+us_lb -> us_rt
+us_api -> directory: resolve tenant
+us_api -> us_cache
+us_api -> us_db
+us_api -> us_search
+us_api -> us_q
+us_q -> us_work
+us_work -> us_blob
+us_work -> us_egress
+us_egress -> email
+us_db -> us_replica: streaming replication
+us_blob -> us_kms
+us_api -> billing: usage events
+us_cron -> us_q
+us_replica -> etl
+deployer -> us_lb: canary, then full
+dns -> eu_lb: home region
+eu_lb -> eu_api
+eu_lb -> eu_rt
+eu_api -> directory: resolve tenant
+eu_api -> eu_cache
+eu_api -> eu_db
+eu_api -> eu_search
+eu_api -> eu_q
+eu_q -> eu_work
+eu_work -> eu_blob
+eu_work -> eu_egress
+eu_egress -> email
+eu_db -> eu_replica: streaming replication
+eu_blob -> eu_kms
+eu_api -> billing: usage events
+eu_cron -> eu_q
+eu_replica -> etl
+deployer -> eu_lb: canary, then full
+dns -> ap_lb: home region
+ap_lb -> ap_api
+ap_lb -> ap_rt
+ap_api -> directory: resolve tenant
+ap_api -> ap_cache
+ap_api -> ap_db
+ap_api -> ap_search
+ap_api -> ap_q
+ap_q -> ap_work
+ap_work -> ap_blob
+ap_work -> ap_egress
+ap_egress -> email
+ap_db -> ap_replica: streaming replication
+ap_blob -> ap_kms
+ap_api -> billing: usage events
+ap_cron -> ap_q
+ap_replica -> etl
+deployer -> ap_lb: canary, then full

@@ -1,0 +1,3 @@
+~ api -> reader [highlight]
+~ reader -> cache [highlight]
++ note on cache: 99% of redirects end here

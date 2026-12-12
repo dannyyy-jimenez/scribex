@@ -1,0 +1,17 @@
+group media: Media [infra] {
+  + upload: Media upload | encrypted blobs [api]
+  + cdn: CDN | download by hash [infra]
+}
+group calls: Calls [infra] {
+  + signal: Call signaling | offer, answer [api]
+  + relay: Relay servers | TURN [infra]
+}
+group state {
+  + blobs: Blob store | S3 [db]
+}
++ lb -> upload
++ lb -> cdn
++ upload -> blobs
++ cdn -> blobs
++ gw -> signal: call offer
++ signal -> relay: allocate

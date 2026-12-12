@@ -1,0 +1,29 @@
+title: Socket.IO connect, upgrade and room broadcast
+type: sequence
+
+alice: Alice | browser [external]
+group cluster: Socket.IO cluster [compute] {
+  n1: Node 1 [compute]
+  redis: Redis adapter | pub/sub [storage]
+  n2: Node 2 [compute]
+}
+bob: Bob | browser [external]
+
+alice -> n1: GET /socket.io/?EIO=4&transport=polling
+n1 -.-> alice: open (sid, upgrades: websocket, pingInterval 25s)
+alice -> n1: CONNECT /chat (auth token)
+n1 -.-> alice: CONNECT ok (socket id)
+alice -> n1: WebSocket upgrade, probe ping
+n1 -.-> alice: probe pong
+alice -> n1: upgrade packet
+note over alice, n1: polling stops; same sid on WebSocket
+alice -> n1: emit("join", "room:42")
+n1 -> n1: socket.join("room:42")
+alice -> n1: emit("message", "hi") [highlight]
+n1 -> redis: PUBLISH socket.io#/chat#room:42 [highlight]
+redis -> n2: message [highlight]
+n2 -> bob: "hi" (local room members) [highlight]
+loop heartbeat: every 25s {
+  n1 -> alice: ping
+  alice -.-> n1: pong
+}
