@@ -1,6 +1,6 @@
 # Scribex
 
-**[scribex.dev](https://scribex.dev)** · *scriba* (writer) + *ex*ecute: written intent that agents can run queries and edits against.
+**[scribex.dev](https://scribex.dev)** · **[Docs](https://scribex.dev/docs)** · *scriba* (writer) + *ex*ecute: written intent that agents can run queries and edits against.
 
 **Human in the loop.** A diffing engine for diagrams: agents send small patches against the version they read,
 people see exactly what changed with a stable layout, and any version can be replayed or handed to the next agent by
@@ -151,8 +151,10 @@ second minify pass with terser after esbuild (about 8% smaller); `DGM_TERSER=0 p
 <script type="module" src="scribex-web.js"></script>
 <scribex-diagram src="https://scribex.dev/d/ID.scene.json?k=KEY" live="5"></scribex-diagram>
 
-<!-- 3. any past version (each commit's scene is stored, so replay shows exactly what was drawn) -->
-<scribex-diagram src="…scene.json?k=KEY" at="COMMIT_KEY"></scribex-diagram>
+<!-- 3. any past version (each commit's scene is stored, so replay shows exactly what was drawn);
+     keys come from /d/ID.log.json, and &compare=1 highlights what that version changed.
+     https://scribex.dev/d/ID.html?k=KEY is a ready-made replay viewer; https://scribex.dev/docs#sample builds one -->
+<scribex-diagram src="…scene.json?k=KEY&compare=1" at="COMMIT_KEY"></scribex-diagram>
 
 <!-- 4. inline source, laid out in the browser (docs sites, no server); or scribex-web.lazy.js -->
 <script type="module" src="scribex-web.full.js"></script>

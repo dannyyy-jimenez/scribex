@@ -84,7 +84,7 @@ export function markdown(source: string, file = ''): string {
   return out.join('\n');
 }
 
-const docStyles = `main.doc{padding:40px 0 80px;max-width:980px}
+export const docStyles = `main.doc{padding:40px 0 80px;max-width:980px}
 .doc h1{font-size:clamp(32px,3.6vw,46px);line-height:1.1;margin:28px 0 8px}
 .doc h2{font-size:26px;margin:48px 0 0}.doc h3{font-size:19px;margin:32px 0 0}
 .doc p,.doc li{color:var(--muted);max-width:76ch}.doc li{margin-top:6px}
@@ -132,7 +132,7 @@ ${item('bench.md', 'layout quality and speed against ELK and dagre on the same i
 function shell(title: string, brand: string, content: string) {
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<link rel="icon" type="image/svg+xml" href="/scribex.svg">
+<link rel="icon" type="image/svg+xml" href="/icon.svg">
 <link rel="icon" href="/favicon.ico" sizes="48x48"><link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <title>${esc(title)} · Scribex</title>
 <style>${styles}${docStyles}</style></head>

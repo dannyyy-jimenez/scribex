@@ -1,0 +1,181 @@
+// /docs: how to connect, share, embed and replay; /docs/sample.html: a standalone page a consumer can copy.
+import { player } from './replay.ts';
+
+const esc = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+const code = (label: string, body: string) => `<div class="setup"><div class="toolbar"><b>${label}</b></div><pre>${esc(body)}</pre></div>`;
+
+const site = 'https://scribex.dev';
+
+/** The sample page's script, with the origin it should talk to. Kept in one place so /docs shows exactly what runs. */
+export const sampleScript = (origin: string) => `const base = '${origin}/demo/checkout'; // your share link, without the extension
+const key = '';                                 // and its query, e.g. '?k=…' or '?exp=…&sig=…'
+
+const view = document.querySelector('scribex-diagram');
+const list = document.querySelector('ol');
+const log = await (await fetch(base + '.log.json' + key)).json();
+
+// compare=1 highlights what each version changed and adds a one-line summary
+view.setAttribute('src', base + '.scene.json' + (key ? key + '&' : '?') + 'compare=1');
+
+log.forEach((commit, i) => {
+  const item = document.createElement('li');
+  const button = document.createElement('button');
+  button.textContent = 'v' + (i + 1) + ' · ' + (commit.msg || 'change');
+  button.onclick = () => view.setAttribute('at', commit.key); // animates to that version
+  item.append(button);
+  list.append(item);
+});
+view.setAttribute('at', log[0].key);
+
+// play: one version every 1.5 seconds
+document.querySelector('#play').onclick = () => log.forEach((commit, i) =>
+  setTimeout(() => view.setAttribute('at', commit.key), i * 1500));`;
+
+export const sampleHtml = (origin: string) => `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>Scribex replay sample</title>
+  <script type="module" src="${origin}/scribex-web.js"></script>
+  <style>
+    body { font: 15px/1.5 system-ui, sans-serif; max-width: 960px; margin: 40px auto; padding: 0 20px; }
+    ol { padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 6px; }
+    button { font: inherit; padding: 6px 10px; border-radius: 6px; border: 1px solid #ccc; background: #fff; cursor: pointer; }
+    scribex-diagram { display: block; margin: 16px 0; }
+  </style>
+</head>
+<body>
+  <h1>Checkout service, version by version</h1>
+  <button id="play">Play</button>
+  <scribex-diagram theme="light"></scribex-diagram>
+  <ol></ol>
+  <script type="module">
+${sampleScript(origin).split('\n').map(l => l ? '    ' + l : l).join('\n')}
+  </script>
+</body>
+</html>
+`;
+
+const embed = `<script type="module" src="${site}/scribex-web.js"></script>
+
+<scribex-diagram
+  src="${site}/d/ID.scene.json?k=KEY"
+  theme="auto"
+  live="5"></scribex-diagram>`;
+
+const events = `const view = document.querySelector('scribex-diagram');
+view.addEventListener('scribex-load', e => console.log(e.detail.scene.title));
+view.addEventListener('scribex-select', e => console.log(e.detail.kind, e.detail.id));
+view.addEventListener('scribex-error', e => console.warn(e.detail.message));
+
+view.setAttribute('at', commitKey); // show a past version, animated
+view.scene = sceneYouAlreadyHave;   // draw a scene without fetching`;
+
+const syntax = `title: Checkout service
+direction: right
+
+web: Web app | storefront [external]
+api: API | auth, routing [api]
+group data: Data [storage] {
+  db: Postgres | orders
+  cache: Redis | sessions
+}
+
+web -> api: HTTPS
+api -> db, cache
+api -.-> web: 201 Created
+note on db: every write is logged`;
+
+const patch = `@base 2e753j38hvm
++ queue: Queue | retries [infra]
+~ api: API | auth, routing, retries
++ api -> queue: enqueue
+- api -> pay`;
+
+const cli = `git clone https://github.com/dannyyy-jimenez/scribex
+cd scribex && pnpm install
+pnpm scribex render examples/checkout.dgm -o checkout.svg
+pnpm scribex render examples/checkout.dgm -o checkout.png --theme dark`;
+
+const tools: [string, string][] = [
+  ['diagram_create', 'Create a diagram from source. Returns its id, a version, a layout report and view links.'],
+  ['diagram_patch', 'Add, change or remove lines. Pass @base to fail cleanly if someone else changed it first.'],
+  ['diagram_read', 'Read the source, or a compact outline of a large diagram, optionally around some nodes.'],
+  ['diagram_query', 'Ask about impact, dependencies, routes between two nodes and loops.'],
+  ['diagram_history', 'List versions with their messages.'],
+  ['diagram_at', 'A past version as source, with its diff to the current one.'],
+  ['diagram_share', 'Issue a permanent or expiring read-only link, or rotate to revoke the old ones.'],
+  ['diagram_check', 'Validate and lay out source without saving it.'],
+];
+
+const links: [string, string][] = [
+  ['/d/ID.html', 'Replay viewer: every version, step through or play, changes highlighted'],
+  ['/d/ID.svg', 'Static SVG of the current version (or ?at=KEY for a past one)'],
+  ['/d/ID.scene.json', 'Laid-out scene for <scribex-diagram>; add &compare=1 to highlight what that version changed'],
+  ['/d/ID.log.json', 'Versions as [{ key, version, msg }], oldest first'],
+  ['/d/ID.excalidraw', 'Editable Excalidraw file with the same layout'],
+];
+
+export function guidePage(brand: string, styles: string, docStyles: string, replayStyles: string) {
+  const content = `<div class="eyebrow">Docs</div>
+<h1>Use Scribex</h1>
+<p class="lead">Agents write diagrams through MCP. People open a link and watch them change. This page covers connecting, sharing, embedding and building your own replay.</p>
+<div class="toc" role="navigation" aria-label="On this page"><a href="#connect">Connect</a><a href="#replay">Replay</a><a href="#links">Share links</a><a href="#embed">Embed</a><a href="#sample">Sample page</a><a href="#syntax">Syntax</a><a href="#tools">MCP tools</a><a href="#cli">CLI</a></div>
+
+<h2 id="connect">1. Connect an agent</h2>
+<p>Scribex is a remote MCP server over HTTP at <code>${site}/mcp</code>. Nothing to install.</p>
+${code('Claude Code', `claude mcp add --transport http scribex ${site}/mcp`)}
+${code('JSON config · Cursor, Claude Desktop and others', `{\n  "mcpServers": {\n    "scribex": { "type": "http", "url": "${site}/mcp" }\n  }\n}`)}
+<p>Clients that only start local servers can bridge with <code>npx mcp-remote ${site}/mcp</code>. Then ask: <em>“Diagram our checkout flow, then add a retry queue.”</em></p>
+
+<h2 id="replay">2. Watch a diagram change</h2>
+<p>Every patch is a version. This is a built-in demo in the same format a shared diagram uses. Press play, or pick a version: the engine animates the move and highlights what changed.</p>
+${player('/demo/checkout', 'Checkout service · 5 versions')}
+<p>Agents get this page as the first view link from <code>diagram_create</code> and <code>diagram_share</code>: <code>${site}/d/ID.html?k=KEY</code>. Open the <a href="/demo/checkout.html">demo on its own page</a>.</p>
+
+<h2 id="links">3. Share links</h2>
+<p>A link is read-only and carries its own credential: <code>?k=KEY</code> (permanent until rotated) or <code>?exp=…&amp;sig=…</code> (expires). Add <code>&amp;at=KEY</code> for a past version and <code>&amp;theme=dark</code> for the dark theme. Links are not indexed and are never sent on as a referrer.</p>
+<table><thead><tr><th>Path</th><th>What you get</th></tr></thead><tbody>${links.map(([p, d]) => `<tr><td><code>${p}</code></td><td>${esc(d)}</td></tr>`).join('')}</tbody></table>
+<p>Use <code>diagram_share</code> with <code>action=rotate</code> to revoke every earlier link.</p>
+
+<h2 id="embed">4. Embed in your site</h2>
+<p>One script and one element. It fetches the laid-out scene, draws it with the same renderer as this site, and animates edits in when <code>live</code> polls.</p>
+${code('HTML', embed)}
+<table><thead><tr><th>Attribute</th><th>Meaning</th></tr></thead><tbody>
+<tr><td><code>src</code></td><td>A <code>.scene.json</code> link</td></tr>
+<tr><td><code>theme</code></td><td><code>light</code>, <code>dark</code> or <code>auto</code> (follows the system)</td></tr>
+<tr><td><code>live</code></td><td>Seconds between refreshes. Edits animate in</td></tr>
+<tr><td><code>at</code></td><td>A version key from <code>.log.json</code>. Changing it animates to that version</td></tr></tbody></table>
+${code('JavaScript', events)}
+<p>The script is 38 KB gzip with no dependencies, and is served with open CORS. <code>scribex-web.full.js</code> also lays out inline source in the browser: put the source inside the element instead of <code>src</code>.</p>
+
+<h2 id="sample">5. Build your own replay</h2>
+<p>A replay is the log plus one attribute. This is the whole <a href="/docs/sample.html">sample page</a>: save it as an HTML file, swap in your link, and open it.</p>
+${code('sample.html', sampleHtml(site))}
+
+<h2 id="syntax">6. Syntax</h2>
+<p>A node is <code>id: Title | detail [role]</code>. Roles color the node: <code>api</code>, <code>compute</code>, <code>storage</code>, <code>infra</code>, <code>external</code>, <code>error</code>. <code>-&gt;</code> is a call, <code>-.-&gt;</code> a reply, and <code>a -&gt; b, c</code> fans out. Groups nest, and <code>type:</code> switches to sequence diagrams and charts. See the <a href="/#syntax">walkthrough</a> and the <a href="/#examples">examples</a>.</p>
+${code('checkout.dgm', syntax)}
+<p>A patch is the same syntax with a prefix per line: <code>+</code> adds, <code>~</code> changes, <code>-</code> removes. Anything not mentioned stays where it was. <code>@base</code> makes the patch fail cleanly if the diagram changed since that version.</p>
+${code('patch', patch)}
+
+<h2 id="tools">7. MCP tools</h2>
+<table><thead><tr><th>Tool</th><th>What it does</th></tr></thead><tbody>${tools.map(([t, d]) => `<tr><td><code>${t}</code></td><td>${esc(d)}</td></tr>`).join('')}</tbody></table>
+
+<h2 id="cli">8. CLI and packages</h2>
+<p>npm packages are coming soon. Until then, render from a checkout of the <a href="https://github.com/dannyyy-jimenez/scribex">repository</a> (Node 20+ and pnpm):</p>
+${code('Shell', cli)}
+<p>The CLI writes SVG or PNG, converts to Mermaid with <code>--mermaid</code>, and highlights what changed since an older file with <code>--compare old.dgm</code>. Excalidraw files come from share links. MIT licensed.</p>`;
+  return `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" type="image/svg+xml" href="/icon.svg"><link rel="icon" href="/favicon.ico" sizes="48x48"><link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="canonical" href="${site}/docs"><meta name="description" content="Connect Scribex to an agent, share read-only links, embed live diagrams and replay every version.">
+<title>Docs · Scribex</title>
+<style>${styles}${docStyles}${replayStyles}.doc table{display:block;max-width:100%;overflow-x:auto}.doc td:last-child{white-space:normal;min-width:180px}.doc td code{overflow-wrap:anywhere}.toc{display:flex;flex-wrap:wrap;min-width:0;gap:8px 18px;margin-top:24px;font-size:14px}.toc a{color:var(--muted)}.doc .setup pre{max-height:none}</style></head>
+<body><header><div class="wrap bar">${brand}<a href="/#mcp" class="connect">Connect MCP</a></div></header>
+<main class="wrap doc">${content}</main>
+<footer class="wrap">${brand}<a href="/">Home</a><a href="/benchmarks">Benchmarks</a></footer>
+<script type="module" src="/scribex-web.js"></script><script type="module" src="/replay.js"></script></body></html>`;
+}

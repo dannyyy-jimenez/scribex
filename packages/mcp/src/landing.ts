@@ -8,7 +8,10 @@ import { renderSvg } from '@scribex/render-svg';
 import { styles } from './styles.ts';
 import { controls } from './controls.ts';
 import { asks } from './ask.ts';
-import { docPage } from './docs.ts';
+import { docPage, docStyles } from './docs.ts';
+import { guidePage, sampleHtml } from './guide.ts';
+import { replayPage, replayScript, replayStyles } from './replay.ts';
+import { demoView } from './demo.ts';
 import { humanLoop, interop, layoutBenchmark, start } from './sections.ts';
 
 export const example = `type: sequence
@@ -72,7 +75,7 @@ function buildPage() {
 <style>${styles}</style></head>
 <body id="top">
 <header><div class="wrap bar">${brand}
-<nav id="nav"><a href="#syntax">Syntax</a><a href="#diff">Diff</a><a href="#science">Compare</a><a href="#review">Review</a><a href="#ask">Ask</a><a href="#examples">Examples</a><a href="#benchmarks">Benchmarks</a><a href="#mcp">Get started</a></nav>
+<nav id="nav"><a href="#syntax">Syntax</a><a href="#diff">Diff</a><a href="#science">Compare</a><a href="#review">Review</a><a href="#ask">Ask</a><a href="#examples">Examples</a><a href="#benchmarks">Benchmarks</a><a href="#mcp">Get started</a><a href="/docs">Docs</a></nav>
 <a href="#mcp" class="connect">${icon('plug')} Connect MCP</a>
 <button id="menu" aria-label="Navigation" aria-controls="nav" aria-expanded="false">${icon('menu')}</button></div></header>
 <main>
@@ -117,7 +120,7 @@ ${interop()}
 ${structureBenchmark()}
 ${layoutBenchmark()}</section>
 ${start(icon)}
-</div></main><footer class="wrap">${brand}<a href="/benchmarks">Benchmarks</a><a class="repo" href="${github}" aria-label="Scribex on GitHub" title="Scribex on GitHub">${githubMark}</a><a href="#top">Back to top ↑</a></footer>
+</div></main><footer class="wrap">${brand}<a href="/docs">Docs</a><a href="/benchmarks">Benchmarks</a><a class="repo" href="${github}" aria-label="Scribex on GitHub" title="Scribex on GitHub">${githubMark}</a><a href="#top">Back to top ↑</a></footer>
 <div id="notice" role="status"></div><script src="/landing.js"></script></body></html>`;
 }
 
@@ -131,10 +134,45 @@ export function landing(req: Request, script: boolean, shared: boolean) {
 
 /** A benchmark write-up page, or undefined when the path is not one. */
 export function benchmarkDoc(req: Request, pathname: string): Response | undefined {
-  const body = docPage(pathname, brand);
+  const body = docPage(pathname, home);
   if (body === undefined) return undefined;
   if (req.method !== 'GET' && req.method !== 'HEAD') return new Response(null, {status:405,headers:{allow:'GET, HEAD'}});
   return respond(req, body, false);
+}
+
+const home = brand.replace('href="#top"', 'href="/"');
+
+/** pages that fetch read-only data from this origin: the docs, the sample and the replay viewer */
+const PAGE_CSP = "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; font-src 'self'; base-uri 'none'; form-action 'none'";
+let guide: string | undefined, viewer: string | undefined;
+
+/** /docs, /docs/sample.html, /replay.js, /demo/NAME.(html|scene.json|log.json) and /d/ID.html; undefined when not one */
+export async function sitePage(req: Request, url: URL): Promise<Response | undefined> {
+  const p = url.pathname;
+  const page = (body: string, headers: Record<string, string>) => req.method === 'GET' || req.method === 'HEAD'
+    ? new Response(req.method === 'HEAD' ? null : body, { headers: { 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', ...headers } })
+    : new Response(null, { status: 405, headers: { allow: 'GET, HEAD' } });
+  const html = 'text/html; charset=utf-8';
+  if (p === '/docs' || p === '/docs/') return page(guide ??= guidePage(home, styles, docStyles, replayStyles), { 'content-type': html, 'content-security-policy': PAGE_CSP + "; frame-ancestors 'none'" });
+  if (p === '/replay.js') return page(replayScript, { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'public, max-age=300' });
+  if (p === '/docs/sample.html') {
+    // the sample is meant to be copied, so its script is inline: allow exactly that script by hash
+    const body = sampleHtml(url.origin);
+    const inline = /<script type="module">([\s\S]*?)<\/script>/.exec(body)![1];
+    const hash = btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(inline)))));
+    return page(body, { 'content-type': html, 'content-security-policy': PAGE_CSP.replace("script-src 'self'", `script-src 'self' ${url.origin} 'sha256-${hash}'`).replace("connect-src 'self'", `connect-src 'self' ${url.origin}`) + "; frame-ancestors 'none'" });
+  }
+  const viewerPage = () => page(viewer ??= replayPage(home, styles), { 'content-type': html, 'content-security-policy': PAGE_CSP + '; frame-ancestors *',
+    'cache-control': 'private, no-cache', 'x-robots-tag': 'noindex, nofollow' });
+  if (/^\/d\/[\w-]{16,64}\.html$/.test(p)) return viewerPage();
+  const d = /^\/demo\/([\w-]+)\.(html|scene\.json|log\.json)$/.exec(p);
+  if (d) {
+    if (d[2] === 'html') return demoView(d[1], 'log.json', null, false) ? viewerPage() : undefined;
+    const body = demoView(d[1], d[2], url.searchParams.get('at'), url.searchParams.get('compare') === '1');
+    if (!body) return undefined;
+    return page(body, { 'content-type': 'application/json; charset=utf-8', 'access-control-allow-origin': '*', 'cache-control': 'public, max-age=300' });
+  }
+  return undefined;
 }
 
 function respond(req: Request, body: string, script: boolean) {

@@ -1,11 +1,11 @@
 import { galleryImage } from './gallery.ts';
-import { landing, benchmarkDoc } from './landing.ts';
+import { landing, benchmarkDoc, sitePage } from './landing.ts';
 import { DurableObject } from 'cloudflare:workers';
 import {
   HLC, apply, commit, diffText, emptyDoc, parse, parseOps, print, replay, versionOf,
   type Commit, type Doc, type Op,
 } from '@scribex/core';
-import { layout, membershipOf, quality, readingHints, type Scene } from '@scribex/layout';
+import { caption, layout, membershipOf, quality, readingHints, type Scene } from '@scribex/layout';
 import { renderSvg } from '@scribex/render-svg';
 import { toExcalidraw } from '@scribex/excalidraw';
 import { readDiagram, queryDiagram } from './read.ts';
@@ -186,11 +186,11 @@ export class DiagramDO extends DurableObject<Env> {
   }
 
   /** everything the public endpoints serve, after the capability check; null means 404 */
-  async view(kind: string, q: { k?: string; exp?: string; sig?: string; who?: string }, theme?: string, at?: string): Promise<string | null> {
+  async view(kind: string, q: { k?: string; exp?: string; sig?: string; who?: string }, theme?: string, at?: string, compare = false): Promise<string | null> {
     if (!(q.who ? this.owns(q.who) : await this.readable(q))) return null;
     if (kind === 'svg') return this.svg(theme, at);
     if (kind === 'excalidraw') return this.excalidraw(theme, at);
-    if (kind === 'scene.json') return JSON.stringify(this.sceneAt(at));
+    if (kind === 'scene.json') return JSON.stringify(compare ? this.compared(at) : this.sceneAt(at));
     if (kind === 'log.json') return JSON.stringify(this.sql.exec(`SELECT key, version, msg FROM commits ORDER BY key`).toArray());
     return null;
   }
@@ -248,6 +248,18 @@ export class DiagramDO extends DurableObject<Env> {
     return this.scene ?? layout(this.head!);
   }
 
+  /** the scene as drawn at `at` (or now), with what that version changed highlighted and summarized */
+  private compared(at?: string): Scene {
+    const scene = structuredClone(this.sceneAt(at));
+    const keys = (at ? this.sql.exec(`SELECT key FROM commits WHERE key <= ? ORDER BY key DESC LIMIT 2`, at)
+      : this.sql.exec(`SELECT key FROM commits ORDER BY key DESC LIMIT 2`)).toArray().map(r => r.key as string);
+    if (keys.length === 2) {
+      const log = this.commits(keys[0]);
+      caption(scene, replay(log), undefined, replay(log.slice(0, -1)));
+    }
+    return scene;
+  }
+
   svg(theme?: string, at?: string): string | null {
     return this.exists() ? renderSvg(this.sceneAt(at), { theme }) : null;
   }
@@ -274,8 +286,8 @@ const missing = (id: unknown) => text(`no diagram '${String(id).slice(0, 64)}'`,
 const links = (origin: string, id: string, s: { key?: string; exp?: number; sig?: string; revoked?: boolean }) => {
   if (s.revoked) return 'view links: revoked (diagram_share action=rotate to issue new ones)';
   const q = s.key ? `k=${s.key}` : `exp=${s.exp}&sig=${s.sig}`;
-  return `${s.exp ? `expires: ${new Date(s.exp * 1000).toISOString()}\n` : ''}view (anyone with this link): ${origin}/d/${id}.svg?${q}\n` +
-    `scene (for @scribex/web): ${origin}/d/${id}.scene.json?${q}\nexcalidraw: ${origin}/d/${id}.excalidraw?${q}`;
+  return `${s.exp ? `expires: ${new Date(s.exp * 1000).toISOString()}\n` : ''}view and replay (anyone with this link): ${origin}/d/${id}.html?${q}\n` +
+    `svg: ${origin}/d/${id}.svg?${q}\nscene (for <scribex-diagram>, docs at ${origin}/docs): ${origin}/d/${id}.scene.json?${q}\nexcalidraw: ${origin}/d/${id}.excalidraw?${q}`;
 };
 
 /** The applied changes, or just "as sent" when they are exactly the patch's own lines (no need to echo them back). */
@@ -422,11 +434,13 @@ export default {
       const auth = req.headers.has('authorization') ? principal(req, env) : null;
       const who = auth && auth !== 'unconfigured' ? auth : undefined;
       const body = await stub(env, m[1]).view(m[2], { k: q.get('k') ?? undefined, exp: q.get('exp') ?? undefined, sig: q.get('sig') ?? undefined, who },
-        q.get('theme') ?? undefined, q.get('at') ?? undefined);
+        q.get('theme') ?? undefined, q.get('at') ?? undefined, q.get('compare') === '1');
       // wrong key, expired link, revoked link and missing diagram are indistinguishable
       if (!body) return new Response('not found', { status: 404, headers: VIEW_HEADERS });
       return new Response(req.method === 'HEAD' ? null : body, { headers: { ...VIEW_HEADERS, 'content-type': TYPES[m[2]] } });
     }
+    const page = await sitePage(req, url);
+    if (page) return page;
     if (url.pathname.startsWith('/examples/') && (req.method === 'GET' || req.method === 'HEAD')) return galleryImage(url.pathname);
     if (url.pathname.startsWith('/benchmarks')) { const doc = benchmarkDoc(req, url.pathname); if (doc) return doc; }
     if (url.pathname === '/' || url.pathname === '/landing.js') return landing(req, url.pathname === '/landing.js', env.DGM_AUTH === 'off');
