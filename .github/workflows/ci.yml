@@ -1,0 +1,41 @@
+# Typecheck and test every pull request and every push to main. Required by the main ruleset.
+# Actions are pinned to full commit SHAs (tags can be moved); Dependabot keeps the pins current.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+# least privilege: the token can read the code and nothing else
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm --dir packages/mcp typecheck
+      - run: pnpm test
+      # the site serves built files from packages/mcp/public: they must match the source in this commit
+      - name: Served bundles match the source
+        run: |
+          pnpm build:web
+          pnpm build:react
+          git diff --exit-code -- packages/mcp/public

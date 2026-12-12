@@ -1,0 +1,6 @@
+# Every change needs review from the maintainer. Paths that deploy or run code with secrets are listed
+# explicitly so the rule stays obvious if this file grows.
+*                      @dannyyy-jimenez
+/.github/              @dannyyy-jimenez
+/packages/mcp/         @dannyyy-jimenez
+/scripts/              @dannyyy-jimenez
