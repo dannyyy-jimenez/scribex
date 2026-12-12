@@ -73,6 +73,39 @@ view.addEventListener('scribex-error', e => console.warn(e.detail.message));
 view.setAttribute('at', commitKey); // show a past version, animated
 view.scene = sceneYouAlreadyHave;   // draw a scene without fetching`;
 
+export const reactVersion = '0.1.0';
+
+const serverExample = `import { ScribexDiagram, ScribexReplay, type Scene } from 'scribex-react';
+
+const link = process.env.DIAGRAM_LINK!; // ${site}/d/ID.html?k=KEY
+
+export default async function Page() {
+  // fetched and rendered on the server; the client takes over and polls for edits
+  const scene: Scene = await fetch(link.replace('.html', '.scene.json'), { next: { revalidate: 60 } }).then(r => r.json());
+  return (
+    <>
+      <ScribexDiagram scene={scene} src={link} live={10} theme="dark" />
+      <ScribexReplay link={link} theme="dark" />
+    </>
+  );
+}`;
+
+const hookExample = `'use client';
+import { ScribexDiagram, useScribexHistory } from 'scribex-react';
+
+export function Timeline({ link }: { link: string }) {
+  const h = useScribexHistory(link);
+  return (
+    <div>
+      <button onClick={h.play}>{h.playing ? 'Pause' : 'Play'}</button>
+      <ScribexDiagram src={link} at={h.at} compare onSelect={t => console.log(t.id)} />
+      {h.versions.map((v, i) => (
+        <button key={v.key} onClick={() => h.show(i)} aria-current={i === h.index}>{v.msg}</button>
+      ))}
+    </div>
+  );
+}`;
+
 const syntax = `title: Checkout service
 direction: right
 
@@ -122,7 +155,7 @@ export function guidePage(brand: string, styles: string, docStyles: string, repl
   const content = `<div class="eyebrow">Docs</div>
 <h1>Use Scribex</h1>
 <p class="lead">Agents write diagrams through MCP. People open a link and watch them change. This page covers connecting, sharing, embedding and building your own replay.</p>
-<div class="toc" role="navigation" aria-label="On this page"><a href="#connect">Connect</a><a href="#replay">Replay</a><a href="#links">Share links</a><a href="#embed">Embed</a><a href="#sample">Sample page</a><a href="#syntax">Syntax</a><a href="#tools">MCP tools</a><a href="#cli">CLI</a></div>
+<div class="toc" role="navigation" aria-label="On this page"><a href="#connect">Connect</a><a href="#replay">Replay</a><a href="#links">Share links</a><a href="#embed">Embed</a><a href="#sample">Sample page</a><a href="#react">React and Next.js</a><a href="#syntax">Syntax</a><a href="#tools">MCP tools</a><a href="#cli">CLI</a></div>
 
 <h2 id="connect">1. Connect an agent</h2>
 <p>Scribex is a remote MCP server over HTTP at <code>${site}/mcp</code>. Nothing to install.</p>
@@ -155,16 +188,29 @@ ${code('JavaScript', events)}
 <p>A replay is the log plus one attribute. This is the whole <a href="/docs/sample.html">sample page</a>: save it as an HTML file, swap in your link, and open it.</p>
 ${code('sample.html', sampleHtml(site))}
 
-<h2 id="syntax">6. Syntax</h2>
+<h2 id="react">6. React and Next.js</h2>
+<p><code>scribex-react</code> wraps the same renderer for React 18 and 19: a diagram component, a history hook and a ready-made player. It is a client component, safe to import from Server Components in the Next.js App Router and from the Pages Router. React is its only dependency (8.6 KB gzip).</p>
+${code('Install', `npm install ${site}/scribex-react-${reactVersion}.tgz`)}
+<p>Until it is on npm, install from that URL with npm, pnpm, yarn or bun. The URL is versioned and stays the same for this version.</p>
+${code('app/diagram/page.tsx · Server Component', serverExample)}
+<p>Passing <code>scene</code> renders the SVG on the server, so the first paint already shows the diagram and nothing shifts when the client takes over. With <code>src</code> and <code>live</code> it then polls, and edits animate in. With only <code>src</code>, it fetches in the browser. A share link is a read key: pass only <code>scene</code> if the link itself should stay on the server.</p>
+${code('A custom player · Client Component', hookExample)}
+<table><thead><tr><th>Export</th><th>What it is</th></tr></thead><tbody>
+<tr><td><code>&lt;ScribexDiagram&gt;</code></td><td><code>src</code>, <code>scene</code>, <code>at</code>, <code>compare</code>, <code>theme</code>, <code>live</code>, <code>animate</code>, <code>fallback</code>, <code>onLoad</code>, <code>onSelect</code>, <code>onError</code>, <code>className</code>, <code>style</code></td></tr>
+<tr><td><code>&lt;ScribexReplay&gt;</code></td><td>Player for a share link in any form: play, step, slider and version list. <code>link</code>, <code>interval</code>, <code>start</code>, <code>compare</code>, plus the diagram props. Parts carry <code>data-scribex-*</code> attributes for your CSS</td></tr>
+<tr><td><code>useScribexHistory(link)</code></td><td><code>{ versions, index, at, playing, error, show, next, previous, play, pause }</code></td></tr>
+<tr><td><code>viewUrl(link, kind)</code></td><td>Any view of a share link, e.g. <code>viewUrl(link, 'svg', { at })</code>. Client code only: the package is a client module, so Server Components can render its components but not call its functions</td></tr></tbody></table>
+
+<h2 id="syntax">7. Syntax</h2>
 <p>A node is <code>id: Title | detail [role]</code>. Roles color the node: <code>api</code>, <code>compute</code>, <code>storage</code>, <code>infra</code>, <code>external</code>, <code>error</code>. <code>-&gt;</code> is a call, <code>-.-&gt;</code> a reply, and <code>a -&gt; b, c</code> fans out. Groups nest, and <code>type:</code> switches to sequence diagrams and charts. See the <a href="/#syntax">walkthrough</a> and the <a href="/#examples">examples</a>.</p>
 ${code('checkout.dgm', syntax)}
 <p>A patch is the same syntax with a prefix per line: <code>+</code> adds, <code>~</code> changes, <code>-</code> removes. Anything not mentioned stays where it was. <code>@base</code> makes the patch fail cleanly if the diagram changed since that version.</p>
 ${code('patch', patch)}
 
-<h2 id="tools">7. MCP tools</h2>
+<h2 id="tools">8. MCP tools</h2>
 <table><thead><tr><th>Tool</th><th>What it does</th></tr></thead><tbody>${tools.map(([t, d]) => `<tr><td><code>${t}</code></td><td>${esc(d)}</td></tr>`).join('')}</tbody></table>
 
-<h2 id="cli">8. CLI and packages</h2>
+<h2 id="cli">9. CLI and packages</h2>
 <p>npm packages are coming soon. Until then, render from a checkout of the <a href="https://github.com/dannyyy-jimenez/scribex">repository</a> (Node 20+ and pnpm):</p>
 ${code('Shell', cli)}
 <p>The CLI writes SVG or PNG, converts to Mermaid with <code>--mermaid</code>, and highlights what changed since an older file with <code>--compare old.dgm</code>. Excalidraw files come from share links. MIT licensed.</p>`;

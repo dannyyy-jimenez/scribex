@@ -1,0 +1,22 @@
+{
+  "name": "@scribex/react",
+  "license": "MIT",
+  "version": "0.1.0",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.tsx"
+  },
+  "peerDependencies": {
+    "react": ">=18"
+  },
+  "dependencies": {
+    "@scribex/layout": "workspace:*",
+    "@scribex/render-svg": "workspace:*",
+    "@scribex/web": "workspace:*"
+  },
+  "files": [
+    "src",
+    "dist"
+  ]
+}

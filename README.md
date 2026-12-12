@@ -49,6 +49,7 @@ Every claim below links to a benchmark you can rerun. Anything without one was r
 | `@scribex/layout` | layered + sequence layout with font metrics, orthogonal routing, groups, stable re-layout, quality metrics | (in full engine) |
 | `@scribex/render-svg` | scene → SVG string (no DOM; Workers-safe) | 4.5 KB |
 | `@scribex/web` | browser renderer: mounts a pre-laid-out scene, keyed minimal updates, animated transitions | 5.1 KB |
+| `@scribex/react` | React and Next.js: `<ScribexDiagram>` (server-renders a given scene), `useScribexHistory`, `<ScribexReplay>`. Install with `npm install https://scribex.dev/scribex-react-0.1.0.tgz` until it is on npm; `pnpm build:react` rebuilds it | 8.6 KB |
 | `@scribex/cli` | `scribex render/fmt/lint/outline/query/diff/patch/commit/replay/history`, PNG via resvg | — |
 | `@scribex/mcp` | MCP server on Workers: one Durable Object per diagram, commits in DO SQLite | — |
 | `@scribex/excalidraw` | scene → native Excalidraw file (bound elbow arrows, editable labels, notes, frames, highlight) | — |

@@ -50,3 +50,12 @@ it('documents syntax that parses', async () => {
   const block = /<b>checkout\.dgm<\/b><\/div><pre>([\s\S]*?)<\/pre>/.exec(html)![1].replace(/&gt;/g, '>').replace(/&lt;/g, '<').replace(/&amp;/g, '&');
   expect(parse(block).diagnostics.filter(d => d.severity === 'error')).toEqual([]);
 });
+
+it('documents the React package at the version the site serves', async () => {
+  const { reactVersion } = await import('../src/guide.ts');
+  const { readFileSync, existsSync } = await import('node:fs');
+  expect(JSON.parse(readFileSync(new URL('../../react/package.json', import.meta.url), 'utf8')).version).toBe(reactVersion);
+  expect(existsSync(new URL(`../public/scribex-react-${reactVersion}.tgz`, import.meta.url))).toBe(true);
+  const html = await (await get('/docs'))!.text();
+  expect(html).toContain(`/scribex-react-${reactVersion}.tgz`);
+});

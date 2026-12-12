@@ -18,12 +18,17 @@
     "agent-bench": "tsx packages/bench/src/agent.ts",
     "bench:structure": "tsx packages/bench/src/structure.ts",
     "sync:docs": "tsx scripts/sync-docs.ts",
-    "build:web": "tsx scripts/build-web.ts"
+    "build:web": "tsx scripts/build-web.ts",
+    "build:react": "tsx scripts/build-react.ts"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
     "esbuild": "^0.28.2",
     "fast-check": "^4.11.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
     "terser": "^5.51.4",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2",

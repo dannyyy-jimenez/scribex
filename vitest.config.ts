@@ -9,7 +9,8 @@ export default defineConfig({
       '@scribex/render-svg': p('./packages/render-svg/src/index.ts'),
       '@scribex/web': p('./packages/web/src/index.ts'),
       '@scribex/excalidraw': p('./packages/excalidraw/src/index.ts'),
+      '@scribex/react': p('./packages/react/src/index.tsx'),
     },
   },
-  test: { include: ['packages/*/test/**/*.test.ts'] },
+  test: { include: ['packages/*/test/**/*.test.ts', 'packages/*/test/**/*.test.tsx'] },
 });
