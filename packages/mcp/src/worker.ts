@@ -352,7 +352,9 @@ async function rpc(msg: Json, env: Env, origin: string, who: string): Promise<Js
   const err = (code: number, message: string) => ({ jsonrpc: '2.0', id, error: { code, message } });
   switch (msg.method) {
     case 'initialize':
-      return ok({ protocolVersion: PROTOCOL, capabilities: { tools: {} }, serverInfo: { name: 'scribex', version: VERSION },
+      return ok({ protocolVersion: PROTOCOL, capabilities: { tools: {} }, serverInfo: { name: 'scribex', title: 'Scribex', version: VERSION, websiteUrl: 'https://scribex.dev',
+        icons: [{ src: 'https://scribex.dev/icon-512.png', mimeType: 'image/png', sizes: ['512x512'] },
+          { src: 'https://scribex.dev/icon.svg', mimeType: 'image/svg+xml', sizes: ['any'] }] },
         instructions: 'Diagrams as text with automatic layout. Create once, then edit with small patches (diagram_patch). Use diagram_query for impact, dependencies, routes and loops instead of tracing edges yourself, and diagram_read view=outline for an overview.' });
     case 'ping': return ok({});
     case 'tools/list': return ok({ tools: TOOLS });
