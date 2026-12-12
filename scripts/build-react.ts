@@ -1,9 +1,10 @@
-// React package: packages/react/dist/{index.js,index.d.ts}, plus scribex-react-<version>.tgz in the site's public/
+// React package: packages/react/dist/{index.js,index.d.ts}, the npm package in dist-npm/scribex-react, and
+// scribex-react-<version>.tgz in the site's public/
 // folder, so `npm install https://scribex.dev/scribex-react-<version>.tgz` works before the package is on npm.
 // The bundle includes the renderer; React is the only (peer) dependency. "use client" is kept for Next.js.
 import { build } from 'esbuild';
 import { execFileSync } from 'node:child_process';
-import { copyFileSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 
@@ -32,7 +33,7 @@ writeFileSync(`${dist}/index.d.ts`, ['Shape', 'Line', 'Arrow', 'Style'].map(pick
 rmSync(`${dist}/types`, { recursive: true });
 
 // The published shape: its own name and manifest, a README and the license.
-const out = `${root}packages/react/.pack`;
+const out = `${root}dist-npm/scribex-react`; // also published to npm from here (scripts/build-npm.ts)
 rmSync(out, { recursive: true, force: true });
 mkdirSync(`${out}/dist`, { recursive: true });
 for (const f of ['index.js', 'index.d.ts']) copyFileSync(`${dist}/${f}`, `${out}/dist/${f}`);
@@ -46,8 +47,7 @@ writeFileSync(`${out}/package.json`, JSON.stringify({
   main: './dist/index.js', module: './dist/index.js', types: './dist/index.d.ts',
   files: ['dist'], peerDependencies: { react: '>=18' }, keywords: ['diagram', 'react', 'nextjs', 'scribex', 'mcp'],
 }, null, 2) + '\n');
-for (const f of readdirSync(`${root}packages/mcp/public`)) if (/^scribex-react-.*\.tgz$/.test(f)) rmSync(`${root}packages/mcp/public/${f}`);
+// earlier versions stay served: their URLs are in people's lockfiles
 execFileSync('npm', ['pack', '--pack-destination', `${root}packages/mcp/public`], { cwd: out, stdio: 'ignore' });
-rmSync(out, { recursive: true });
 const js = readFileSync(`${dist}/index.js`);
 console.log(`scribex-react ${version}: ${(js.length / 1024).toFixed(1)} KB min, ${(gzipSync(js, { level: 9 }).length / 1024).toFixed(1)} KB gzip · public/scribex-react-${version}.tgz`);

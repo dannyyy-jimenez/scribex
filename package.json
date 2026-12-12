@@ -19,12 +19,14 @@
     "bench:structure": "tsx packages/bench/src/structure.ts",
     "sync:docs": "tsx scripts/sync-docs.ts",
     "build:web": "tsx scripts/build-web.ts",
-    "build:react": "tsx scripts/build-react.ts"
+    "build:react": "tsx scripts/build-react.ts",
+    "build:npm": "tsx scripts/build-web.ts && tsx scripts/build-react.ts && tsx scripts/build-npm.ts"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
+    "dts-bundle-generator": "^10.0.0",
     "esbuild": "^0.28.2",
     "fast-check": "^4.11.0",
     "react": "^19.3.1",

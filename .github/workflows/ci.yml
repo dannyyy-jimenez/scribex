@@ -33,9 +33,9 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm --dir packages/mcp typecheck
       - run: pnpm test
-      # the site serves built files from packages/mcp/public: they must match the source in this commit
+      # the site serves built files from packages/mcp/public: they must match the source in this commit.
+      # build:npm rebuilds them along with the npm packages, so a broken package fails here, not at release
       - name: Served bundles match the source
         run: |
-          pnpm build:web
-          pnpm build:react
+          pnpm build:npm
           git diff --exit-code -- packages/mcp/public
