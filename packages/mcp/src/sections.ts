@@ -46,7 +46,7 @@ export function interop() {
   return `<section class="block" id="interop"><div class="eyebrow">07 / Interop</div>
 <h2>Works with <em>what you have</em></h2>
 <div class="igrid">${items.map(([t, d]) => `<div><h3>${t}</h3><p>${d}</p></div>`).join('')}</div>
-<p class="caption">Mermaid export and PNG come from the CLI: <code>npx scribex render diagram.dgm --mermaid</code>. Everything else works through the MCP server.</p></section>`;
+<p class="caption">Mermaid export and PNG come from the CLI: <code>bunx scribex render diagram.dgm --mermaid</code> (or <code>npx</code>). Everything else works through the MCP server.</p></section>`;
 }
 
 // docs/bench.md: 11 layered cases, identical node sizes for every engine, scored by the same quality() code.
@@ -85,6 +85,6 @@ export function start(icon: (k: 'copy') => string) {
 <div class="endpoint"><code id="address">${endpoint}</code><button data-copy="address" aria-label="Copy MCP URL">${icon('copy')}</button></div>
 <div class="setup"><div class="toolbar"><b>Claude Code</b><button data-copy="cc" aria-label="Copy Claude Code command">${icon('copy')}</button></div><pre id="cc">${esc(claudeCode)}</pre></div>
 <div class="setup"><div class="toolbar"><b>JSON config · Cursor, Claude Desktop and others</b><button data-copy="cfg" aria-label="Copy JSON config">${icon('copy')}</button></div><pre id="cfg">${esc(json)}</pre></div>
-<p class="caption">Clients that only start local servers can bridge with <code>npx mcp-remote ${endpoint}</code>. Share links are read-only.</p>
+<p class="caption">Clients that only start local servers can bridge with <code>bunx mcp-remote ${endpoint}</code> or <code>npx mcp-remote ${endpoint}</code>. Share links are read-only.</p>
 </div></section>`;
 }

@@ -125,6 +125,17 @@ describe('properties', () => {
     }), { numRuns: 400 });
   });
 
+  it('patches keep the label of a node whose id is a keyword (end, group, subgraph)', () => {
+    for (const id of ['end', 'group', 'subgraph']) {
+      const node = { id, label: 'line\nbreak', shape: 'box' as const };
+      const a = { ...emptyDoc(), nodes: new Map([[id, node]]) };
+      const b = { ...emptyDoc(), nodes: new Map([[id, { ...node, group: 'g1', style: { role: 'api' } }]]), groups: new Map([['g1', { id: 'g1', label: 'g1' }]]) };
+      const r = patchText(a, diffText(a, b));
+      expect(r.ok).toBe(true);
+      expect(same(r.doc, b)).toBe(true);
+    }
+  });
+
   it('patch(a, diff(a, b)) == b, via ops and via text', () => {
     fc.assert(fc.property(docArb, docArb, (a, b) => {
       const viaOps = clone(a);

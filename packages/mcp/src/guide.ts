@@ -127,14 +127,16 @@ const patch = `@base 2e753j38hvm
 + api -> queue: enqueue
 - api -> pay`;
 
-const cli = `npx scribex render checkout.dgm -o checkout.svg
-npx scribex render checkout.dgm --mermaid
-npx scribex diff old.dgm new.dgm
-npx scribex query checkout.dgm impact db
+const cli = `bunx scribex render checkout.dgm -o checkout.svg
+bunx scribex render checkout.dgm --mermaid
+bunx scribex diff old.dgm new.dgm
+bunx scribex query checkout.dgm impact db
 
 # PNG needs one optional dependency
-npm install scribex @resvg/resvg-js
-npx scribex render checkout.dgm -o checkout.png --theme dark`;
+bun add scribex @resvg/resvg-js
+bunx scribex render checkout.dgm -o checkout.png --theme dark
+
+# npm works too: npx scribex …, npm install scribex @resvg/resvg-js`;
 
 const library = `import { parse, layout, renderSvg, diffText } from 'scribex';
 
@@ -172,7 +174,7 @@ export function guidePage(brand: string, styles: string, docStyles: string, repl
 <p>Scribex is a remote MCP server over HTTP at <code>${site}/mcp</code>. Nothing to install.</p>
 ${code('Claude Code', `claude mcp add --transport http scribex ${site}/mcp`)}
 ${code('JSON config · Cursor, Claude Desktop and others', `{\n  "mcpServers": {\n    "scribex": { "type": "http", "url": "${site}/mcp" }\n  }\n}`)}
-<p>Clients that only start local servers can bridge with <code>npx mcp-remote ${site}/mcp</code>. Then ask: <em>“Diagram our checkout flow, then add a retry queue.”</em></p>
+<p>Clients that only start local servers can bridge with <code>bunx mcp-remote ${site}/mcp</code> (or <code>npx mcp-remote</code>). Then ask: <em>“Diagram our checkout flow, then add a retry queue.”</em></p>
 
 <h2 id="replay">2. Watch a diagram change</h2>
 <p>Every patch is a version. This is a built-in demo in the same format a shared diagram uses. Press play, or pick a version: the engine animates the move and highlights what changed.</p>
@@ -193,7 +195,7 @@ ${code('HTML', embed)}
 <tr><td><code>live</code></td><td>Seconds between refreshes. Edits animate in</td></tr>
 <tr><td><code>at</code></td><td>A version key from <code>.log.json</code>. Changing it animates to that version</td></tr></tbody></table>
 ${code('JavaScript', events)}
-<p>With a bundler, <code>npm install scribex-web</code> and <code>import 'scribex-web'</code> instead of the script tag. The script is 38 KB gzip with no dependencies, and is served with open CORS. <code>scribex-web.full.js</code> also lays out inline source in the browser: put the source inside the element instead of <code>src</code>.</p>
+<p>With a bundler, <code>bun add scribex-web</code> (or <code>npm install scribex-web</code>) and <code>import 'scribex-web'</code> instead of the script tag. The script is 38 KB gzip with no dependencies, and is served with open CORS. <code>scribex-web.full.js</code> also lays out inline source in the browser: put the source inside the element instead of <code>src</code>.</p>
 
 <h2 id="sample">5. Build your own replay</h2>
 <p>A replay is the log plus one attribute. This is the whole <a href="/docs/sample.html">sample page</a>: save it as an HTML file, swap in your link, and open it.</p>
@@ -201,7 +203,7 @@ ${code('sample.html', sampleHtml(site))}
 
 <h2 id="react">6. React and Next.js</h2>
 <p><code>scribex-react</code> wraps the same renderer for React 18 and 19: a diagram component, a history hook and a ready-made player. It is a client component, safe to import from Server Components in the Next.js App Router and from the Pages Router. React is its only dependency (8.6 KB gzip).</p>
-${code('Install', 'npm install scribex-react')}
+${code('Install', 'bun add scribex-react\n# or: npm install scribex-react')}
 ${code('app/diagram/page.tsx · Server Component', serverExample)}
 <p>Passing <code>scene</code> renders the SVG on the server, so the first paint already shows the diagram and nothing shifts when the client takes over. With <code>src</code> and <code>live</code> it then polls, and edits animate in. With only <code>src</code>, it fetches in the browser. A share link is a read key: pass only <code>scene</code> if the link itself should stay on the server.</p>
 ${code('A custom player · Client Component', hookExample)}

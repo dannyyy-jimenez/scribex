@@ -8,13 +8,15 @@ agents send small patches against the version they read, and people see exactly 
 ## CLI
 
 ```sh
-npx scribex render checkout.dgm -o checkout.svg
-npx scribex render checkout.dgm --mermaid
-npx scribex diff old.dgm new.dgm
-npx scribex query checkout.dgm impact db
+bunx scribex render checkout.dgm -o checkout.svg
+bunx scribex render checkout.dgm --mermaid
+bunx scribex diff old.dgm new.dgm
+bunx scribex query checkout.dgm impact db
+# or with npm: npx scribex …
 ```
 
-PNG output needs one optional dependency: `npm install @resvg/resvg-js`, then `-o checkout.png`.
+PNG output needs one optional dependency: `bun add @resvg/resvg-js` (or `npm install @resvg/resvg-js`), then
+`-o checkout.png`.
 
 ## Library
 

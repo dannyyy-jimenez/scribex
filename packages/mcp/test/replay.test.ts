@@ -57,5 +57,5 @@ it('documents the React package, and keeps serving its tarball for existing lock
   expect(JSON.parse(readFileSync(new URL('../../react/package.json', import.meta.url), 'utf8')).version).toBe(reactVersion);
   expect(existsSync(new URL(`../public/scribex-react-${reactVersion}.tgz`, import.meta.url))).toBe(true);
   const html = await (await get('/docs'))!.text();
-  expect(html).toContain('npm install scribex-react');
+  expect(html).toContain('bun add scribex-react');
 });

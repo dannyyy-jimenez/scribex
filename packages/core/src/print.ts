@@ -30,6 +30,8 @@ export function arrowToken(e: Pick<Edge, 'line' | 'arrow'>): string {
 /** ids that collide with reserved words are quoted so they parse as nodes */
 const fmtId = (id: string) => ((META_KEYS as readonly string[]).includes(id.toLowerCase()) ? JSON.stringify(id) : id);
 
+const KEYWORD_IDS = new Set(['end', 'group', 'subgraph']);
+
 function nodeLine(n: Pick<Node, 'id'> & Partial<Node>, forceLabel = false): string {
   let s = fmtId(n.id);
   if (n.label !== undefined && (forceLabel || n.label !== n.id)) s += `: ${quote(n.label)}`;
@@ -37,7 +39,7 @@ function nodeLine(n: Pick<Node, 'id'> & Partial<Node>, forceLabel = false): stri
   if (n.shape && (forceLabel || n.shape !== 'box')) attrs.push(n.shape);
   attrs.push(...styleAttrs(n.style));
   if (attrs.length) s += ` [${attrs.join(', ')}]`;
-  if (s === 'end' || s === 'group' || s === 'subgraph') s += `: ${s}`; // keywords on their own line
+  if (KEYWORD_IDS.has(s)) s += `: ${s}`; // keywords on their own line
   return s;
 }
 
@@ -260,7 +262,10 @@ export function printPatch(ops: readonly Op[], opts: { base?: Doc; baseHash?: st
       }
       case 'del_group': out.push(`- group ${o.id}`); break;
       case 'put_node': {
-        let s = nodeLine({ id: o.id, label: o.label, shape: o.shape, style: o.style as Style }, !!opts.base?.nodes.has(o.id));
+        // An id that is also a keyword (end, group, subgraph) cannot stand alone on a line, so nodeLine writes
+        // `end: end`, which would set the label. When this patch leaves the label alone, write the current one.
+        const label = o.label ?? (KEYWORD_IDS.has(o.id) ? opts.base?.nodes.get(o.id)?.label : undefined);
+        let s = nodeLine({ id: o.id, label, shape: o.shape, style: o.style as Style }, !!opts.base?.nodes.has(o.id));
         if (o.group !== undefined) s = s.endsWith(']') ? s.slice(0, -1) + `, group=${o.group ?? ''}]` : s + ` [group=${o.group ?? ''}]`;
         out.push(`${opts.base?.nodes.has(o.id) ? '~' : '+'} ${s}`);
         break;
