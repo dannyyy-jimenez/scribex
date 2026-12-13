@@ -41,7 +41,20 @@ Every claim below links to a benchmark you can rerun. Anything without one was r
   defects, at about a tenth of ELK's time. Large graphs still draw wider than tuned ELK.
 - **Size** (`pnpm size`). Every diagram kind (parse + layout + SVG) is 37.4 KB gzip; elkjs alone is 441 KB gzip.
 
+## Install
+
+```sh
+npm install scribex          # engine + the `scribex` CLI (npx scribex render x.dgm -o x.svg)
+npm install scribex-web      # <scribex-diagram> for any page
+npm install scribex-react    # React and Next.js
+```
+
+Releases are published by [`release.yml`](.github/workflows/release.yml) with npm provenance and approved by a
+maintainer with two-factor authentication (staged publishing). `pnpm build:npm` builds all three into `dist-npm/`.
+
 ## Packages
+
+The workspace packages below are bundled into the three npm packages above.
 
 | package | what | size (min+gz) |
 |---|---|---:|
@@ -49,7 +62,7 @@ Every claim below links to a benchmark you can rerun. Anything without one was r
 | `@scribex/layout` | layered + sequence layout with font metrics, orthogonal routing, groups, stable re-layout, quality metrics | (in full engine) |
 | `@scribex/render-svg` | scene → SVG string (no DOM; Workers-safe) | 4.5 KB |
 | `@scribex/web` | browser renderer: mounts a pre-laid-out scene, keyed minimal updates, animated transitions | 5.1 KB |
-| `@scribex/react` | React and Next.js: `<ScribexDiagram>` (server-renders a given scene), `useScribexHistory`, `<ScribexReplay>`. Install with `npm install https://scribex.dev/scribex-react-0.1.0.tgz` until it is on npm; `pnpm build:react` rebuilds it | 8.6 KB |
+| `@scribex/react` | React and Next.js: `<ScribexDiagram>` (server-renders a given scene), `useScribexHistory`, `<ScribexReplay>`. Published as `scribex-react` | 8.6 KB |
 | `@scribex/cli` | `scribex render/fmt/lint/outline/query/diff/patch/commit/replay/history`, PNG via resvg | — |
 | `@scribex/mcp` | MCP server on Workers: one Durable Object per diagram, commits in DO SQLite | — |
 | `@scribex/excalidraw` | scene → native Excalidraw file (bound elbow arrows, editable labels, notes, frames, highlight) | — |

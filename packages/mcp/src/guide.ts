@@ -127,10 +127,21 @@ const patch = `@base 2e753j38hvm
 + api -> queue: enqueue
 - api -> pay`;
 
-const cli = `git clone https://github.com/dannyyy-jimenez/scribex
-cd scribex && pnpm install
-pnpm scribex render examples/checkout.dgm -o checkout.svg
-pnpm scribex render examples/checkout.dgm -o checkout.png --theme dark`;
+const cli = `npx scribex render checkout.dgm -o checkout.svg
+npx scribex render checkout.dgm --mermaid
+npx scribex diff old.dgm new.dgm
+npx scribex query checkout.dgm impact db
+
+# PNG needs one optional dependency
+npm install scribex @resvg/resvg-js
+npx scribex render checkout.dgm -o checkout.png --theme dark`;
+
+const library = `import { parse, layout, renderSvg, diffText } from 'scribex';
+
+const before = parse(source).doc;
+const after = parse(edited).doc;
+const svg = renderSvg(layout(after), { theme: 'dark' });
+console.log(diffText(before, after)); // the patch from one to the other`;
 
 const tools: [string, string][] = [
   ['diagram_create', 'Create a diagram from source. Returns its id, a version, a layout report and view links.'],
@@ -182,7 +193,7 @@ ${code('HTML', embed)}
 <tr><td><code>live</code></td><td>Seconds between refreshes. Edits animate in</td></tr>
 <tr><td><code>at</code></td><td>A version key from <code>.log.json</code>. Changing it animates to that version</td></tr></tbody></table>
 ${code('JavaScript', events)}
-<p>The script is 38 KB gzip with no dependencies, and is served with open CORS. <code>scribex-web.full.js</code> also lays out inline source in the browser: put the source inside the element instead of <code>src</code>.</p>
+<p>With a bundler, <code>npm install scribex-web</code> and <code>import 'scribex-web'</code> instead of the script tag. The script is 38 KB gzip with no dependencies, and is served with open CORS. <code>scribex-web.full.js</code> also lays out inline source in the browser: put the source inside the element instead of <code>src</code>.</p>
 
 <h2 id="sample">5. Build your own replay</h2>
 <p>A replay is the log plus one attribute. This is the whole <a href="/docs/sample.html">sample page</a>: save it as an HTML file, swap in your link, and open it.</p>
@@ -190,8 +201,7 @@ ${code('sample.html', sampleHtml(site))}
 
 <h2 id="react">6. React and Next.js</h2>
 <p><code>scribex-react</code> wraps the same renderer for React 18 and 19: a diagram component, a history hook and a ready-made player. It is a client component, safe to import from Server Components in the Next.js App Router and from the Pages Router. React is its only dependency (8.6 KB gzip).</p>
-${code('Install', `npm install ${site}/scribex-react-${reactVersion}.tgz`)}
-<p>Until it is on npm, install from that URL with npm, pnpm, yarn or bun. The URL is versioned and stays the same for this version.</p>
+${code('Install', 'npm install scribex-react')}
 ${code('app/diagram/page.tsx · Server Component', serverExample)}
 <p>Passing <code>scene</code> renders the SVG on the server, so the first paint already shows the diagram and nothing shifts when the client takes over. With <code>src</code> and <code>live</code> it then polls, and edits animate in. With only <code>src</code>, it fetches in the browser. A share link is a read key: pass only <code>scene</code> if the link itself should stay on the server.</p>
 ${code('A custom player · Client Component', hookExample)}
@@ -211,8 +221,13 @@ ${code('patch', patch)}
 <table><thead><tr><th>Tool</th><th>What it does</th></tr></thead><tbody>${tools.map(([t, d]) => `<tr><td><code>${t}</code></td><td>${esc(d)}</td></tr>`).join('')}</tbody></table>
 
 <h2 id="cli">9. CLI and packages</h2>
-<p>npm packages are coming soon. Until then, render from a checkout of the <a href="https://github.com/dannyyy-jimenez/scribex">repository</a> (Node 20+ and pnpm):</p>
+<table><thead><tr><th>Package</th><th>What it is</th></tr></thead><tbody>
+<tr><td><a href="https://www.npmjs.com/package/scribex"><code>scribex</code></a></td><td>The engine: parse, diff, patch, replay, query, layout, and SVG, Excalidraw and Mermaid export. Also the <code>scribex</code> command. No dependencies; runs in Node 20+, Workers, Deno, Bun and browsers</td></tr>
+<tr><td><a href="https://www.npmjs.com/package/scribex-web"><code>scribex-web</code></a></td><td><code>&lt;scribex-diagram&gt;</code> and <code>mount()</code> for any page</td></tr>
+<tr><td><a href="https://www.npmjs.com/package/scribex-react"><code>scribex-react</code></a></td><td>React and Next.js components, with version replay</td></tr></tbody></table>
+<p>Every version is published from this repository's release workflow with npm provenance, which links it to the commit and workflow that built it, and is approved by a maintainer with two-factor authentication.</p>
 ${code('Shell', cli)}
+${code('JavaScript', library)}
 <p>The CLI writes SVG or PNG, converts to Mermaid with <code>--mermaid</code>, and highlights what changed since an older file with <code>--compare old.dgm</code>. Excalidraw files come from share links. MIT licensed.</p>`;
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">

@@ -1,10 +1,11 @@
-# Publish scribex, scribex-web and scribex-react to npm, with provenance (a signed link from each package to
+# Stage scribex, scribex-web and scribex-react on npm, with provenance (a signed link from each package to
 # the commit and workflow that built it). Run it by hand from the Actions tab, on main. It waits for approval
-# in the `npm` environment, rebuilds and tests everything, and publishes only versions that are not on npm yet.
+# in the `npm` environment, rebuilds and tests everything, and stages every version that is not on npm yet.
+# Nothing is public until a maintainer approves each staged version on npm with two-factor authentication
+# (`npm stage list <name>`, `npm stage approve <id>`, or the email npm sends).
 #
-# Setup, once: Settings → Environments → New environment `npm` → Required reviewers: you; Deployment branches:
-# main only. First release: add an npm granular access token as the environment secret NPM_TOKEN.
-# After it: on npmjs.com, add this workflow as each package's trusted publisher, then delete the token.
+# Authentication: npm trusted publishing (this workflow and the `npm` environment, allowed to stage only), so
+# no token is stored. Until that is set up on npmjs.com, an NPM_TOKEN environment secret works too.
 name: Release to npm
 
 on:
@@ -25,7 +26,7 @@ jobs:
     environment: npm
     permissions:
       contents: read
-      id-token: write # provenance and trusted publishing
+      id-token: write # provenance and trusted publishing (no stored token)
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -55,5 +56,6 @@ jobs:
               echo "$name@$version is already on npm"
               continue
             fi
-            npm publish "./dist-npm/$dir" --provenance --access public
+            # staged, not published: a maintainer approves it on npm with two-factor authentication
+            npm stage publish "./dist-npm/$dir" --provenance --access public
           done
