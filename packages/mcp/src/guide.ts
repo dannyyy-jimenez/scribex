@@ -1,8 +1,63 @@
 // /docs: how to connect, share, embed and replay; /docs/sample.html: a standalone page a consumer can copy.
-import { player } from './replay.ts';
+import { player } from '@scribex/cloudflare/toolkit';
 
 const esc = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const code = (label: string, body: string) => `<div class="setup"><div class="toolbar"><b>${label}</b></div><pre>${esc(body)}</pre></div>`;
+
+const selfWrangler = `// wrangler.jsonc
+{
+  "name": "my-scribex",
+  "main": "src/worker.ts",
+  "compatibility_date": "2025-09-01",
+  "durable_objects": { "bindings": [{ "name": "DIAGRAMS", "class_name": "DiagramDO" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["DiagramDO"] }],
+  "routes": [{ "pattern": "diagrams.example.com", "custom_domain": true }]
+}`;
+
+const selfWorker = `// src/worker.ts
+import { createScribex, type DiagramDO } from 'scribex/cloudflare';
+export { DiagramDO } from 'scribex/cloudflare'; // one Durable Object per diagram
+
+interface Env { DIAGRAMS: DurableObjectNamespace<DiagramDO>; SCRIBEX_TOKENS?: string }
+
+const scribex = createScribex<Env>({ diagrams: env => env.DIAGRAMS });
+
+export default {
+  // /mcp, /d/ID.(html|svg|scene.json|log.json|excalidraw); null for anything else
+  fetch: async (req: Request, env: Env) => (await scribex.fetch(req, env)) ?? new Response('not found', { status: 404 }),
+};`;
+
+const selfShell = `bun add scribex
+bunx wrangler secret put SCRIBEX_TOKENS   # alice=<32+ char token>,bob=<token>
+bunx wrangler deploy`;
+
+const ownServer = `// an MCP server you already run, e.g. Cloudflare's McpAgent
+import { McpAgent } from 'agents/mcp';
+import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { z } from 'zod';
+import { createScribex, registerScribexTools } from 'scribex/cloudflare';
+export { DiagramDO } from 'scribex/cloudflare';
+
+export class MyMCP extends McpAgent<Env, unknown, { login: string }> {
+  server = new McpServer({ name: 'my-tools', version: '1.0.0' });
+  async init() {
+    // ...your own tools...
+    registerScribexTools(this.server, z, {
+      diagrams: this.env.DIAGRAMS,
+      user: () => this.props!.login,          // whoever your auth says is calling
+      baseUrl: 'https://diagrams.example.com', // where share links point
+      prefix: 'scribex_',                      // optional: scribex_diagram_create, ...
+    });
+  }
+}
+
+// share links and the viewer, without a second MCP endpoint
+const links = createScribex<Env>({ diagrams: env => env.DIAGRAMS, mcp: false });
+
+export default {
+  fetch: async (req: Request, env: Env, ctx: ExecutionContext) =>
+    (await links.fetch(req, env)) ?? MyMCP.serve('/mcp').fetch(req, env, ctx),
+};`;
 
 const site = 'https://scribex.dev';
 
@@ -168,7 +223,7 @@ export function guidePage(brand: string, styles: string, docStyles: string, repl
   const content = `<div class="eyebrow">Docs</div>
 <h1>Use Scribex</h1>
 <p class="lead">Agents write diagrams through MCP. People open a link and watch them change. This page covers connecting, sharing, embedding and building your own replay.</p>
-<div class="toc" role="navigation" aria-label="On this page"><a href="#connect">Connect</a><a href="#replay">Replay</a><a href="#links">Share links</a><a href="#embed">Embed</a><a href="#sample">Sample page</a><a href="#react">React and Next.js</a><a href="#syntax">Syntax</a><a href="#tools">MCP tools</a><a href="#cli">CLI</a></div>
+<div class="toc" role="navigation" aria-label="On this page"><a href="#connect">Connect</a><a href="#replay">Replay</a><a href="#links">Share links</a><a href="#embed">Embed</a><a href="#sample">Sample page</a><a href="#react">React and Next.js</a><a href="#syntax">Syntax</a><a href="#tools">MCP tools</a><a href="#cli">CLI</a><a href="#self-host">Self-host</a></div>
 
 <h2 id="connect">1. Connect an agent</h2>
 <p>Scribex is a remote MCP server over HTTP at <code>${site}/mcp</code>. Nothing to install.</p>
@@ -224,13 +279,22 @@ ${code('patch', patch)}
 
 <h2 id="cli">9. CLI and packages</h2>
 <table><thead><tr><th>Package</th><th>What it is</th></tr></thead><tbody>
-<tr><td><a href="https://www.npmjs.com/package/scribex"><code>scribex</code></a></td><td>The engine: parse, diff, patch, replay, query, layout, and SVG, Excalidraw and Mermaid export. Also the <code>scribex</code> command. No dependencies; runs in Node 20+, Workers, Deno, Bun and browsers</td></tr>
+<tr><td><a href="https://www.npmjs.com/package/scribex"><code>scribex</code></a></td><td>The engine: parse, diff, patch, replay, query, layout, and SVG, Excalidraw and Mermaid export. Also the <code>scribex</code> command. No dependencies; runs in Node 20+, Workers, Deno, Bun and browsers. <code>scribex/cloudflare</code> is the server, to <a href="#self-host">run on your own account</a></td></tr>
 <tr><td><a href="https://www.npmjs.com/package/scribex-web"><code>scribex-web</code></a></td><td><code>&lt;scribex-diagram&gt;</code> and <code>mount()</code> for any page</td></tr>
 <tr><td><a href="https://www.npmjs.com/package/scribex-react"><code>scribex-react</code></a></td><td>React and Next.js components, with version replay</td></tr></tbody></table>
 <p>Every version is published from this repository's release workflow with npm provenance, which links it to the commit and workflow that built it, and is approved by a maintainer with two-factor authentication.</p>
 ${code('Shell', cli)}
 ${code('JavaScript', library)}
-<p>The CLI writes SVG or PNG, converts to Mermaid with <code>--mermaid</code>, and highlights what changed since an older file with <code>--compare old.dgm</code>. Excalidraw files come from share links. MIT licensed.</p>`;
+<p>The CLI writes SVG or PNG, converts to Mermaid with <code>--mermaid</code>, and highlights what changed since an older file with <code>--compare old.dgm</code>. Excalidraw files come from share links. MIT licensed.</p>
+<h2 id="self-host">10. Run it on your own Cloudflare account</h2>
+<p>Everything scribex.dev does ships in <code>scribex/cloudflare</code>, the same code this site runs on: the Durable Object that stores each diagram, the MCP tools, share links and the replay viewer. Deploy it to your own account and diagrams live in your Durable Objects, links point at your domain, and your tokens or your own auth decide who is calling.</p>
+${code('Deploy', selfShell)}
+${code('wrangler.jsonc', selfWrangler)}
+${code('src/worker.ts', selfWorker)}
+<p>Connect agents to <code>https://YOUR-DOMAIN/mcp</code> with <code>Authorization: Bearer &lt;token&gt;</code>. Each diagram belongs to the token name that created it. Without <code>SCRIBEX_TOKENS</code> the endpoint only answers on localhost, so <code>wrangler dev</code> works with no setup. To share a domain with an app, pass <code>basePath: '/scribex'</code>. For other sign-ins, pass <code>user(req, env)</code>: it returns the caller's name, null for 401, or a Response (a 429 from your rate limiter, say). The viewer's script is served from your origin, so pages need no third-party hosts.</p>
+<p>Already run an MCP server? Add the tools to it instead. <code>registerScribexTools</code> works with the MCP SDK's <code>McpServer</code> and with Cloudflare's <code>McpAgent</code>. For other frameworks, <code>scribexTools()</code> returns the JSON Schema definitions and <code>callScribexTool(name, args, context)</code> runs one.</p>
+${code('Add to your MCP server', ownServer)}
+<p>A complete project is in <a href="https://github.com/dannyyy-jimenez/scribex/tree/main/examples/cloudflare">examples/cloudflare</a>.</p>`;
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="icon" type="image/svg+xml" href="/icon.svg"><link rel="icon" href="/favicon.ico" sizes="48x48"><link rel="apple-touch-icon" href="/apple-touch-icon.png">

@@ -12,7 +12,8 @@
     "@scribex/core": "workspace:*",
     "@scribex/layout": "workspace:*",
     "@scribex/render-svg": "workspace:*",
-    "@scribex/excalidraw": "workspace:*"
+    "@scribex/excalidraw": "workspace:*",
+    "@scribex/cloudflare": "workspace:*"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20261209.1",

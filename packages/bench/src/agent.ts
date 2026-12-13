@@ -17,7 +17,7 @@ import { layout, type Scene } from '@scribex/layout';
 import { toExcalidraw } from '@scribex/excalidraw';
 import { THEMES } from '@scribex/render-svg';
 import { getEncoding } from 'js-tiktoken';
-import { DSL_PRIMER, PATCH_PRIMER } from '../../mcp/src/tools.ts';
+import { DSL_PRIMER, PATCH_PRIMER } from '../../cloudflare/src/tools.ts';
 import { corpus } from './corpus.ts';
 import { edits, toMermaid, type Edit } from './formats.ts';
 

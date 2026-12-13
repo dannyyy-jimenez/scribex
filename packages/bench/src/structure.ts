@@ -17,8 +17,8 @@ import { fileURLToPath } from 'node:url';
 import Anthropic from '@anthropic-ai/sdk';
 import { parse, patchText, print, type Doc } from '@scribex/core';
 import { getEncoding } from 'js-tiktoken';
-import { queryDiagram, readDiagram } from '../../mcp/src/read.ts';
-import { DSL_PRIMER, PATCH_PRIMER, TOOLS } from '../../mcp/src/tools.ts';
+import { queryDiagram, readDiagram } from '../../cloudflare/src/read.ts';
+import { DSL_PRIMER, PATCH_PRIMER, TOOLS } from '../../cloudflare/src/tools.ts';
 
 const argv = process.argv.slice(2);
 const flag = (k: string) => argv.includes(`--${k}`);

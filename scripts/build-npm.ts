@@ -15,7 +15,7 @@ const repository = (directory: string) => ({ type: 'git', url: 'git+https://gith
 const common = { license: 'MIT', author: 'Scribex contributors', homepage: 'https://scribex.dev/docs', bugs: 'https://github.com/dannyyy-jimenez/scribex/issues', type: 'module' };
 const alias = Object.fromEntries(['core', 'layout', 'render-svg', 'excalidraw', 'web'].map(p => [`@scribex/${p}`, `${root}packages/${p}/src/index.ts`]));
 const run = (cmd: string, args: string[]) => execFileSync(cmd, args, { cwd: root, stdio: ['ignore', 'ignore', 'inherit'] });
-const dts = (entry: string, file: string) => run(`${root}node_modules/.bin/dts-bundle-generator`, ['--project', 'tsconfig.json', '--no-check', '--silent', '-o', file, entry]);
+const dts = (entry: string, file: string, project = 'tsconfig.json') => run(`${root}node_modules/.bin/dts-bundle-generator`, ['--project', project, '--no-check', '--silent', '-o', file, entry]);
 const version = (pkg: string) => JSON.parse(readFileSync(`${root}packages/${pkg}/package.json`, 'utf8')).version as string;
 const write = (dir: string, manifest: object) => writeFileSync(`${dir}/package.json`, JSON.stringify(manifest, null, 2) + '\n');
 
@@ -32,17 +32,28 @@ for (const name of ['scribex', 'scribex-web']) rmSync(`${out}/${name}`, { recurs
     platform: 'node', target: 'node20', alias, external: ['@resvg/resvg-js'], logLevel: 'warning' });
   chmodSync(`${dir}/dist/cli.js`, 0o755);
   dts(`${root}packages/scribex/src/index.ts`, `${dir}/dist/index.d.ts`);
+  // scribex/cloudflare: the Durable Object, MCP tools, share links and replay viewer for your own Cloudflare account,
+  // with the <scribex-diagram> bundle embedded so the viewer is served from your own origin
+  const webJs = readFileSync(`${root}packages/web/dist/scribex-web.js`, 'utf8');
+  await build({ entryPoints: [`${root}packages/cloudflare/src/index.ts`], outfile: `${dir}/dist/cloudflare.js`, bundle: true, format: 'esm',
+    platform: 'neutral', target: 'es2022', alias, external: ['cloudflare:workers'], logLevel: 'warning',
+    define: { __SCRIBEX_WEB__: JSON.stringify(webJs), __SCRIBEX_WEB_VERSION__: JSON.stringify(version('web')), __SCRIBEX_VERSION__: JSON.stringify(version('scribex')) } });
+  dts(`${root}packages/cloudflare/src/index.ts`, `${dir}/dist/cloudflare.d.ts`, 'packages/cloudflare/tsconfig.build.json');
   cpSync(`${root}packages/cli/fonts`, `${dir}/fonts`, { recursive: true });
   copyFileSync(`${root}LICENSE`, `${dir}/LICENSE`);
   copyFileSync(`${root}packages/scribex/README.md`, `${dir}/README.md`);
   write(dir, {
     name: 'scribex', version: version('scribex'), description: 'Diagrams as text that agents can diff, patch, query and replay. Engine and CLI.',
     ...common, repository: repository('packages/scribex'), sideEffects: false,
-    exports: { '.': { types: './dist/index.d.ts', default: './dist/index.js' }, './package.json': './package.json' },
+    exports: {
+      '.': { types: './dist/index.d.ts', default: './dist/index.js' },
+      './cloudflare': { types: './dist/cloudflare.d.ts', default: './dist/cloudflare.js' },
+      './package.json': './package.json',
+    },
     main: './dist/index.js', types: './dist/index.d.ts', bin: { scribex: './dist/cli.js' }, files: ['dist', 'fonts'],
     engines: { node: '>=20' },
     peerDependencies: { '@resvg/resvg-js': '^2.6.2' }, peerDependenciesMeta: { '@resvg/resvg-js': { optional: true } },
-    keywords: ['diagram', 'diff', 'patch', 'layout', 'svg', 'mermaid', 'excalidraw', 'mcp', 'agents'],
+    keywords: ['diagram', 'diff', 'patch', 'layout', 'svg', 'mermaid', 'excalidraw', 'mcp', 'agents', 'cloudflare', 'durable-objects'],
   });
 }
 

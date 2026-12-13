@@ -38,6 +38,21 @@ const svg = renderSvg(layout(doc), { theme: 'dark' });
 Also exported: `parseOps`, `print`, `diff`, `patchDoc`, `replay` and `HLC` for commit logs, `query`, `path`,
 `cycles`, `outline`, `toExcalidraw` and `toMermaid`. Full TypeScript types are included.
 
+## Your own server on Cloudflare
+
+`scribex/cloudflare` runs the Scribex MCP server, share links and replay viewer on your own Cloudflare account and domain,
+with each diagram in one of your Durable Objects. It can also add the tools to an MCP server you already run.
+
+```ts
+import { createScribex, type DiagramDO } from 'scribex/cloudflare';
+export { DiagramDO } from 'scribex/cloudflare';
+
+const scribex = createScribex<{ DIAGRAMS: DurableObjectNamespace<DiagramDO> }>({ diagrams: env => env.DIAGRAMS });
+export default { fetch: async (req, env) => (await scribex.fetch(req, env)) ?? new Response('not found', { status: 404 }) };
+```
+
+Setup, auth and the `registerScribexTools` example: https://scribex.dev/docs#self-host
+
 ## Related packages
 
 - [`scribex-web`](https://www.npmjs.com/package/scribex-web): the `<scribex-diagram>` element for any page

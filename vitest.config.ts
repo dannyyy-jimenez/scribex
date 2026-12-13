@@ -10,6 +10,7 @@ export default defineConfig({
       '@scribex/web': p('./packages/web/src/index.ts'),
       '@scribex/excalidraw': p('./packages/excalidraw/src/index.ts'),
       '@scribex/react': p('./packages/react/src/index.tsx'),
+      '@scribex/cloudflare/toolkit': p('./packages/cloudflare/src/toolkit.ts'),
     },
   },
   test: { include: ['packages/*/test/**/*.test.ts', 'packages/*/test/**/*.test.tsx'] },
