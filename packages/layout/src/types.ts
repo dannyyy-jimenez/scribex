@@ -82,4 +82,6 @@ export interface LayoutOptions {
   placement?: 'blocks' | 'qp';
   /** layering: 'network-simplex' (default; minimal total edge length) or 'longest-path' */
   layering?: 'network-simplex' | 'longest-path';
+  /** Stop layout after this many milliseconds. Default 12000. */
+  budgetMs?: number;
 }

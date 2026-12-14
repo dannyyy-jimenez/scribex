@@ -70,12 +70,12 @@ export function intentTask(doc: Doc, ref?: string): { task?: PlanTask; problems:
   const who = key || `diagram${name}`;
   if (!doc.meta.intent?.trim()) problems.push(`${who}: no intent: line, so it is not part of an intent`);
   if (!key) problems.push(`diagram${name}: no task: key (give it a short name, unique in the intent)`);
-  else if (!KEY.test(key)) problems.push(`${key}: task keys use letters, digits, '-', '_' and '.'`);
+  else if (!KEY.test(key)) problems.push(`${key}: task keys start with a letter or digit, then letters, digits, '-', '_' or '.'`);
   const check = doc.meta.check?.trim() ?? '';
   if (!check) problems.push(`${who}: no check: (name the test that proves this task works on its own)`);
   const repo = doc.meta.repo?.trim() || '.';
   const needs = list(doc.meta.needs);
-  for (const n of needs) if (!KEY.test(n)) problems.push(`${who}: needs '${n}' is not a task key`);
+  for (const n of needs) if (!KEY.test(n)) problems.push(`${who}: needs '${n}' is not a task key; keys start with a letter or digit`);
   if (needs.includes(key)) problems.push(`${who}: needs itself`);
   const covers = list(doc.meta.covers);
   const owns = new Set<string>(), reads = new Set<string>();

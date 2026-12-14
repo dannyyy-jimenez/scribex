@@ -136,6 +136,7 @@ it('shows the intent plan from the real planner, and each task opens its own pla
     expect(src).toBe(readFileSync(new URL(`../../../examples/ticketsfour/${k}.dgm`, import.meta.url), 'utf8'));
   const html = await request().text();
   expect(html).toContain('<a href="#plan">Plan</a>');
+  expect(html).toContain('.planned .board>svg{min-width:0;width:100%;height:auto}');
   expect(html).toContain('The TicketsFour design is illustrative');
   const panel = html.split('id="lesson-plan"')[1].split('</article>')[0];
   const states = panel.split('data-plan-state="').slice(1).map(s => s.split('class="checkpoints"')[0]);

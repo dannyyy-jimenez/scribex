@@ -3,7 +3,7 @@
  * rank[dst] - rank[src] ≥ minlen, for a DAG. Fewer long edges means fewer dummies and fewer crossings.
  * Runs per connected component; `rank` holds a feasible initial ranking (e.g. longest path) and is updated in place.
  */
-export function networkSimplex(n: number, src: Int32Array, dst: Int32Array, minlen: Int32Array, weight: Float64Array, rank: Int32Array, maxIter = 10_000): void {
+export function networkSimplex(n: number, src: Int32Array, dst: Int32Array, minlen: Int32Array, weight: Float64Array, rank: Int32Array, maxIter = 10_000, tick?: () => void): void {
   const m = src.length;
   const adj: number[][] = Array.from({ length: n }, () => []);
   for (let e = 0; e < m; e++) { adj[src[e]].push(e); adj[dst[e]].push(e); }
@@ -111,6 +111,7 @@ export function networkSimplex(n: number, src: Int32Array, dst: Int32Array, minl
     let it = 0, scan = 0;
     const M = mem.length;
     for (; it < maxIter; it++) {
+      tick?.();
       // leaving edge: next tree edge with negative cut value, cyclic scan (Graphviz-style)
       let leave = -1;
       for (let k = 0; k < M; k++) {

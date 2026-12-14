@@ -35,8 +35,9 @@ export function countCrossings(layers: readonly (readonly number[])[], down: rea
  * Moves are taken only on strict improvement, so the total never increases. `related(a, b)` false means
  * cost(a, b) = cost(b, a) = 0 (a shortcut only). Mutates and returns `list`.
  */
-export function sift<T>(list: T[], cost: (a: T, b: T) => number, related: (a: T, b: T) => boolean = () => true, passes = 4): T[] {
+export function sift<T>(list: T[], cost: (a: T, b: T) => number, related: (a: T, b: T) => boolean = () => true, passes = 4, tick?: () => void): T[] {
   for (let pass = 0; pass < passes && list.length > 1; pass++) {
+    tick?.();
     let moved = false;
     for (const it of [...list]) {
       const i0 = list.indexOf(it);

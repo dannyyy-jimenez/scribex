@@ -10,6 +10,25 @@ const MSHAPE: Record<string, [string, string]> = {
 };
 const MDIR: Record<string, string> = { down: 'TD', right: 'LR', up: 'BT', left: 'RL' };
 const CHART_TYPES = new Set(['heatmap', 'bubbles', 'pack', 'treemap', 'sunburst', 'force', 'sankey', 'density', 'voronoi', 'heatgraph']);
+/** Bare ids Mermaid 11 treats as syntax. A node named `graph` must not be written as `graph[...]`. */
+const MERMAID_RESERVED = new Set(['graph', 'end', 'flowchart', 'subgraph', 'style', 'class', 'classDef', 'linkStyle', 'click', 'call', 'href', 'interpolate']);
+
+/** Stable aliases for reserved ids, without colliding with an id the diagram already uses. */
+function mermaidIds(ids: Iterable<string>): Map<string, string> {
+  const map = new Map<string, string>();
+  const taken = new Set<string>();
+  const all = [...ids];
+  const claim = (id: string, preferred: string) => {
+    let name = preferred;
+    let n = 2;
+    while (taken.has(name) || MERMAID_RESERVED.has(name)) name = `${preferred}_${n++}`;
+    taken.add(name);
+    map.set(id, name);
+  };
+  for (const id of all) if (!MERMAID_RESERVED.has(id)) claim(id, id);
+  for (const id of all) if (MERMAID_RESERVED.has(id)) claim(id, 'n_' + id);
+  return map;
+}
 
 /** YAML double-quoted scalar. Plain `title: a: b #1` is not valid YAML (`:` and `#` break it, and a newline breaks out of the front matter). */
 function yaml(s: string): string {
@@ -23,11 +42,14 @@ export function toMermaid(doc: Doc): string {
     out.push(`%% Scribex type ${doc.meta.type} is drawn as a flowchart here; weights and positions are not included`);
   out.push(`flowchart ${MDIR[doc.meta.direction ?? 'down'] ?? 'TD'}`);
   if (doc.meta.title) out.unshift(`---\ntitle: ${yaml(doc.meta.title)}\n---`);
-  const lab = (s: string) => `"${s.replace(/"/g, '#quot;').replace(/ \| /, '<br/>')}"`;
+  // Mermaid rejects `a[""]` and `subgraph g[""]`. A single space is a label it accepts.
+  const lab = (s: string) => `"${(s.replace(/"/g, '#quot;').replace(/ \| /, '<br/>')) || ' '}"`;
+  const mid = mermaidIds([...doc.nodes.keys(), ...doc.groups.keys()]);
+  const idOf = (id: string) => mid.get(id) ?? id;
   const node = (id: string, ind: string) => {
     const n = doc.nodes.get(id)!;
     const [o, c] = MSHAPE[n.shape] ?? MSHAPE.box;
-    out.push(`${ind}${id}${o}${lab(n.label)}${c}`);
+    out.push(`${ind}${idOf(id)}${o}${lab(n.label)}${c}`);
   };
   const cyclic = cyclicGroupIds(doc);
   const kids = new Map<string | undefined, string[]>();
@@ -43,7 +65,7 @@ export function toMermaid(doc: Doc): string {
     for (const sg of kids.get(g) ?? []) {
       if (seenG.has(sg)) continue;
       seenG.add(sg);
-      out.push(`${ind}subgraph ${sg}[${lab(doc.groups.get(sg)!.label)}]`);
+      out.push(`${ind}subgraph ${idOf(sg)}[${lab(doc.groups.get(sg)!.label)}]`);
       emit(sg, ind + '  ');
       out.push(`${ind}end`);
     }
@@ -54,7 +76,7 @@ export function toMermaid(doc: Doc): string {
   for (const e of doc.edges.values()) {
     const arrow = e.line === 'dashed' ? (e.arrow === 'none' ? '-.-' : '-.->') : e.line === 'thick' ? (e.arrow === 'none' ? '===' : '==>') : e.arrow === 'none' ? '---' : '-->';
     const a = e.arrow === 'both' ? '<' + arrow : arrow;
-    out.push(`  ${e.from} ${a}${e.label ? `|${lab(e.label)}|` : ''} ${e.to}`);
+    out.push(`  ${idOf(e.from)} ${a}${e.label ? `|${lab(e.label)}|` : ''} ${idOf(e.to)}`);
     const role = e.style?.role;
     const st: string[] = [];
     if (role && role !== 'external') st.push(`stroke:${THEMES.light.roles[role as 'api'].stroke}`);
@@ -66,7 +88,7 @@ export function toMermaid(doc: Doc): string {
   for (const [id, n] of doc.nodes) {
     if (n.shape !== 'note' || !n.style?.pin) continue;
     for (const t of n.style.pin.split(',').map(x => x.trim()).filter(x => doc.nodes.has(x))) {
-      out.push(`  ${id} -.- ${t}`);
+      out.push(`  ${idOf(id)} -.- ${idOf(t)}`);
       linkStyles.push(`  linkStyle ${i++} stroke:${THEMES.light.note.stroke},stroke-dasharray:2 3`);
     }
   }
@@ -75,8 +97,8 @@ export function toMermaid(doc: Doc): string {
   const hl: string[] = [];
   for (const [id, n] of doc.nodes) {
     const r = n.shape === 'note' ? 'note' : n.style?.role ?? (n.shape === 'cylinder' ? 'storage' : 'external');
-    const k = byRole.get(r) ?? []; k.push(id); byRole.set(r, k);
-    if (n.style?.highlight) hl.push(id);
+    const k = byRole.get(r) ?? []; k.push(idOf(id)); byRole.set(r, k);
+    if (n.style?.highlight) hl.push(idOf(id));
   }
   for (const [r, ids] of byRole) {
     const c = r === 'note' ? THEMES.light.note : THEMES.light.roles[r as 'api'];
@@ -86,7 +108,7 @@ export function toMermaid(doc: Doc): string {
   if (hl.length) out.push('  classDef highlight stroke-width:3px', `  class ${hl.join(',')} highlight`);
   for (const [id, g] of doc.groups) {
     const c = THEMES.light.roles[(g.style?.role ?? 'external') as 'api'];
-    out.push(`  style ${id} fill:${c.fill},stroke:${c.stroke}${g.style?.highlight ? ',stroke-width:2px' : ',stroke-dasharray:5 4'}`);
+    out.push(`  style ${idOf(id)} fill:${c.fill},stroke:${c.stroke}${g.style?.highlight ? ',stroke-width:2px' : ',stroke-dasharray:5 4'}`);
   }
   out.push(...linkStyles);
   return out.join('\n') + '\n';
@@ -100,6 +122,8 @@ function toMermaidSequence(doc: Doc): string {
   // Mermaid treats `#` as a comment and `;` as a separator. Its own entity form keeps the characters (`#35;` is `#`).
   const clean = (s: string) => s.replace(/ \| /, '<br/>').replace(/#/g, '\u0000').replace(/;/g, '#59;').replace(/\u0000/g, '#35;');
   const isNote = (n: { shape: string; style?: Record<string, string> }) => n.shape === 'note' && !!n.style?.pin;
+  const pid = mermaidIds(doc.nodes.keys());
+  const idOf = (id: string) => pid.get(id) ?? id;
   let open: string | undefined;
   for (const n of doc.nodes.values()) {
     if (isNote(n)) continue;
@@ -108,7 +132,7 @@ function toMermaidSequence(doc: Doc): string {
       if (n.group) out.push(`  box ${doc.groups.get(n.group)?.label ?? n.group}`);
       open = n.group;
     }
-    out.push(`  ${open ? '  ' : ''}participant ${n.id} as ${clean(n.label)}`);
+    out.push(`  ${open ? '  ' : ''}participant ${idOf(n.id)} as ${clean(n.label) || ' '}`);
   }
   if (open) out.push('  end');
 
@@ -133,9 +157,14 @@ function toMermaidSequence(doc: Doc): string {
   let chain: string[] = [];
   const pad = () => '  '.repeat(1 + chain.filter(f => !section(f)).length);
   const note = (id: string) => {
-    const n = doc.nodes.get(id)!, t = n.style!.pin!.split(',').map(x => x.trim()).filter(x => doc.nodes.has(x));
+    const n = doc.nodes.get(id)!;
+    const t = n.style!.pin!.split(',').map(x => x.trim()).filter(x => {
+      const target = doc.nodes.get(x);
+      return !!target && target.shape !== 'note';
+    });
+    if (!t.length) return;
     const side = n.style!.side, where = side === 'left' ? 'left of' : side === 'right' ? 'right of' : 'over';
-    out.push(`${pad()}Note ${where} ${(where === 'over' ? t : t.slice(0, 1)).join(',')}: ${clean(n.label)}`);
+    out.push(`${pad()}Note ${where} ${(where === 'over' ? t : t.slice(0, 1)).map(idOf).join(',')}: ${clean(n.label)}`);
   };
   const move = (next: string[]) => {
     let i = 0;
@@ -156,7 +185,7 @@ function toMermaidSequence(doc: Doc): string {
   for (const e of doc.edges.values()) {
     if (!doc.nodes.has(e.from) || !doc.nodes.has(e.to)) continue;
     move(chainOf(frame(e.style?.in)));
-    out.push(`${pad()}${e.from}${e.line === 'dashed' ? '-->>' : '->>'}${e.to}: ${clean(e.label ?? ' ')}`);
+    out.push(`${pad()}${idOf(e.from)}${e.line === 'dashed' ? '-->>' : '->>'}${idOf(e.to)}: ${clean(e.label ?? ' ')}`);
     for (const id of after.get(e.id) ?? []) {
       move(chainOf(frame(doc.nodes.get(id)?.style?.in)));
       note(id);

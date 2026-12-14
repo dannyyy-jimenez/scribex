@@ -279,6 +279,12 @@ button,.btn,.connect,.q,.link{transition:background .2s,color .2s,border-color .
 .lesson.planned .states button{width:auto;white-space:nowrap;height:32px;padding:0 12px;border:1px solid #353544;border-radius:8px;background:#151520;color:var(--muted);font:inherit;font-size:13px;cursor:pointer}
 .lesson.planned .states button[aria-pressed=true]{color:#dfd8ff;background:#302752;border-color:#907be1}
 .planned .board>svg{min-width:640px}
+@media(max-width:480px){
+ .planned>.toolbar,.planned .design>.toolbar{height:auto;flex-wrap:wrap;align-items:flex-start;gap:8px;padding:10px 12px}
+ .planned .toolbar b{flex:1 1 100%;min-width:0;white-space:normal}
+ .planned .board{overflow-x:auto;max-width:100%;min-width:0}
+ .planned .board>svg{min-width:0;width:100%;height:auto}
+}
 .planned .reply{margin:0;padding:14px 24px;border-top:1px solid var(--rule);font:12.5px/1.6 var(--mono);color:#d4d4d8;white-space:pre-wrap}
 .planned .reply.refused{color:#ffb4a8}
 .checkpoints{display:flex;flex-wrap:wrap;gap:14px 22px;padding:16px 24px;border-top:1px solid var(--rule)}

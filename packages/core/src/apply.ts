@@ -16,8 +16,12 @@ function ensureGroup(doc: Doc, id: string) {
 function placement(style: Record<string, string | null> | undefined): { after?: string | null; before?: string | null; rest?: Record<string, string | null> } {
   if (!style) return {};
   const rest: Record<string, string | null> = {};
-  for (const k in style) if (k !== 'after' && k !== 'before') rest[k] = style[k];
-  return { after: style.after, before: style.before, rest: Object.keys(rest).length ? rest : undefined };
+  for (const k in style) {
+    // A placement hint is not stored. An empty one (`after=`) clears a hint that was stored before.
+    if ((k === 'after' || k === 'before') && style[k]) continue;
+    rest[k] = style[k];
+  }
+  return { after: style.after || undefined, before: style.before || undefined, rest: Object.keys(rest).length ? rest : undefined };
 }
 
 /**
@@ -60,7 +64,9 @@ export function apply(doc: Doc, ops: readonly Op[]): string[] {
   const problems: string[] = [];
   const edgeTails = new Map<string, string>();
   const nodeTails = new Map<string, string>();
+  const groupTails = new Map<string, string>();
   for (const o of ops) {
+    const fail = (message: string) => { problems.push(o.row ? `line ${o.row}: ${message}` : message); };
     switch (o.op) {
       case 'put_node': {
         const cur = doc.nodes.get(o.id);
@@ -75,9 +81,9 @@ export function apply(doc: Doc, ops: readonly Op[]): string[] {
           else if (o.group) { ensureGroup(doc, o.group); cur.group = o.group; }
           const st = mergeStyle(cur.style, styleIn);
           if (st) cur.style = st; else delete cur.style;
-          if (o.row && !o.implicit) setLine(cur, o.row);
+          if (o.row && !hasLine(cur)) setLine(cur, o.row);
         } else {
-          if (doc.groups.has(o.id)) { problems.push(`id '${o.id}' is already a group`); break; }
+          if (doc.groups.has(o.id)) { fail(`id '${o.id}' is already a group`); break; }
           const n: Node = { id: o.id, label: o.label ?? o.id, shape: o.shape ?? 'box' };
           if (o.group) { ensureGroup(doc, o.group); n.group = o.group; }
           const st = mergeStyle(undefined, styleIn);
@@ -87,7 +93,7 @@ export function apply(doc: Doc, ops: readonly Op[]): string[] {
         }
         if (!note && (place.after || place.before)) {
           const problem = relocate(doc.nodes, o.id, place, nodeTails, 'node');
-          if (problem) problems.push(problem);
+          if (problem) fail(problem);
         }
         break;
       }
@@ -95,7 +101,7 @@ export function apply(doc: Doc, ops: readonly Op[]): string[] {
         if (doc.nodes.delete(o.id)) {
           for (const [id, e] of doc.edges) if (e.from === o.id || e.to === o.id) doc.edges.delete(id);
         } else if (doc.groups.has(o.id)) delGroup(doc, o.id);
-        else problems.push(`del: no node '${o.id}'`);
+        else fail(`del: no node '${o.id}'`);
         break;
       }
       case 'put_edge': {
@@ -109,7 +115,7 @@ export function apply(doc: Doc, ops: readonly Op[]): string[] {
           if (o.arrow) cur.arrow = o.arrow;
           const st = mergeStyle(cur.style, place.rest);
           if (st) cur.style = st; else delete cur.style;
-          if (o.row) setLine(cur, o.row);
+          if (o.row && !hasLine(cur)) setLine(cur, o.row);
         } else {
           const e: Edge = { id: o.id, from: o.from, to: o.to, line: o.line ?? 'solid', arrow: o.arrow ?? 'end' };
           if (o.label != null) e.label = o.label;
@@ -121,33 +127,38 @@ export function apply(doc: Doc, ops: readonly Op[]): string[] {
         // positional insert: [after=id] / [before=id]. Order is the meaning of a sequence diagram.
         if (place.before || place.after) {
           const problem = relocate(doc.edges, o.id, place, edgeTails, 'message');
-          if (problem) problems.push(problem);
+          if (problem) fail(problem);
         }
         break;
       }
       case 'del_edge':
-        if (!doc.edges.delete(o.id)) problems.push(`del: no edge '${o.id}'`);
+        if (!doc.edges.delete(o.id)) fail(`del: no edge '${o.id}'`);
         break;
       case 'put_group': {
-        if (doc.nodes.has(o.id)) { problems.push(`id '${o.id}' is already a node`); break; }
+        if (doc.nodes.has(o.id)) { fail(`id '${o.id}' is already a node`); break; }
         const cur = doc.groups.get(o.id);
+        const place = placement(o.style);
         const g: Group = cur ?? { id: o.id, label: o.id };
         if (o.label !== undefined) g.label = o.label;
         if (o.parent === null) delete g.parent;
         else if (o.parent && o.parent !== o.id) { ensureGroup(doc, o.parent); g.parent = o.parent; }
-        const st = mergeStyle(g.style, o.style);
+        const st = mergeStyle(g.style, place.rest);
         if (st) g.style = st; else delete g.style;
         if (!cur) doc.groups.set(o.id, g);
-        if (o.row) setLine(g, o.row);
+        if (o.row && !hasLine(g)) setLine(g, o.row);
+        if (place.after || place.before) {
+          const problem = relocate(doc.groups, o.id, place, groupTails, 'group');
+          if (problem) fail(problem);
+        }
         break;
       }
       case 'del_group':
         if (doc.groups.has(o.id)) delGroup(doc, o.id);
-        else problems.push(`del: no group '${o.id}'`);
+        else fail(`del: no group '${o.id}'`);
         break;
       case 'set_meta':
         if (o.key === 'direction' && o.value !== null && !['down', 'right', 'up', 'left'].includes(o.value)) {
-          problems.push(`direction must be down, right, up or left (got '${o.value}')`);
+          fail(`direction must be down, right, up or left (got '${o.value}')`);
           break;
         }
         if (o.value === null) delete doc.meta[o.key]; else doc.meta[o.key] = o.value;

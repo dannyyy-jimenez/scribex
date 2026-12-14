@@ -33,6 +33,9 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm --dir packages/mcp typecheck
       - run: pnpm test
+      # Every example and gallery diagram's Mermaid export has to parse in Mermaid 11.
+      - name: Mermaid exports parse
+        run: pnpm exec vitest run packages/cli/test/mermaid-export.test.ts
       # README quotes pnpm size. Fail the build when a change moves those gzip figures and the README was not updated.
       - run: pnpm size --check
       # the site serves built files from packages/mcp/public: they must match the source in this commit.
