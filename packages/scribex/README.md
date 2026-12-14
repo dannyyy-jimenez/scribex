@@ -58,5 +58,5 @@ Setup, auth and the `registerScribexTools` example: https://scribex.dev/docs#sel
 - [`scribex-web`](https://www.npmjs.com/package/scribex-web): the `<scribex-diagram>` element for any page
 - [`scribex-react`](https://www.npmjs.com/package/scribex-react): React and Next.js components, with version replay
 
-MIT licensed. The CLI bundles the Liberation Sans fonts for PNG output, under the SIL Open Font License
-(`fonts/LICENSE`).
+MIT licensed. The CLI bundles the Geist and Liberation Sans fonts for PNG output, both under the SIL Open Font
+License (`fonts/Geist-OFL.txt`, `fonts/LICENSE`).

@@ -2,7 +2,7 @@ import type { Scene, SceneEdge, SceneNode } from '@scribex/layout';
 import { THEMES, fieldInner, heading, headingHeight, css, edgeInner, esc, focusSets, groupInner, labelInner, nodeInner } from '@scribex/render-svg';
 
 const NS = 'http://www.w3.org/2000/svg';
-const FAMILY = "Helvetica, Arial, 'Liberation Sans', sans-serif";
+const FAMILY = "Geist, Helvetica, Arial, 'Liberation Sans', sans-serif";
 
 export interface ViewOptions { theme?: string; /** transition ms for replay/patch updates; 0 disables */ animate?: number }
 export interface View { svg: SVGSVGElement; update(scene: Scene): void; destroy(): void }

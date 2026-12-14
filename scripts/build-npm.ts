@@ -35,9 +35,11 @@ for (const name of ['scribex', 'scribex-web']) rmSync(`${out}/${name}`, { recurs
   // scribex/cloudflare: the Durable Object, MCP tools, share links and replay viewer for your own Cloudflare account,
   // with the <scribex-diagram> bundle embedded so the viewer is served from your own origin
   const webJs = readFileSync(`${root}packages/web/dist/scribex-web.js`, 'utf8');
+  // Geist (variable, Latin; OFL) for the viewer page, served from your origin too
+  const font = readFileSync(`${root}packages/mcp/public/fonts/geist.woff2`).toString('base64');
   await build({ entryPoints: [`${root}packages/cloudflare/src/index.ts`], outfile: `${dir}/dist/cloudflare.js`, bundle: true, format: 'esm',
     platform: 'neutral', target: 'es2022', alias, external: ['cloudflare:workers'], logLevel: 'warning',
-    define: { __SCRIBEX_WEB__: JSON.stringify(webJs), __SCRIBEX_WEB_VERSION__: JSON.stringify(version('web')), __SCRIBEX_VERSION__: JSON.stringify(version('scribex')) } });
+    define: { __SCRIBEX_WEB__: JSON.stringify(webJs), __SCRIBEX_FONT__: JSON.stringify(font), __SCRIBEX_WEB_VERSION__: JSON.stringify(version('web')), __SCRIBEX_VERSION__: JSON.stringify(version('scribex')) } });
   dts(`${root}packages/cloudflare/src/index.ts`, `${dir}/dist/cloudflare.d.ts`, 'packages/cloudflare/tsconfig.build.json');
   cpSync(`${root}packages/cli/fonts`, `${dir}/fonts`, { recursive: true });
   copyFileSync(`${root}LICENSE`, `${dir}/LICENSE`);

@@ -60,10 +60,11 @@ async function emit(scene: Scene, out: string | undefined, flags: Record<string,
     const scale = Number(flags.scale ?? 2);
     const png = new Resvg(svg, {
       fitTo: { mode: 'zoom', value: scale },
-      // bundled Liberation Sans (metric-compatible with Helvetica/Arial, which layout measures with): same PNG everywhere
+      // bundled Geist (what layout measures with) and Liberation Sans for glyphs Geist lacks: same PNG everywhere
       font: {
-        loadSystemFonts: false, defaultFontFamily: 'Liberation Sans', sansSerifFamily: 'Liberation Sans',
-        fontFiles: ['Regular', 'Bold'].map(w => fileURLToPath(new URL(`../fonts/LiberationSans-${w}.ttf`, import.meta.url))),
+        loadSystemFonts: false, defaultFontFamily: 'Geist', sansSerifFamily: 'Geist',
+        fontFiles: ['Geist-Regular', 'Geist-SemiBold', 'LiberationSans-Regular', 'LiberationSans-Bold']
+          .map(f => fileURLToPath(new URL(`../fonts/${f}.ttf`, import.meta.url))),
       },
     }).render().asPng();
     return writeFileSync(out, png);
