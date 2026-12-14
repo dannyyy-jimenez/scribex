@@ -63,7 +63,9 @@ export function quality(input: Scene, membership?: Map<string, string[]>): Quali
   // sequence lifelines are guides and activation bars sit on them; neither is a connector or a component
   const guide = input.edges.some(e => e.style?.lifeline || e.style?.pinline) || input.nodes.some(n => n.style?.activation);
   const scene = guide ? { ...input, edges: input.edges.filter(e => !e.style?.lifeline && !e.style?.pinline), nodes: input.nodes.filter(n => !n.style?.activation) } : input;
-  const { nodes, edges } = scene;
+  // Heatmap row and column titles are captions, not measurements. Count the cells.
+  const nodes = scene.nodes.some(n => n.cell) ? scene.nodes.filter(n => n.cell) : scene.nodes;
+  const { edges } = scene;
   let nodeOverlaps = 0;
   // Containers intentionally include their descendants. Sectors share a centre.
   const byX = nodes.filter(n => !n.mark?.branch && !n.mark?.sector).sort((a, b) => a.x - b.x);

@@ -19,8 +19,8 @@ export interface ParseResult {
 const ID_RE = /^[A-Za-z0-9_][\w.-]*$/;
 const ARROW_RE = /<?(?:={2,}|-\.+-|-{2,}|\.{2,}|-)>?/y;
 const RAW_EDGE_ID = /^([\w.-]+)->([\w.-]+)(#\d+)?$/;
-const FLAGS = new Set(['dashed', 'dotted', 'thick', 'solid', 'bold', 'highlight']);
-const STYLE_KEYS = new Set(['ref', 'signature', 'types', 'tests', 'file', 'change', 'method', 'vars', 'step', 'value', 'column', 'x', 'y', 'width', 'opacity', 'parent', 'group', 'role', 'pin', 'side', 'after', 'before', 'in', 'frame']);
+const FLAGS = new Set(['dashed', 'dotted', 'thick', 'solid', 'bold', 'highlight', 'soft']);
+const STYLE_KEYS = new Set(['ref', 'signature', 'types', 'tests', 'file', 'change', 'method', 'vars', 'step', 'value', 'column', 'x', 'y', 'width', 'opacity', 'parent', 'group', 'role', 'pin', 'side', 'after', 'before', 'in', 'frame', 'constraint']);
 const KNOWN_TYPES = new Set(['flowchart', 'flow', 'state', 'sequence', 'heatgraph', 'heatmap', 'bubbles', 'pack', 'treemap', 'sunburst', 'force', 'sankey', 'density', 'voronoi']);
 const KNOWN_THEMES = new Set(['light', 'dark']);
 const FRAME_KINDS = new Set(['loop', 'alt', 'opt', 'par', 'critical', 'break']);
@@ -441,6 +441,7 @@ export function parseOps(text: string, mode: Mode = 'doc', known?: Doc): ParseRe
         if (key === 'type' && value && !KNOWN_TYPES.has(value)) err(`unknown type '${value}'`, 'use flowchart, state, sequence, or a chart: pack, treemap, sunburst, sankey, force, density, voronoi, heatmap, heatgraph, bubbles', 'warning');
         if (key === 'theme' && value && !KNOWN_THEMES.has(value)) err(`unknown theme '${value}'`, 'use light or dark', 'warning');
         if (key === 'spacing' && value && value !== 'compact' && value !== 'loose') err(`unknown spacing '${value}'`, 'use compact or loose', 'warning');
+        if (key === 'color' && value && value !== 'in' && value !== 'out' && value !== 'total') err(`unknown color '${value}'`, 'use in, out or total', 'warning');
         push({ op: 'set_meta', key, value });
       }
       if (key === 'type') sequence = value === 'sequence';

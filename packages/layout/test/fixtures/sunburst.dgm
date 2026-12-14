@@ -1,0 +1,25 @@
+type: sunburst
+title: Mobile app bundle size by module (KB, example data)
+group vendor: SDKs [external] {
+  maps: Maps [value=980]
+  analytics: Analytics [value=610]
+  payments: Payments [value=450]
+  crash: Crash reports [value=230]
+}
+group assets: Assets [storage] {
+  images: Images [value=860]
+  fonts: Fonts [value=520]
+  lottie: Lottie [value=340]
+}
+group ui: UI [compute] {
+  feed: Feed [value=420]
+  design_system: Design kit [value=380]
+  checkout: Checkout [value=310]
+  charts: Charts [value=290]
+  profile: Profile [value=260]
+}
+group core: Core [infra] {
+  networking: Network [value=210]
+  storage_layer: Storage [value=180]
+  auth: Auth [value=150]
+}

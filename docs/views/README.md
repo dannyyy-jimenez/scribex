@@ -12,7 +12,7 @@ Node and group labels written as `Title | description` follow the flowchart rule
 |---|---|---|
 | ![Pack](pack.png) | ![Treemap](treemap.png) | ![Sunburst](sunburst.png) |
 
-Use the same weighted leaves and nested groups. Change the type to switch layouts. Leaf circle area, rectangle area within each content region, and angular span represent value respectively. Treemap headers reserve space. Supply positive finite values, with units in the title. Tiny marks retain SVG titles. A name that does not fit is wrapped onto two lines or shortened with an ellipsis (the full name stays in the tooltip). Marks too small for even that are listed below the chart, largest first (up to eight, then a count). Use smaller groups for printing. Run `pnpm bench:hierarchy` to reproduce the timing and label coverage experiment.
+Use the same weighted leaves and nested groups. Change the type to switch layouts. Leaf circle area, rectangle area within each content region, and angular span represent value respectively. Treemap headers reserve space. Supply positive finite values, with units in the title. Tiny marks retain SVG titles. A name that does not fit is wrapped onto two lines or shortened with an ellipsis (the full name stays in the tooltip). On a sunburst, a name that does not fit across the arc is drawn along the radius when the ring is deep enough, and truncated only when neither direction fits. An extra nested level scales that branch's rings so every leaf ends on the same outer circle. Marks too small for even that are listed below the chart, largest first (up to eight, then a count). Use smaller groups for printing. Run `pnpm bench:hierarchy` to reproduce the timing and label coverage experiment.
 
 ```text
 type: pack
@@ -32,7 +32,7 @@ group cloud: Cloud [compute] {
 | [Density source](density.dgm) | [Voronoi source](voronoi.dgm) |
 | ![Density](density.png) | ![Voronoi](voronoi.png) |
 
-These four use flat input. Force layouts use fixed simulation steps for neighborhoods up to 400 nodes without self loops. Links can cross. Sankey ribbons take positive `value` on directed links in a DAG. Bars show the larger of inflow and outflow. Edge titles give exact amounts. Links spanning several ranks can pass behind bars. The graph scorer checks connector center chords and cannot validate curved ribbons.
+These four use flat input. Force layouts are for neighborhoods up to 400 nodes without self loops. Past about 10 connected nodes the simulation runs longer, caps node size so a long label cannot inflate the circle, and separates boxes in both directions. Lint suggests a heatgraph or a flowchart once a connected force graph grows past that. Links can still cross. Sankey ribbons take positive `value` on directed links in a DAG. Bars show the larger of inflow and outflow. Edge titles give exact amounts. Links spanning several ranks can pass behind bars. The graph scorer checks connector center chords and cannot validate curved ribbons.
 
 Density and Voronoi use `x` and `y` observations between 0 and 100 with the origin at the lower left. Distances are in the rendered 720 × 480 plane. Density adds Gaussian kernels with optional positive weights on a 120 × 80 grid, then scales to the peak. Voronoi assigns each region to its closest site. Coincident sites are invalid.
 
@@ -58,7 +58,7 @@ Both heat views map the smallest observed value to light blue and the largest to
 
 ![Checkout flow with incoming and outgoing connection counts](heatgraph.png)
 
-Add `type: heatgraph` to a flowchart to count incoming plus outgoing edges. A self-loop counts twice. To show your own metric, set `[value=42]` on one or more nodes. Unmeasured nodes keep their ordinary styling. Include units in the title.
+Add `type: heatgraph` to a flowchart to shade nodes by how many connections they have. `color: total` (the default) counts incoming plus outgoing edges, and a self-loop counts twice. `color: in` counts incoming edges only, and `color: out` counts outgoing edges only. To show your own metric, set `[value=42]` on one or more nodes; that replaces the connection count. Unmeasured nodes keep their ordinary styling. Include units in the title.
 
 ## Clustered bubbles
 
@@ -70,4 +70,4 @@ Use `type: bubbles` with a nonnegative `value` per node. Circle area is proporti
 
 ## Measuring performance
 
-Run `pnpm bench:views` for median parse-to-SVG time and SVG bytes on these examples. The command also times quality checks separately on the 250, 500 and 1,000 node synthetic graphs. Each median uses 25 samples after a warm-up. Matrix headers count as scene nodes. The graph quality score is meaningful only for connected layouts.
+Run `pnpm bench:views` for median parse-to-SVG time and SVG bytes on these examples. The command also times quality checks separately on the 250, 500 and 1,000 node synthetic graphs. Each median uses 25 samples after a warm-up. Row and column headers are drawn, but the quality report counts only the cells. The graph quality score is meaningful only for connected layouts.

@@ -13,6 +13,27 @@ const BOXY = new Set(['box', 'round', 'note', 'hexagon', 'pill', 'cylinder']);
 const LABEL_SIZE = 11, LABEL_LH = 14, LABEL_PX = 6, LABEL_PY = 3;
 const EDGE_SEP = 16, TRACK_SEP = 10, MARGIN = 32, GROUP_PAD = 20, GROUP_HEAD = 24;
 const snap4 = (v: number) => Math.ceil(v / 4) * 4;
+/** Drawn, but ignored by ranking and crossing reduction. `[soft]` or `[constraint=false]`. */
+const isSoftEdge = (e: { style?: { soft?: string; constraint?: string } }) => e.style?.soft === 'true' || e.style?.constraint === 'false';
+function softRoute(a: SceneNode, b: SceneNode): number[] {
+  const acx = a.x + a.w / 2, acy = a.y + a.h / 2, bcx = b.x + b.w / 2, bcy = b.y + b.h / 2;
+  if (Math.abs(bcx - acx) >= Math.abs(bcy - acy)) {
+    const right = bcx >= acx;
+    const x1 = right ? a.x + a.w : a.x, x2 = right ? b.x : b.x + b.w;
+    if (Math.abs(acy - bcy) < 1) return [x1, acy, x2, bcy];
+    const mid = (x1 + x2) / 2;
+    return [x1, acy, mid, acy, mid, bcy, x2, bcy];
+  }
+  const below = bcy >= acy;
+  const y1 = below ? a.y + a.h : a.y, y2 = below ? b.y : b.y + b.h;
+  if (Math.abs(acx - bcx) < 1) return [acx, y1, bcx, y2];
+  const mid = (y1 + y2) / 2;
+  return [acx, y1, acx, mid, bcx, mid, bcx, y2];
+}
+function softLoop(a: SceneNode): number[] {
+  const x = a.x + a.w, y = a.y + a.h / 2;
+  return [x, y - 8, x + 18, y - 8, x + 18, y + 8, x, y + 8];
+}
 const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
 /** Set from layoutWith. A diagram that passes the density cap can still not run for minutes. */
 let layoutDeadline = Number.POSITIVE_INFINITY;
@@ -228,8 +249,10 @@ function layoutOnce(doc: Doc, opts: LayoutOptions, shared: Shared = {}): Scene {
 
   // ---------- edges ----------
   const allEdges = [...doc.edges.values()].filter(e => index.has(e.from) && index.has(e.to));
-  const edges = allEdges.filter(e => e.from !== e.to);
-  const loops = allEdges.filter(e => e.from === e.to);
+  // [soft] or [constraint=false]: drawn, but not a rank or crossing constraint
+  const softEdges = allEdges.filter(isSoftEdge);
+  const edges = allEdges.filter(e => e.from !== e.to && !isSoftEdge(e));
+  const loops = allEdges.filter(e => e.from === e.to && !isSoftEdge(e));
   const E = edges.length;
   const eu = new Int32Array(E), ev = new Int32Array(E);
   edges.forEach((e, i) => { eu[i] = index.get(e.from)!; ev[i] = index.get(e.to)!; });
@@ -1310,9 +1333,27 @@ function layoutOnce(doc: Doc, opts: LayoutOptions, shared: Shared = {}): Scene {
   for (let i = 0; i < L; i++) bandH[rnk[i]] = Math.max(bandH[rnk[i]], alg[i]);
   const headAtEnd = dir === 'up';
   const startPad = new Float64Array(maxRank + 1), endPad = new Float64Array(maxRank + 1);
-  for (const [, [r0, r1]] of gspan) {
-    startPad[r0] += GROUP_PAD + (!horiz && !headAtEnd ? GROUP_HEAD : 0);
-    endPad[r1] += GROUP_PAD + (headAtEnd ? GROUP_HEAD : 0);
+  // Sibling groups share one header's worth of channel. Nested groups that start on the same rank stack.
+  if (hasGroups) {
+    const startLevels = new Float64Array(maxRank + 1), endLevels = new Float64Array(maxRank + 1);
+    for (let i = 0; i < N; i++) {
+      let s = 0, e = 0;
+      const r = rnk[i];
+      for (const g of gpath[i]) {
+        const span = gspan.get(g);
+        if (!span) continue;
+        if (span[0] === r) s++;
+        if (span[1] === r) e++;
+      }
+      if (s > startLevels[r]) startLevels[r] = s;
+      if (e > endLevels[r]) endLevels[r] = e;
+    }
+    const head = !horiz && !headAtEnd ? GROUP_HEAD : 0;
+    const tail = headAtEnd ? GROUP_HEAD : 0;
+    for (let r = 0; r <= maxRank; r++) {
+      if (startLevels[r]) startPad[r] = startLevels[r] * (GROUP_PAD + head);
+      if (endLevels[r]) endPad[r] = endLevels[r] * (GROUP_PAD + tail);
+    }
   }
   let cursor = 0;
   for (let r = 0; r <= maxRank; r++) {
@@ -1429,6 +1470,20 @@ function layoutOnce(doc: Doc, opts: LayoutOptions, shared: Shared = {}): Scene {
     if (ed.style) se.style = ed.style;
     sceneEdges.push(se);
   });
+  const byNode = new Map(sceneNodes.map(n => [n.id, n]));
+  for (const ed of softEdges) {
+    const a = byNode.get(ed.from), b = byNode.get(ed.to);
+    if (!a || !b) continue;
+    const points = ed.from === ed.to ? softLoop(a) : softRoute(a, b);
+    const se: SceneEdge = { id: ed.id, from: ed.from, to: ed.to, points, line: ed.line, arrow: ed.arrow };
+    if (ed.style) se.style = ed.style;
+    if (ed.label) {
+      const l = labelSize(ed.label);
+      const mx = (points[0] + points[points.length - 2]) / 2, my = (points[1] + points[points.length - 1]) / 2;
+      se.label = { x: mx - l.w / 2, y: my - l.h / 2, w: l.w, h: l.h, lines: l.lines };
+    }
+    sceneEdges.push(se);
+  }
   loops.forEach((ed, k) => {
     const v = index.get(ed.from)!;
     const right = x[v] + acr[v] / 2, c = cy(v), d = Math.min(10, alg[v] / 4);

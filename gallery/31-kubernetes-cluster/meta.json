@@ -2,7 +2,7 @@
   "dir": "31-kubernetes-cluster",
   "title": "Kubernetes control plane and nodes",
   "type": "flow",
-  "score": 82.7,
+  "score": 82.2,
   "nodes": 23,
   "edges": 23,
   "crossings": 0,

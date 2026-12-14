@@ -1,0 +1,52 @@
+type: heatgraph
+title: Service call graph, coloured by number of connections
+direction: down
+
+web: Web app [external]
+mobile: Mobile app [external]
+bff: Mobile BFF [api]
+gateway: API gateway [api]
+auth: Auth [compute]
+catalog: Catalog [compute]
+search: Search [compute]
+cart: Cart [compute]
+checkout: Checkout [compute]
+reviews: Reviews [compute]
+recs: Recommendations [compute]
+users: Users [compute]
+pricing: Pricing [compute]
+promo: Promotions [compute]
+inventory: Inventory [compute]
+payments: Payments [compute]
+fraud: Fraud scoring [compute]
+orders: Orders [compute]
+bus: Event bus [infra]
+shipping: Shipping [compute]
+notify: Notifications [compute]
+pg: Postgres [storage]
+redis: Redis [storage]
+es: Elasticsearch [storage]
+psp: Card processor [external]
+
+mobile -> bff -> gateway
+web -> gateway
+gateway -> auth, catalog, search, cart, checkout, reviews, recs
+auth -> users
+auth -> redis
+users -> pg
+catalog -> pricing
+catalog -> pg
+catalog -.-> bus: product changed
+search -> es
+cart -> pricing
+cart -> redis
+pricing -> promo
+checkout -> cart, inventory, payments, orders
+payments -> fraud
+payments -> psp
+inventory -> pg
+orders -> pg
+orders -.-> bus: order placed
+reviews -> pg
+recs -> redis
+bus -.-> search, shipping, notify, recs

@@ -1,0 +1,53 @@
+type: heatmap
+title: On-call pages by service and weekday (one quarter, example data)
+# checkout
+checkout_Mon: checkout [column=Mon, value=6]
+checkout_Tue: checkout [column=Tue, value=4]
+checkout_Wed: checkout [column=Wed, value=5]
+checkout_Thu: checkout [column=Thu, value=7]
+checkout_Fri: checkout [column=Fri, value=9]
+checkout_Sat: checkout [column=Sat, value=3]
+checkout_Sun: checkout [column=Sun, value=2]
+# payments
+payments_Mon: payments [column=Mon, value=3]
+payments_Tue: payments [column=Tue, value=2]
+payments_Wed: payments [column=Wed, value=2]
+payments_Thu: payments [column=Thu, value=3]
+payments_Fri: payments [column=Fri, value=5]
+payments_Sat: payments [column=Sat, value=4]
+payments_Sun: payments [column=Sun, value=3]
+# search
+search_Mon: search [column=Mon, value=8]
+search_Tue: search [column=Tue, value=7]
+search_Wed: search [column=Wed, value=6]
+search_Thu: search [column=Thu, value=6]
+search_Fri: search [column=Fri, value=5]
+search_Sat: search [column=Sat, value=1]
+search_Sun: search [column=Sun, value=1]
+# auth
+auth_Mon: auth [column=Mon, value=2]
+auth_Tue: auth [column=Tue, value=1]
+auth_Wed: auth [column=Wed, value=1]
+auth_Thu: auth [column=Thu, value=2]
+auth_Fri: auth [column=Fri, value=2]
+auth_Sun: auth [column=Sun, value=1]
+# inventory
+inventory_Mon: inventory [column=Mon, value=5]
+inventory_Tue: inventory [column=Tue, value=3]
+inventory_Wed: inventory [column=Wed, value=3]
+inventory_Thu: inventory [column=Thu, value=4]
+inventory_Fri: inventory [column=Fri, value=4]
+inventory_Sat: inventory [column=Sat, value=1]
+inventory_Sun: inventory [column=Sun, value=6]
+# notifications
+notifications_Mon: notifications [column=Mon, value=1]
+notifications_Tue: notifications [column=Tue, value=2]
+notifications_Wed: notifications [column=Wed, value=1]
+notifications_Thu: notifications [column=Thu, value=1]
+notifications_Fri: notifications [column=Fri, value=2]
+# reporting
+reporting_Mon: reporting [column=Mon, value=9]
+reporting_Tue: reporting [column=Tue, value=2]
+reporting_Wed: reporting [column=Wed, value=1]
+reporting_Thu: reporting [column=Thu, value=1]
+reporting_Fri: reporting [column=Fri, value=1]

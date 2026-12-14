@@ -30,7 +30,7 @@ version's source: the changes are summarized above the diagram and highlighted i
 
 | Import | What you get |
 | --- | --- |
-| `scribex-web` | Draws scenes laid out by the server (8.3 KB gzip) |
+| `scribex-web` | Draws scenes laid out by the server (8.4 KB gzip) |
 | `scribex-web/full` | Also lays out source inside the element, in the browser: every diagram type in one file |
 | `scribex-web/lazy` | As `full`, but loads sequence and chart layouts only when a page uses them |
 

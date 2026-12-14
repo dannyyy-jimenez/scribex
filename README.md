@@ -47,7 +47,7 @@ Every claim below links to a benchmark you can rerun. Anything without one was r
   line edits (single edge rewires can be smaller in Mermaid) and about 1,600× fewer than the changed Excalidraw elements.
 - **Layout** ([bench](docs/bench.md)). Best score on all 11 layered cases against ELK, tuned ELK and dagre, with 0
   defects, at about a tenth of ELK's time. Large graphs still draw wider than tuned ELK.
-- **Size** (`pnpm size`). Every diagram kind (parse + layout + SVG) is 50.1 KB gzip; elkjs alone is 441 KB gzip.
+- **Size** (`pnpm size`). Every diagram kind (parse + layout + SVG) is 53.6 KB gzip; elkjs alone is 441 KB gzip.
 
 ## Install
 
@@ -67,9 +67,9 @@ The workspace packages below are bundled into the three npm packages above.
 
 | package | what | size (min+gz) |
 |---|---|---:|
-| `@scribex/core` | parser (DSL + common Mermaid flowchart syntax), ops, diff/patch, HLC op log, replay, outline and graph queries | 15.3 KB (21.7 KB with queries) |
+| `@scribex/core` | parser (DSL + common Mermaid flowchart syntax), ops, diff/patch, HLC op log, replay, outline and graph queries | 15.4 KB (21.8 KB with queries) |
 | `@scribex/layout` | layered + sequence layout with font metrics, orthogonal routing, groups, stable re-layout, quality metrics | (in full engine) |
-| `@scribex/render-svg` | scene → SVG string (no DOM; Workers-safe) | 6.4 KB |
+| `@scribex/render-svg` | scene → SVG string (no DOM; Workers-safe) | 6.5 KB |
 | `@scribex/web` | browser renderer: mounts a pre-laid-out scene, keyed minimal updates, animated transitions | 6.8 KB |
 | `@scribex/react` | React and Next.js: `<ScribexDiagram>` (server-renders a given scene), `useScribexHistory`, `<ScribexReplay>`. Published as `scribex-react` | 10.1 KB |
 | `@scribex/cli` | `scribex render/fmt/lint/outline/query/diff/patch/commit/replay/history`, PNG via resvg | — |
@@ -78,8 +78,8 @@ The workspace packages below are bundled into the three npm packages above.
 | `@scribex/excalidraw` | scene → native Excalidraw file (bound elbow arrows, editable labels, notes, frames, highlight) | — |
 | `@scribex/bench` | layout benchmark vs ELK and dagre; token, structure and live agent benchmarks vs prose, Mermaid and Excalidraw | — |
 
-Flowchart engine (`parseDoc` + `layoutFlowchart` + SVG): **104.8 KB min / 41.1 KB gzip / 36.2 KB brotli**. Every diagram
-kind (`parse` + `layout` + SVG): 128.2 KB min / 50.1 KB gzip / 44.2 KB brotli. elkjs alone is 441 KB gzip. Zero
+Flowchart engine (`parseDoc` + `layoutFlowchart` + SVG): **107.9 KB min / 42.3 KB gzip / 37.1 KB brotli**. Every diagram
+kind (`parse` + `layout` + SVG): 136.8 KB min / 53.6 KB gzip / 47.1 KB brotli. elkjs alone is 441 KB gzip. Zero
 dependencies, no WASM, no DOM. Run `pnpm size` to measure.
 
 Everything tree-shakes, so a bundle only pays for what it imports. `layoutFlowchart` handles flowcharts and state
@@ -100,7 +100,9 @@ diagrams only; `layout` handles every kind. To choose kinds, call
 
 [View the chart gallery](docs/views/README.md) for pack, treemap, sunburst, Sankey, force, density, Voronoi, heatmap, heatgraph and bubbles. The native engine has no D3 dependency. [Hierarchy benchmarks](docs/views/bench.md) compare it with D3.
 
-Flowcharts automatically split identifier-like fallback labels, recap one fully labeled branch and try closer spacing for oversized small graphs. Explicit spacing, focus and prior layouts constrain those choices. Use `--plain` or `layout(doc, { reading: false })` to turn them off. The CLI linter and MCP reports suggest information to supply when an outcome is missing. Generated cues never enter source or version hashes.
+Flowcharts automatically split identifier-like fallback labels, recap one fully labeled branch, and try closer spacing for oversized small graphs. A diagram with several branches or a loop gets a main-path summary (`Main path: A → B → C · 2 branches · 1 loop`) instead of that one branch; the line is left off when it would not read as a sentence. Explicit spacing, focus and prior layouts constrain those choices. Use `--plain` or `layout(doc, { reading: false })` to turn them off. The CLI linter and MCP reports suggest information to supply when an outcome is missing. Generated cues never enter source or version hashes.
+
+An edge marked `[soft]` (or `[constraint=false]`) is drawn and ignored by ranking and crossing reduction, so a dashed link from a manager to another team's squad does not push a layer down. `color: in`, `color: out` or `color: total` (the default) chooses which connections shade a heatgraph.
 
 Use `pnpm scribex render new.dgm --compare old.dgm -o review.png` for a short change list and visual emphasis. The API accepts `layout(newDoc, { prev: oldScene, compare: oldDoc })`.
 
@@ -252,9 +254,9 @@ Cloudflare Workers Builds is connected to this repository.
 
 | file | gzip | brotli | what it does |
 |---|---:|---:|---|
-| `scribex-web.js` | 8.3 KB | 7.5 KB | draws scenes laid out by the server |
-| `scribex-web.full.js` | 48.5 KB | 42.3 KB | one file; also parses and lays out inline source, every diagram type |
-| `scribex-web.lazy.js` + `chunks/` | 8.6 KB entry | 7.8 KB | as `full`, but loads sequence (3.6 KB gzip) and charts (5.8 KB gzip) only on pages that use them |
+| `scribex-web.js` | 8.4 KB | 7.5 KB | draws scenes laid out by the server |
+| `scribex-web.full.js` | 51.7 KB | 44.9 KB | one file; also parses and lays out inline source, every diagram type |
+| `scribex-web.lazy.js` + `chunks/` | 8.7 KB entry | 7.8 KB | as `full`, but loads sequence (3.6 KB gzip) and charts (7.9 KB gzip) only on pages that use them |
 
 For `scribex-web.lazy.js`, serve the whole `dist/` folder, because it imports its chunks by relative path. Every bundle gets a
 second minify pass with terser after esbuild (about 8% smaller); `DGM_TERSER=0 pnpm build:web` skips it. Four ways to show a diagram:

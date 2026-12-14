@@ -128,7 +128,7 @@ view.addEventListener('scribex-error', e => console.warn(e.detail.message));
 view.setAttribute('at', commitKey); // show a past version, animated
 view.scene = sceneYouAlreadyHave;   // draw a scene without fetching`;
 
-export const reactVersion = '0.1.4';
+export const reactVersion = '0.1.5';
 
 const serverExample = `import { ScribexDiagram, ScribexReplay, type Scene } from 'scribex-react';
 

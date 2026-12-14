@@ -1,0 +1,46 @@
+title: Product & Engineering org chart
+direction: down
+
+ceo: CEO | company strategy [api, highlight]
+
+cpo: VP Product | product strategy [compute]
+cto: CTO | engineering [compute]
+design: Head of Design | design system, research [compute]
+
+ceo -> cpo, cto, design
+
+group pm: Product management {
+  pm_growth: PM Growth | activation, pricing
+  pm_core: PM Core | editor, collaboration
+  pm_platform: PM Platform | APIs, integrations
+}
+cpo -> pm_growth, pm_core, pm_platform
+
+em_app: Eng Manager, App | 3 squads [infra]
+em_plat: Eng Manager, Platform | 2 squads [infra]
+em_data: Eng Manager, Data | 1 squad [infra]
+cto -> em_app, em_plat, em_data
+
+group squads_app: App squads {
+  sq_growth: Growth squad | 5 engineers [round]
+  sq_editor: Editor squad | 6 engineers [round]
+  sq_mobile: Mobile squad | 4 engineers [round]
+}
+group squads_plat: Platform squads {
+  sq_infra: Infra & SRE | 5 engineers [round]
+  sq_api: API squad | 4 engineers [round]
+}
+group squads_data: Data squad {
+  sq_data: Data & ML | 4 engineers [round]
+}
+em_app -> sq_growth, sq_editor, sq_mobile
+em_plat -> sq_infra, sq_api
+em_data -> sq_data
+
+group design_team: Design {
+  ux_research: UX Research | 2 researchers [round]
+  product_design: Product Design | 4 designers [round]
+  brand: Brand | 1 designer [round]
+}
+design -> ux_research, product_design, brand
+

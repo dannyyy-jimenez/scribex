@@ -138,8 +138,13 @@ export function nodeInner(n: SceneNode, theme = THEMES.light): string {
     } else svg += `<rect ${paint} width="${w}" height="${h}"/>`;
     if (m.label) {
       const [x, y] = m.label;
-      svg += textLines(n.lines, x, y - (n.sub ? 9 : 0), 't', LH, FS);
-      if (n.sub) svg += textLines(n.sub, x, y + 10, 's', SLH, SFS);
+      let text = textLines(n.lines, x, y - (n.sub ? 9 : 0), 't', LH, FS);
+      if (n.sub) text += textLines(n.sub, x, y + 10, 's', SLH, SFS);
+      if (m.labelAngle) {
+        const deg = Math.round(m.labelAngle * 180 / Math.PI * 100) / 100;
+        text = `<g transform="rotate(${deg} ${n1(x)} ${n1(y)})">${text}</g>`;
+      }
+      svg += text;
     }
     return svg;
   }
