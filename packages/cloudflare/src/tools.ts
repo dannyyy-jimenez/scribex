@@ -21,7 +21,8 @@ State diagrams: [round] states plus  start [initial]  and  done [final].
 State diagrams are flowcharts with [round] states, start [initial] and done [final]; type: state is accepted and optional.
 Sequence diagrams: add  type: sequence ; nodes are participants (columns, in order), edges are
 messages (rows, in order; -.-> for replies, a -> a for self calls), groups box participants.
-Calls answered by a reply get activation bars automatically.
+Calls answered by a reply get activation bars automatically. Bind a message to code with file=… change=new|edited|existing
+(a call's file is the receiver's, a reply's the sender's); a participant whose files are all existing draws grey and dashed.
   note over web, api: text    note right of api: text    // placed after the previous message
   loop retry: every 5s {  ...messages...  }              // also opt, par, critical, break
   alt ok: valid {  ...  } else bad: invalid {  ...  }    // par ... } and label { ... }

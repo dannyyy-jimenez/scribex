@@ -21,6 +21,8 @@ export interface Coding {
   steps: CodeStep[];
   /** message ID → displayed ref (M1, …), for every bound message */
   refs: Map<string, string>;
+  /** participants whose bound files are all change=existing: the code they own does not change */
+  unchanged: string[];
 }
 
 const CHANGES = new Set(['new', 'edited', 'existing']);
@@ -62,6 +64,15 @@ export function coding(doc: Doc): Coding | undefined {
     steps.push({ ref, edge: e.id, signature: s!.signature, types: s!.types, tests: s!.tests, file: s!.file, method: s!.method,
       vars: !s!.vars || s!.vars === '-' ? [] : s!.vars.split(',').map(v => v.trim()).filter(Boolean) });
   }
+  // a message's file is the receiver's code; a reply's (a dashed message) is the sender's
+  const owned = new Map<string, Set<string>>();
+  for (const e of edges) {
+    if (!e.style?.file) continue;
+    const who = e.line === 'dashed' ? e.from : e.to;
+    if (!owned.has(who)) owned.set(who, new Set());
+    owned.get(who)!.add(files.get(e.style.file)!.change);
+  }
+  const unchanged = [...owned].filter(([, ch]) => ch.size === 1 && ch.has('existing')).map(([id]) => id);
   const others = [...doc.nodes.values()].filter(n => !consumers.includes(n.id) && !(n.shape === 'note' && n.style?.pin)).map(n => n.id);
-  return { participants: [...consumers, ...others], consumers, files: [...files.values()], steps, refs };
+  return { participants: [...consumers, ...others], consumers, files: [...files.values()], steps, refs, unchanged };
 }

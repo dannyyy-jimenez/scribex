@@ -298,3 +298,14 @@ it('draws pinned notes quieter than components, with the metrics layout measured
   expect(svg).toContain('class="sta sn"');
   expect(svg).not.toContain('stroke-dasharray:2 3');
 });
+
+it('draws unchanged code grey and dashed, and says so in the key', async () => {
+  const { renderSvg } = await import('@scribex/render-svg');
+  const scene = layout(parse('type: sequence\na: App\nb: Store [storage]\na -> b: read [file=src/b.ts, change=existing]\nb -.-> a: rows [file=src/b.ts, change=existing]\na -> a: show [file=src/a.ts, change=new]').doc);
+  const b = scene.nodes.find(n => n.id === 'b')!, a = scene.nodes.find(n => n.id === 'a')!;
+  expect([b.style?.role, b.style?.dashed]).toEqual(['external', 'true']);
+  expect(a.style?.dashed).toBeUndefined();
+  const svg = renderSvg(scene);
+  expect(svg).toContain('Grey dashed box = unchanged');
+  expect(svg).toContain('class="ct-s ct-x"');
+});
