@@ -97,7 +97,8 @@ export function toMermaid(doc: Doc): string {
 function toMermaidSequence(doc: Doc): string {
   const out = ['sequenceDiagram'];
   if (doc.meta.title) out.unshift(`---\ntitle: ${yaml(doc.meta.title)}\n---`);
-  const clean = (s: string) => s.replace(/ \| /, '<br/>').replace(/[;#]/g, ' ');
+  // Mermaid treats `#` as a comment and `;` as a separator. Its own entity form keeps the characters (`#35;` is `#`).
+  const clean = (s: string) => s.replace(/ \| /, '<br/>').replace(/#/g, '\u0000').replace(/;/g, '#59;').replace(/\u0000/g, '#35;');
   const isNote = (n: { shape: string; style?: Record<string, string> }) => n.shape === 'note' && !!n.style?.pin;
   let open: string | undefined;
   for (const n of doc.nodes.values()) {

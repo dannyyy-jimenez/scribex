@@ -129,7 +129,8 @@ export function placeNotes(scene: Scene, notes: Node[], direction = 'down'): voi
         // slide along the gap from level with the target outwards until clear
         const span = axis === 'y' ? scene.width : scene.height;
         const centre = axis === 'y' ? nt.x + nt.w / 2 - w / 2 : nt.y + nt.h / 2 - h / 2;
-        for (let d = 0; d <= span; d += 12) for (const s of d ? [d, -d] : [0]) {
+        // a few coarse steps, not a 12px sweep of the whole drawing: that sweep was quadratic in notes × edges
+        for (let d = 0; d <= Math.min(span, 480); d += 48) for (const s of d ? [d, -d] : [0]) {
           const c = axis === 'y' ? { x: centre + s, y: cut + GAP, w, h } : { x: cut + GAP, y: centre + s, w, h };
           if (c.x < MARGIN / 2 || c.y < MARGIN / 2) continue;
           const score = covers(scene, c, home);

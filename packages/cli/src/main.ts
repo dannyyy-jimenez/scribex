@@ -29,13 +29,22 @@ const HELP = `scribex — diagrams as code that agents can query (also runs as d
   scribex history <log.jsonl>
 `;
 
+const BOOL_FLAGS = new Set(['plain', 'json', 'mermaid', 'force']);
+/** A flag value, including a negative number (`--scale -1` must be rejected, not ignored). */
+function isFlagValue(n: string | undefined): n is string {
+  return n !== undefined && (!n.startsWith('-') || /^-?\d+(\.\d+)?$/.test(n));
+}
 function args(argv: string[]) {
   const pos: string[] = [];
   const flags: Record<string, string | true> = {};
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--plain') flags[a.slice(2)] = true;
-    else if (a.startsWith('--')) { const n = argv[i + 1]; if (n !== undefined && !n.startsWith('-')) { flags[a.slice(2)] = n; i++; } else flags[a.slice(2)] = true; }
+    else if (a.startsWith('--')) {
+      const name = a.slice(2), n = argv[i + 1];
+      if (!BOOL_FLAGS.has(name) && isFlagValue(n)) { flags[name] = n; i++; }
+      else flags[name] = true;
+    }
     else if (a === '-o' || a === '-m') flags[a.slice(1)] = argv[++i];
     else if (a === '-w') flags.w = true;
     else pos.push(a);
@@ -57,19 +66,25 @@ const CHART_TYPES = new Set(['heatmap', 'bubbles', 'pack', 'treemap', 'sunburst'
 const SCALE_MAX = 8;
 
 function directionOf(flags: Record<string, string | true>): Direction | undefined {
-  if (typeof flags.direction !== 'string') return undefined;
-  if (!DIRS.has(flags.direction)) die(`unknown direction '${flags.direction}' (use down, right, up or left)`);
-  return flags.direction as Direction;
+  const direction = flags.direction;
+  if (direction === undefined) return undefined;
+  if (typeof direction !== 'string') return die('--direction needs a value (down, right, up or left)');
+  if (!DIRS.has(direction)) return die(`unknown direction '${direction}' (use down, right, up or left)`);
+  return direction as Direction;
 }
 function themeOf(flags: Record<string, string | true>): string | undefined {
-  if (flags.theme === undefined || flags.theme === true) return undefined;
-  if (!THEME_NAMES.has(flags.theme)) die(`unknown theme '${flags.theme}' (use light or dark)`);
-  return flags.theme;
+  const theme = flags.theme;
+  if (theme === undefined) return undefined;
+  if (typeof theme !== 'string') return die('--theme needs a value (light or dark)');
+  if (!THEME_NAMES.has(theme)) return die(`unknown theme '${theme}' (use light or dark)`);
+  return theme;
 }
 function scaleOf(flags: Record<string, string | true>): number {
-  if (flags.scale === undefined || flags.scale === true) return 2;
-  const n = Number(flags.scale);
-  if (!Number.isFinite(n) || n <= 0) die(`--scale must be a positive number (got '${flags.scale}')`);
+  const scale = flags.scale;
+  if (scale === undefined) return 2;
+  if (scale === true) die('--scale needs a positive number');
+  const n = Number(scale);
+  if (!Number.isFinite(n) || n <= 0) die(`--scale must be a positive number (got '${scale}')`);
   if (n > SCALE_MAX) die(`--scale ${n} is too large (maximum ${SCALE_MAX})`);
   return n;
 }
@@ -105,7 +120,7 @@ async function emit(scene: Scene, out: string | undefined, flags: Record<string,
       // are the same on every machine. resvg uses the next font when a glyph is missing.
       font: {
         loadSystemFonts: false, defaultFontFamily: 'Geist', sansSerifFamily: 'Geist',
-        fontFiles: ['Geist-Regular', 'Geist-SemiBold', 'LiberationSans-Regular', 'LiberationSans-Bold', 'DejaVuSans', 'DroidSansFallback']
+        fontFiles: ['Geist-Regular', 'Geist-SemiBold', 'LiberationSans-Regular', 'LiberationSans-Bold', 'DejaVuSans', 'NotoSansMath-Alphanumeric', 'NotoEmoji', 'DroidSansFallback']
           .map(f => fileURLToPath(new URL(`../fonts/${f}.ttf`, import.meta.url))),
       },
     }).render().asPng();
@@ -192,6 +207,7 @@ async function main() {
         if (diagnostics.some(d => d.severity === 'error')) process.exit(2);
         return { doc, ref: f };
       });
+      if (flags.done === true) die('--done needs a comma-separated list of task keys');
       const done = typeof flags.done === 'string' ? flags.done.split(',').map(s => s.trim()).filter(Boolean) : [];
       try {
         const plan = planIntent(items, done);

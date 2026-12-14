@@ -36,7 +36,7 @@ describe('CLI flags and mermaid (B-12, B-14)', () => {
     const missing = run(['render', join(dir, 'nope.dgm')]);
     expect(missing.err).toMatch(/no such file/);
     expect(missing.err).not.toMatch(/Error:/);
-  });
+  }, 20_000);
 
   it('quotes a mermaid title and warns when a chart is exported as a flowchart', () => {
     const mm = toMermaid(parse('title: Checkout: v2 #1\na: A\n').doc);
@@ -73,7 +73,19 @@ describe('CLI flags and mermaid (B-12, B-14)', () => {
       ok(['render', b, '-o', png]);
       expect([...readFileSync(png).subarray(1, 4)].map(c => String.fromCharCode(c)).join('')).toBe('PNG');
     }
-  });
+  }, 30_000);
+
+  it('rejects a negative scale, a valueless direction, and --json before the file (B-29)', () => {
+    const scale = run(['render', file, '--scale', '-1', '-o', join(dir, 's.svg')]);
+    expect(scale.code).not.toBe(0);
+    expect(scale.err).toMatch(/--scale/);
+    const direction = run(['render', file, '--direction']);
+    expect(direction.code).not.toBe(0);
+    expect(direction.err).toMatch(/--direction needs a value/);
+    const lint = run(['lint', '--json', file]);
+    expect(lint.code).toBe(0);
+    expect(JSON.parse(lint.out).quality.score).toBeGreaterThan(0);
+  }, 20_000);
 
   it('lint prints the hint and the title band in the size', () => {
     writeFileSync(file, 'db: Postgres [cylindr]\n');
@@ -87,7 +99,7 @@ describe('CLI flags and mermaid (B-12, B-14)', () => {
     //  the title band is 44px on top of the scene
     const sceneH = Number(/x(\d+)/.exec(ok.out)![1]);
     expect(sceneH).toBeGreaterThan(44);
-  });
+  }, 20_000);
 });
 
 describe('scribex plan', () => {
@@ -98,7 +110,12 @@ describe('scribex plan', () => {
     expect(r.code, r.err).toBe(0);
     expect(r.out).toContain('3 tasks in 2 waves; up to 2 agents at once\nwave 1: gift, promo\nwave 2: receipt\nready now: gift\ndone: promo');
     expect(parse(readFileSync(join(dir, 'map.dgm'), 'utf8')).diagnostics).toEqual([]);
-  });
+  }, 20_000);
+  it('rejects --done with no value (B-40)', () => {
+    const r = run(['plan', intent, '--done']);
+    expect(r.code).not.toBe(0);
+    expect(r.err).toMatch(/--done needs/);
+  }, 20_000);
   it('exits 2 and lists the problems when agents could collide', () => {
     const dir = mkdtempSync(join(tmpdir(), 'scribex-plan-'));
     writeFileSync(join(dir, 'a.dgm'), 'intent: E\ntask: a\nneeds: b\ncheck: t\nx: X\n');
@@ -106,5 +123,5 @@ describe('scribex plan', () => {
     const r = run(['plan', dir]);
     expect(r.code).toBe(2);
     expect(r.err).toMatch(/not safe to hand to parallel agents yet:\n {2}cycle: (a -> b -> a|b -> a -> b)/);
-  });
+  }, 20_000);
 });

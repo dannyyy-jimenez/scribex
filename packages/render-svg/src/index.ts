@@ -306,7 +306,8 @@ export function contractTable(scene: Scene, stepOf?: Map<string, number>): strin
     const hl = `<rect class="ct-hl" x="1" y="${n1(top + 1)}" width="${width - 2}" height="${n1(y - top - 1)}"/>`;
     body += `<g data-contract="${esc(r.ref)}"${step ? ` data-step="${step}"` : ''}>${hl}${row}</g>`;
   }
-  body += rule(y) + t('Key', 'ct-t', 16, y + 26) + t('Solid = call · Dashed = reply' + (scene.nodes.some(n => n.style?.dashed && n.style.role === 'external') ? ' · Grey dashed box = unchanged' : ''), 'ct-s', indent, y + 25) + t('Match message IDs to methods and tests.', 'ct-s', indent, y + 43);
+  const unchanged = scene.nodes.some(n => n.style?.unchanged);
+  body += rule(y) + t('Key', 'ct-t', 16, y + 26) + t('Solid = call · Dashed = reply' + (unchanged ? ' · Grey dashed box = unchanged' : ''), 'ct-s', indent, y + 25) + t('Match message IDs to methods and tests.', 'ct-s', indent, y + 43);
   y += 60;
   return `<g transform="translate(${c.x} ${c.y})"><rect class="ct-r" width="${width}" height="${y}" rx="8"/>` +
     t(c.files.length ? 'Files, methods and tests' : 'Methods and tests', 'ti', 16, 28) + body + '</g>';

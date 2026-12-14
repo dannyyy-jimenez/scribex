@@ -6,7 +6,7 @@ import { membershipOf, quality } from './quality.ts';
 import { networkSimplex } from './nsimplex.ts';
 import { placeNotes } from './notes.ts';
 import { countCrossings, sift } from './order.ts';
-import { assertDiagram } from './diagnose.ts';
+import { DiagramError, assertDiagram } from './diagnose.ts';
 
 const PAD_X = 20, PAD_Y = 12, MIN_W = 64, MIN_H = 44, BOX_MIN_W = 120;
 const BOXY = new Set(['box', 'round', 'note', 'hexagon', 'pill', 'cylinder']);
@@ -14,6 +14,11 @@ const LABEL_SIZE = 11, LABEL_LH = 14, LABEL_PX = 6, LABEL_PY = 3;
 const EDGE_SEP = 16, TRACK_SEP = 10, MARGIN = 32, GROUP_PAD = 20, GROUP_HEAD = 24;
 const snap4 = (v: number) => Math.ceil(v / 4) * 4;
 const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
+/** Set from layoutWith. A diagram that passes the density cap can still not run for minutes. */
+let layoutDeadline = Number.POSITIVE_INFINITY;
+function checkBudget() {
+  if (now() > layoutDeadline) throw new DiagramError('Layout stopped: this diagram exceeded the time budget. Split it or remove edges.', []);
+}
 
 /** Size of a pinned sticky note: one block of regular text, left-aligned, behind an accent bar. */
 export function noteSize(label: string, wrapW = 220): { w: number; h: number; lines: string[] } {
@@ -102,6 +107,9 @@ export function layoutFlowchart(doc: Doc, opts: LayoutOptions = {}): Scene {
 export function layoutWith(kinds: Kinds, doc: Doc, opts: LayoutOptions = {}): Scene {
   assertDiagram(doc);
   const started = now();
+  const previousDeadline = layoutDeadline;
+  layoutDeadline = started + 12_000;
+  try {
   const flow = !doc.meta.type || ['flowchart', 'flow', 'state', 'heatgraph'].includes(doc.meta.type);
   const reading = flow && opts.reading !== false;
   const display = reading ? displayDoc(doc) : doc;
@@ -137,6 +145,7 @@ export function layoutWith(kinds: Kinds, doc: Doc, opts: LayoutOptions = {}): Sc
   if (focus?.length) scene.focus = focus;
   scene.stats.ms = Math.round((now() - started) * 100) / 100;
   return scene;
+  } finally { layoutDeadline = previousDeadline; }
 }
 
 function layoutKind(kinds: Kinds, doc: Doc, opts: LayoutOptions): Scene {
@@ -286,7 +295,9 @@ function layoutOnce(doc: Doc, opts: LayoutOptions, shared: Shared = {}): Scene {
         const k = du[e] * N + dv[e], i = pm.get(k);
         if (i === undefined) { pm.set(k, ps.length); ps.push(du[e]); pd.push(dv[e]); pw.push(1); } else pw[i]++;
       }
+      checkBudget();
       networkSimplex(N, Int32Array.from(ps), Int32Array.from(pd), new Int32Array(ps.length).fill(1), Float64Array.from(pw), layer, N > 2000 ? 2000 : 10_000);
+      checkBudget();
     }
     const order = [...topo].reverse().concat(topo);
     for (let pass = 0; pass < 30; pass++) {

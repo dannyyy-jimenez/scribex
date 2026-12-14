@@ -22,7 +22,8 @@ it('serves the demo history in the share-link format, with highlighted changes o
 
 it('serves docs, the viewer and the sample with scripts from this origin only', async () => {
   const docs = (await get('/docs'))!;
-  expect(docs.headers.get('content-security-policy')).toContain("script-src 'self'; ");
+  expect(docs.headers.get('content-security-policy')).toContain("script-src 'self' https://static.cloudflareinsights.com");
+  expect(docs.headers.get('content-security-policy')).toContain('https://cloudflareinsights.com');
   const html = await docs.text();
   for (const id of ['connect', 'replay', 'links', 'embed', 'sample', 'syntax', 'tools', 'cli', 'self-host']) expect(html).toContain(`id="${id}"`);
   expect(html).toContain('data-replay="/demo/checkout"');

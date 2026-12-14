@@ -1,4 +1,5 @@
 import { galleryImage } from './gallery.ts';
+import scribexPackage from '../../scribex/package.json';
 import { landing, benchmarkDoc, sitePage } from './landing.ts';
 import { bearerUser, createScribex } from '@scribex/cloudflare';
 import type { DiagramDO } from '@scribex/cloudflare';
@@ -51,7 +52,7 @@ const scribex = createScribex<Env>({
   diagrams: env => env.DIAGRAM,
   // the site serves its own branded viewer (landing.ts sitePage) and scribex-web.js from static assets
   viewer: false,
-  info: { name: 'scribex', title: 'Scribex', version: '0.1.3', websiteUrl: 'https://scribex.dev',
+  info: { name: 'scribex', title: 'Scribex', version: scribexPackage.version, websiteUrl: 'https://scribex.dev',
     icons: [{ src: 'https://scribex.dev/icon-512.png', mimeType: 'image/png', sizes: ['512x512'] },
       { src: 'https://scribex.dev/icon.svg', mimeType: 'image/svg+xml', sizes: ['any'] }] },
   anonymous: env => env.DGM_AUTH === 'off',

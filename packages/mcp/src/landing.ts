@@ -147,7 +147,11 @@ export function benchmarkDoc(req: Request, pathname: string): Response | undefin
 const home = brand.replace('href="#top"', 'href="/"');
 
 /** pages that fetch read-only data from this origin: the docs, the sample and the replay viewer */
-const PAGE_CSP = "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; font-src 'self'; base-uri 'none'; form-action 'none'";
+// Cloudflare Web Analytics injects beacon.min.js and posts to cloudflareinsights.com. Without these
+// hosts the beacon is blocked by script-src/connect-src and the console fills with CSP errors.
+const INSIGHTS = "https://static.cloudflareinsights.com";
+const INSIGHTS_CONNECT = "https://cloudflareinsights.com https://static.cloudflareinsights.com";
+const PAGE_CSP = `default-src 'none'; script-src 'self' ${INSIGHTS}; style-src 'unsafe-inline'; connect-src 'self' ${INSIGHTS_CONNECT}; img-src 'self' data:; font-src 'self'; base-uri 'none'; form-action 'none'`;
 let guide: string | undefined, viewer: string | undefined;
 
 /** /docs, /docs/sample.html, /replay.js, /demo/NAME.(html|scene.json|log.json) and /d/ID.html; undefined when not one */
@@ -182,7 +186,7 @@ export async function sitePage(req: Request, url: URL): Promise<Response | undef
 function respond(req: Request, body: string, script: boolean) {
   return new Response(req.method === 'HEAD' ? null : body, { headers: {
     'content-type': (script ? 'text/javascript' : 'text/html')+'; charset=utf-8',
-    'content-security-policy': "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; font-src 'self'; img-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'",
+    'content-security-policy': `default-src 'none'; script-src 'self' ${INSIGHTS}; style-src 'unsafe-inline'; connect-src 'self' ${INSIGHTS_CONNECT}; font-src 'self'; img-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'`,
     'x-content-type-options': 'nosniff', 'referrer-policy':'no-referrer',
   }});
 }

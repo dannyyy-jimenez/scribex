@@ -1,5 +1,5 @@
 import type { Scene, SceneEdge, SceneNode } from '@scribex/layout';
-import { THEMES, fieldInner, heading, headingHeight, css, edgeInner, esc, focusSets, groupInner, labelInner, nodeInner } from '@scribex/render-svg';
+import { THEMES, codeCss, contractTable, fieldInner, heading, headingHeight, css, edgeInner, esc, focusSets, groupInner, labelInner, nodeInner } from '@scribex/render-svg';
 
 const NS = 'http://www.w3.org/2000/svg';
 const FAMILY = "Geist, Helvetica, Arial, 'Liberation Sans', sans-serif";
@@ -24,7 +24,7 @@ export function mount(container: Element, scene: Scene, opts: ViewOptions = {}):
   svg.append(titleEl, descEl);
   const style = el('style', svg);
   const header = el('g', svg);
-  const root = el('g', svg), groups = el('g', root), edges = el('g', root), labels = el('g', root), nodes = el('g', root), frames = el('g', root);
+  const root = el('g', svg), groups = el('g', root), panel = el('g', root), edges = el('g', root), labels = el('g', root), nodes = el('g', root), frames = el('g', root);
   if (ms) style.textContent = `.dn{transition:transform ${ms}ms ease,opacity ${ms}ms}`;
   container.appendChild(svg);
 
@@ -34,7 +34,11 @@ export function mount(container: Element, scene: Scene, opts: ViewOptions = {}):
 
   const update = (s: Scene) => {
     const t = opts.theme ?? s.theme ?? 'light';
-    if (t !== theme) { theme = t; style.textContent = css(THEMES[t] ?? THEMES.light) + (ms ? `.dn{transition:transform ${ms}ms ease,opacity ${ms}ms}` : ''); }
+    if (t !== theme || s.contracts || s.goal) {
+      theme = t;
+      const palette = THEMES[t] ?? THEMES.light;
+      style.textContent = css(palette) + (s.contracts || s.goal ? codeCss(palette) : '') + (ms ? `.dn{transition:transform ${ms}ms ease,opacity ${ms}ms}` : '');
+    }
     titleEl.textContent = s.title || 'Diagram';
     descEl.textContent = s.nodes.filter(n => n.lines.length && !n.style?.activation).slice(0, 12).map(n => n.lines[0]).join(', ');
     svg.setAttribute('aria-label', titleEl.textContent);
@@ -44,6 +48,7 @@ export function mount(container: Element, scene: Scene, opts: ViewOptions = {}):
     svg.setAttribute('height', String(s.height + top));
     root.setAttribute('transform', `translate(0 ${top})`);
     header.innerHTML = heading(s);
+    panel.innerHTML = contractTable(s);
     // focus: everything outside the focused set fades, as in the SVG renderer
     const f = focusSets(s);
     const op = (on: boolean) => (f && !on ? '.28' : '1');

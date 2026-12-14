@@ -130,7 +130,8 @@ export function readingHints(doc: Doc, scene: Scene): string[] {
   if (doc.meta.type && !['flowchart', 'flow', 'state', 'heatgraph'].includes(doc.meta.type)) return hints;
   // colour is the role, and a box without one draws neutral grey. Scribex never guesses a role from a name, so
   // when most boxes have none, say so: the author (often an agent) knows what each one is.
-  if (doc.meta.type !== 'heatgraph') {
+  // State machines use [round] for states; a role there is meaningless, so the hint stays quiet.
+  if (doc.meta.type !== 'heatgraph' && doc.meta.type !== 'state') {
     const boxes = [...doc.nodes.values()].filter(n => !['text', 'note', 'diamond', 'circle', 'initial', 'final', 'cylinder'].includes(n.shape ?? '') && !n.style?.pin);
     const bare = boxes.filter(n => !n.style?.role);
     if (bare.length >= 3 && bare.length * 3 >= boxes.length * 2)
