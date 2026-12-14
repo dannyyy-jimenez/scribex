@@ -118,9 +118,9 @@ function separate(items: Body[]) {
   }
 }
 
-function hitsBox(p: Pt, q: Pt, n: Body): boolean {
-  // Liang–Barsky against the box, shrunk the same way quality() shrinks it.
-  const x0 = n.x - n.hw + 3, y0 = n.y - n.hh + 3, x1 = n.x + n.hw - 3, y1 = n.y + n.hh - 3;
+function hitsBox(p: Pt, q: Pt, n: Body, inset = 3): boolean {
+  // Liang–Barsky. quality() shrinks by 2px; a smaller inset clears that shell too.
+  const x0 = n.x - n.hw + inset, y0 = n.y - n.hh + inset, x1 = n.x + n.hw - inset, y1 = n.y + n.hh - inset;
   if (x1 <= x0 || y1 <= y0) return false;
   let t0 = 0, t1 = 1;
   const dx = q.x - p.x, dy = q.y - p.y;
@@ -134,15 +134,26 @@ function hitsBox(p: Pt, q: Pt, n: Body): boolean {
   return t1 - t0 > 1e-6;
 }
 
+/** Straight rim-to-rim, bent around any box the chord would cut. A second sweep catches a waypoint that lands in another box. */
+function routeAround(a: Body, b: Body, obstacles: Body[], inset = 3): Pt[] {
+  let poly = dodge(rim(a, b), rim(b, a), obstacles, inset);
+  if (poly.length > 2) {
+    const again: Pt[] = [poly[0]];
+    for (let i = 0; i + 1 < poly.length; i++) again.push(...dodge(poly[i], poly[i + 1], obstacles, inset).slice(1));
+    poly = again;
+  }
+  return poly;
+}
+
 /** Bend a segment around node boxes so a straight chord does not cut through a neighbour. */
-function dodge(start: Pt, end: Pt, obstacles: Body[]): Pt[] {
+function dodge(start: Pt, end: Pt, obstacles: Body[], inset = 3): Pt[] {
   let pts = [start, end];
   for (let pass = 0; pass < 6; pass++) {
     const next = [pts[0]];
     let changed = false;
     for (let i = 0; i + 1 < pts.length; i++) {
       const p = pts[i], q = pts[i + 1];
-      const hit = obstacles.find(n => hitsBox(p, q, n));
+      const hit = obstacles.find(n => hitsBox(p, q, n, inset));
       if (!hit) { next.push(q); continue; }
       changed = true;
       const dx = q.x - p.x, dy = q.y - p.y, len = Math.hypot(dx, dy) || 1;
@@ -366,12 +377,24 @@ function simulateCompact(doc: Doc, s: Scene, step: number, prev?: Scene) {
     s.width = Math.max(s.width, Math.ceil(a.x + a.r + 32));
     s.height = Math.max(s.height, Math.ceil(a.y + a.r + 32));
   }
+  const bodies: Body[] = items.map(a => ({ id: a.id, lines: [a.label], style: a.style, hw: a.r, hh: a.r, x: a.x, y: a.y, dx: 0, dy: 0 }));
+  const byId = new Map(bodies.map(b => [b.id, b]));
   for (const { a, b, e } of links) {
-    const d = Math.hypot(b.x - a.x, b.y - a.y) || 1;
-    const x = (b.x - a.x) / d, y = (b.y - a.y) / d;
-    const points = [a.x + x * a.r, a.y + y * a.r, b.x - x * b.r, b.y - y * b.r];
-    const w = textWidth(e.label ?? '', 11) + 10;
-    const label = e.label ? { lines: [e.label], x: (points[0] + points[2] - w) / 2, y: (points[1] + points[3]) / 2 - 9, w, h: 18 } : undefined;
+    const A = byId.get(a.id)!, B = byId.get(b.id)!;
+    // Inset 1 sits inside quality()'s 2px shrink, so a small graph's detour is not still counted as a hit.
+    const poly = routeAround(A, B, bodies.filter(n => n !== A && n !== B), 1);
+    const points: number[] = [];
+    for (const p of poly) points.push(p.x, p.y);
+    let label: Scene['edges'][number]['label'];
+    if (e.label) {
+      const w = textWidth(e.label, 11) + 10;
+      let best = 0, bestLen = -1;
+      for (let i = 0; i + 3 < points.length; i += 2) {
+        const len = Math.hypot(points[i + 2] - points[i], points[i + 3] - points[i + 1]);
+        if (len > bestLen) { bestLen = len; best = i; }
+      }
+      label = { lines: [e.label], x: (points[best] + points[best + 2] - w) / 2, y: (points[best + 1] + points[best + 3]) / 2 - 9, w, h: 18 };
+    }
     s.edges.push({ ...e, points, label });
   }
 }

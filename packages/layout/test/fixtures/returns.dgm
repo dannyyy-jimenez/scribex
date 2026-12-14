@@ -1,0 +1,51 @@
+title: E-commerce return and refund process
+direction: down
+customer: Customer [external, round]
+group portal: Returns portal [api] {
+  request: Start return | pick order and items [api]
+  eligible: Within 30 days? [diamond, api]
+  reason: Reason code | damaged, wrong item, changed mind [api]
+  label: Issue prepaid label [api]
+  reject: Decline with policy link [error]
+}
+group carrier: Carrier [external] {
+  pickup: Drop-off or pickup [external]
+  transit: In transit | tracking events [external]
+}
+group warehouse: Warehouse [infra] {
+  receive: Receive parcel | scan RMA [infra]
+  inspect: Inspect condition [diamond, infra]
+  restock: Restock [infra]
+  refurb: Send to refurbish [infra]
+  scrap: Write off [error]
+}
+group finance: Finance [compute] {
+  method: Original payment? [diamond, compute]
+  refund_card: Refund to card [compute]
+  credit: Store credit [compute]
+  partial: Partial refund | restocking fee [compute]
+  ledger: Post to ledger [cylinder, storage]
+}
+notify: Email customer [round, external]
+customer -> request
+request -> eligible
+eligible -> reason: yes
+eligible -> reject: no
+reject -> notify
+reason -> label
+label -> pickup
+pickup -> transit
+transit -> receive
+receive -> inspect
+inspect -> restock: as new
+inspect -> refurb: opened
+inspect -> scrap: damaged
+restock -> method
+refurb -> partial
+scrap -> method
+method -> refund_card: card
+method -> credit: gift card
+partial -> refund_card
+refund_card -> ledger
+credit -> ledger
+ledger -> notify

@@ -187,6 +187,65 @@ a -> b
   });
 });
 
+const shown = (lines: string[]) => lines.map((line, i) => i < lines.length - 1 ? line.replace(/-$/, '') : line).join('');
+
+describe('pack labels', () => {
+  it('keeps the top group caption and fits leaf names to the circle', () => {
+    const scene = lay(fixture('warehouse'));
+    for (const id of ['group:product', 'group:sales', 'group:ops', 'group:finance']) {
+      expect(scene.nodes.find(n => n.id === id)!.lines.join(' '), id).toMatch(/^(Product|Sales|Ops|Finance)$/);
+    }
+    const finance = scene.nodes.find(n => n.id === 'group:finance')!;
+    const labelY = finance.y + finance.mark!.label![1];
+    const childTop = Math.min(...['ledger', 'invoices', 'payouts'].map(id => scene.nodes.find(n => n.id === id)!.y));
+    expect(labelY).toBeGreaterThan(finance.y + 8);
+    expect(labelY + 10).toBeLessThan(childTop);
+    for (const [id, text] of [['payouts', 'Payouts'], ['invoices', 'Invoices'], ['quotes', 'Quotes'], ['shipments', 'Shipping'], ['tickets', 'Tickets']] as const) {
+      const lines = scene.nodes.find(n => n.id === id)!.lines;
+      expect(shown(lines), id).toBe(text);
+      expect(lines.join(' '), id).not.toMatch(/…/);
+    }
+    expect(scene.nodes.find(n => n.id === 'summary:top')).toBeUndefined();
+  });
+
+  it('names a group that cannot be labelled in the footer', () => {
+    const scene = lay(`type: pack
+group big: Warehouse [compute] {
+  events: Events [value=8000]
+}
+group people: People [external] {
+  a: Ann [value=1]
+  b: Bo [value=1]
+}
+`);
+    expect(scene.nodes.find(n => n.id === 'group:people')!.lines).toEqual([]);
+    expect(scene.nodes.find(n => n.id === 'group:big')!.lines).toEqual(['Warehouse']);
+    const footer = scene.nodes.find(n => n.id === 'summary:top')!.lines;
+    expect(footer[0]).toBe('Too small to label (3 of 5)');
+    expect(footer).toContain('People · 2');
+    expect(footer).toContain('Ann · 1');
+    expect(footer).toContain('Bo · 1');
+  });
+});
+
+describe('force edges', () => {
+  it('does not draw the sdk–core link through ui', () => {
+    const scene = lay(fixture('monorepo'));
+    const q = quality(scene);
+    expect(q.edgeThroughNode).toBe(0);
+    expect(q.nodeOverlaps).toBe(0);
+    expect(q.score).toBeGreaterThanOrEqual(88);
+  });
+});
+
+describe('sequence node count', () => {
+  it('counts participants and not notes', () => {
+    const scene = lay('type: sequence\nuser: User\napi: API\nnote n right of api: kept beside the call\nuser -> api: call\n');
+    expect(scene.nodes.filter(n => n.shape === 'note')).toHaveLength(1);
+    expect(quality(scene).nodes).toBe(2);
+  });
+});
+
 describe('soft edge syntax', () => {
   it('round-trips [soft] and [constraint=false]', () => {
     const src = 'a -> b [soft]\nc -> d [constraint=false]\n';

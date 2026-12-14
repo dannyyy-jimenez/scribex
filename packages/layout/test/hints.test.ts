@@ -1,6 +1,7 @@
+import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import { parse } from '@scribex/core';
-import { directionHint, layout } from '@scribex/layout';
+import { directionHint, layout, layoutNotes } from '@scribex/layout';
 
 const hint = (source: string, minNodes?: number) => {
   const { doc } = parse(source);
@@ -20,4 +21,16 @@ it('is silent when the current axis is already the better one, or the diagram is
   expect(hint(fan('right'))).toBeUndefined();
   expect(hint(fan('down'), 100)).toBeUndefined();
   expect(hint('type: sequence\n' + fan('down').replace('direction: down\n', ''))).toBeUndefined();
+});
+
+it('suggests down when a right-hand layout is wider than 4:1', () => {
+  const returns = readFileSync(new URL('./fixtures/returns.dgm', import.meta.url), 'utf8');
+  expect(hint(returns)).toBeUndefined();
+  expect(hint(returns.replace('direction: down', 'direction: right'))).toMatch(/^direction: down scores 92\.9 instead of 87\.2 /);
+});
+
+it('names an edge drawn through a node', () => {
+  expect(layoutNotes({ edgeThroughNode: 0 })).toEqual([]);
+  expect(layoutNotes({ edgeThroughNode: 1 })).toEqual(['1 edge passes through a node']);
+  expect(layoutNotes({ edgeThroughNode: 2 })).toEqual(['2 edges pass through a node']);
 });
