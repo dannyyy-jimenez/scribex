@@ -65,7 +65,8 @@ The workspace packages below are bundled into the three npm packages above.
 | `@scribex/web` | browser renderer: mounts a pre-laid-out scene, keyed minimal updates, animated transitions | 5.1 KB |
 | `@scribex/react` | React and Next.js: `<ScribexDiagram>` (server-renders a given scene), `useScribexHistory`, `<ScribexReplay>`. Published as `scribex-react` | 8.6 KB |
 | `@scribex/cli` | `scribex render/fmt/lint/outline/query/diff/patch/commit/replay/history`, PNG via resvg | — |
-| `@scribex/mcp` | MCP server on Workers: one Durable Object per diagram, commits in DO SQLite | — |
+| `@scribex/cloudflare` | the server, for any Cloudflare account: `DiagramDO` (one Durable Object per diagram, commits in DO SQLite), MCP tools, share links and the replay viewer. Published as `scribex/cloudflare` | — |
+| `@scribex/mcp` | scribex.dev: `@scribex/cloudflare` plus rate limits and the site | — |
 | `@scribex/excalidraw` | scene → native Excalidraw file (bound elbow arrows, editable labels, notes, frames, highlight) | — |
 | `@scribex/bench` | layout benchmark vs ELK and dagre; token, structure and live agent benchmarks vs prose, Mermaid and Excalidraw | — |
 
@@ -115,6 +116,26 @@ diagram and trace edges in its head: `impact` (what breaks if these fail), `depe
 route, optionally avoiding nodes, or none), `between` and `cycles`. Ids can be groups. The same queries run from the CLI as
 `scribex query file.dgm impact orders_db`. See the [structure benchmark](docs/structure-bench.md). Each write returns the new version, what changed, and a quality report with concrete issues
 (overlaps, crossings, aspect) so the agent can self-correct.
+
+### Self-hosting (bring your own infrastructure)
+
+`scribex/cloudflare` is the same server scribex.dev runs, for your own Cloudflare account: your Durable Objects hold the
+diagrams, share links point at your domain, and your tokens (or your own auth) decide who is calling.
+
+```ts
+import { createScribex, type DiagramDO } from 'scribex/cloudflare';
+export { DiagramDO } from 'scribex/cloudflare';
+
+const scribex = createScribex<{ DIAGRAMS: DurableObjectNamespace<DiagramDO> }>({ diagrams: env => env.DIAGRAMS });
+export default { fetch: async (req, env) => (await scribex.fetch(req, env)) ?? new Response('not found', { status: 404 }) };
+```
+
+- `createScribex` serves `/mcp`, `/d/ID.(html|svg|scene.json|log.json|excalidraw)` and the viewer's scripts from your origin,
+  and returns null for every other path, so it can live alongside your app (`basePath: '/scribex'` to share a domain).
+- Users come from the `SCRIBEX_TOKENS` secret (`name=token` pairs) by default, or from your `user(req, env)` function.
+- Already run an MCP server? `registerScribexTools(server, z, { diagrams, user, baseUrl })` adds the tools to an MCP SDK
+  `McpServer` (v1 or v2) or Cloudflare `McpAgent`; `scribexTools()` and `callScribexTool()` suit any other framework.
+- A complete project is in [`examples/cloudflare`](examples/cloudflare); setup is in the [docs](https://scribex.dev/docs#self-host).
 
 ### Access control
 

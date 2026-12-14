@@ -17,9 +17,10 @@
       "@scribex/render-svg": ["./packages/render-svg/src/index.ts"],
       "@scribex/web": ["./packages/web/src/index.ts"],
       "@scribex/excalidraw": ["./packages/excalidraw/src/index.ts"],
-      "@scribex/react": ["./packages/react/src/index.tsx"]
+      "@scribex/react": ["./packages/react/src/index.tsx"],
+      "@scribex/cloudflare/toolkit": ["./packages/cloudflare/src/toolkit.ts"]
     }
   },
   "include": ["packages/*/src/**/*.ts", "packages/*/src/**/*.tsx", "packages/*/test/**/*.ts", "packages/*/test/**/*.tsx", "scripts/*.ts"],
-  "exclude": ["packages/mcp/**"]
+  "exclude": ["packages/mcp/**", "packages/cloudflare/src/do.ts", "packages/cloudflare/src/index.ts"]
 }

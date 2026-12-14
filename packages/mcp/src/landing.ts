@@ -10,7 +10,7 @@ import { controls } from './controls.ts';
 import { asks } from './ask.ts';
 import { docPage, docStyles } from './docs.ts';
 import { guidePage, sampleHtml } from './guide.ts';
-import { replayPage, replayScript, replayStyles } from './replay.ts';
+import { replayPage, replayScript, replayStyles } from '@scribex/cloudflare/toolkit';
 import { demoView } from './demo.ts';
 import { humanLoop, interop, layoutBenchmark, start } from './sections.ts';
 

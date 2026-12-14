@@ -19,7 +19,7 @@ check('wrong token -> 401', (await call('x'.repeat(48), 'diagram_check', { sourc
 const c = await call(A, 'diagram_create', { source: 'api: API [api]\ndb: DB [db]\napi -> db' });
 const id = /id: (\S+)/.exec(c)[1];
 check(`id is 22 chars base64url (${id})`, /^[\w-]{22}$/.test(id));
-const signed = /view \(anyone with this link\): \S+(\/d\/\S+)/.exec(c)[1];
+const signed = /\nsvg: \S+?(\/d\/\S+)/.exec(c)[1];
 check('create returns an expiring signed link', /exp=\d+&sig=/.test(signed) && c.includes('expires:'));
 check('signed link works', (await get(signed)) === 200);
 check('tampered signature -> 404', (await get(signed.replace(/sig=(.)/, (m, ch) => 'sig=' + (ch === 'A' ? 'B' : 'A')))) === 404);
@@ -41,7 +41,7 @@ check("key doesn't open another diagram", await (async () => {
   const c2 = await call(A, 'diagram_create', { source: 'x' }); const id2 = /id: (\S+)/.exec(c2)[1];
   return (await get(perm.replace(id, id2))) === 404;
 })());
-const short = /(\/d\/\S+)/.exec(await call(A, 'diagram_share', { id, ttl: 1 }))[1];
+const short = /svg: \S+?(\/d\/\S+)/.exec(await call(A, 'diagram_share', { id, ttl: 1 }))[1];
 await new Promise(r => setTimeout(r, 2100));
 check('expired link -> 404', (await get(short)) === 404);
 await call(A, 'diagram_share', { id, action: 'rotate' });

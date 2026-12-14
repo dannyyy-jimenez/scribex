@@ -1,4 +1,4 @@
-import { queryDiagram } from './read.ts';
+import { queryDiagram } from '@scribex/cloudflare/toolkit';
 import { parse, print, patchText, diffText, versionOf } from '@scribex/core';
 import { layout } from '@scribex/layout';
 import { esc, renderSvg } from '@scribex/render-svg';

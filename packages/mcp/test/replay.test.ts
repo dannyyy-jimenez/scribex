@@ -24,7 +24,7 @@ it('serves docs, the viewer and the sample with scripts from this origin only', 
   const docs = (await get('/docs'))!;
   expect(docs.headers.get('content-security-policy')).toContain("script-src 'self'; ");
   const html = await docs.text();
-  for (const id of ['connect', 'replay', 'links', 'embed', 'sample', 'syntax', 'tools', 'cli']) expect(html).toContain(`id="${id}"`);
+  for (const id of ['connect', 'replay', 'links', 'embed', 'sample', 'syntax', 'tools', 'cli', 'self-host']) expect(html).toContain(`id="${id}"`);
   expect(html).toContain('data-replay="/demo/checkout"');
   expect(html).not.toMatch(/<script(?![^>]*src=)/);
   const viewer = (await get('/d/AAAAAAAAAAAAAAAAAAAAAA.html'))!;

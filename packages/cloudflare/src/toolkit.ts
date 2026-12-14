@@ -1,0 +1,374 @@
+// Scribex on your own infrastructure: the MCP tools, the read-only share links and the replay viewer, backed by a
+// Durable Object namespace in your Cloudflare account. Everything here is plain fetch/Request/Response code; the
+// Durable Object class itself is in do.ts (it needs `cloudflare:workers`).
+//
+//   createScribex(): a fetch handler for /mcp, /d/ID.(svg|scene.json|log.json|excalidraw|html) and the viewer scripts,
+//                    standalone or mounted inside a Worker that already does other things
+//   registerScribexTools(): the same tools added to an MCP server you already run (@modelcontextprotocol/sdk McpServer,
+//                    including Cloudflare's McpAgent)
+//   scribexTools() / callScribexTool() / scribexRpc(): the pieces, for any other MCP framework
+import { parse } from '@scribex/core';
+import { layout } from '@scribex/layout';
+import { renderSvg } from '@scribex/render-svg';
+import { report, same, secret, type Share, type ViewQuery } from './diagram.ts';
+import { TOOLS } from './tools.ts';
+import { replayScript, viewerPage } from './replay.ts';
+
+export { Diagram, hmac, report, same, secret, type Share, type Sql, type ViewQuery } from './diagram.ts';
+export { DSL_PRIMER, PATCH_PRIMER, TOOLS } from './tools.ts';
+export { queryDiagram, readDiagram } from './read.ts';
+export { player, replayPage, replayScript, replayStyles, viewerPage } from './replay.ts';
+
+type Json = Record<string, unknown>;
+type Awaitable<T> = T | Promise<T>;
+
+/** A diagram's methods as a Durable Object stub exposes them (every call is async over RPC). */
+export interface DiagramApi {
+  owns(who: string): Awaitable<boolean>;
+  share(action: string, ttl?: number): Awaitable<Share>;
+  view(kind: string, q: ViewQuery, theme?: string, at?: string, compare?: boolean): Awaitable<string | null>;
+  create(source: string, owner: string, title?: string): Awaitable<{ error: string } | { version: string; key: string; diagnostics: { line: number; severity: string; message: string; hint?: string }[]; report: string }>;
+  patch(text: string, message?: string): Awaitable<{ ok: boolean; version: string; error?: string; diagnostics?: unknown; applied?: string; problems?: string[]; report?: string }>;
+  read(view: string, around?: string[], depth?: number): Awaitable<{ version: string; source?: string; outline?: string }>;
+  query(args: Record<string, unknown>): Awaitable<{ text?: string; error?: string }>;
+  history(limit?: number): Awaitable<unknown[]>;
+  at(key: string): Awaitable<{ version: string; source: string; diffToHead: string }>;
+}
+
+/**
+ * Where diagrams live: your `DurableObjectNamespace<DiagramDO>` binding (`env.DIAGRAMS`), or anything else that
+ * maps a diagram id to a DiagramApi.
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export type DiagramNamespace = { idFromName(name: string): any; get(id: any): any };
+
+export interface ToolContext {
+  /** the Durable Object namespace (or another store) diagrams are kept in */
+  diagrams: DiagramNamespace;
+  /** who is calling: each diagram belongs to the user who created it and is invisible to everyone else */
+  user: string;
+  /** public base URL for share links, e.g. https://diagrams.example.com or https://example.com/scribex */
+  baseUrl: string;
+  /** prefix added to every tool name, e.g. "scribex_" (default none) */
+  prefix?: string;
+}
+
+const text = (t: string, isError = false) => ({ content: [{ type: 'text' as const, text: t }], ...(isError ? { isError: true } : {}) });
+const idOk = (id: unknown): id is string => typeof id === 'string' && /^[\w-]{16,64}$/.test(id);
+const stub = (ns: DiagramNamespace, id: string): DiagramApi => ns.get(ns.idFromName(id));
+/** a diagram the caller does not own answers exactly like one that does not exist */
+const missing = (id: unknown) => text(`no diagram '${String(id).slice(0, 64)}'`, true);
+
+/** The share links of a diagram, as the tools print them. */
+export function shareLinks(baseUrl: string, id: string, s: Share): string {
+  if (s.revoked) return 'view links: revoked (diagram_share action=rotate to issue new ones)';
+  const q = s.key ? `k=${s.key}` : `exp=${s.exp}&sig=${s.sig}`;
+  const d = `${baseUrl.replace(/\/+$/, '')}/d/${id}`;
+  return `${s.exp ? `expires: ${new Date(s.exp * 1000).toISOString()}\n` : ''}view and replay (anyone with this link): ${d}.html?${q}\n` +
+    `svg: ${d}.svg?${q}\nscene (for <scribex-diagram>, docs at https://scribex.dev/docs#embed): ${d}.scene.json?${q}\nexcalidraw: ${d}.excalidraw?${q}`;
+}
+
+/** The applied changes, or just "as sent" when they are exactly the patch's own lines (no need to echo them back). */
+function appliedNote(sent: string, applied: string): string {
+  if (!applied) return ' (no change)';
+  const norm = (t: string) => t.split('\n').map(l => l.trim()).filter(l => l && !l.startsWith('@base') && !l.startsWith('#')).sort().join('\n');
+  return norm(sent) === norm(applied) ? ' as sent' : '\n' + applied;
+}
+
+const renamed = (s: string, prefix: string) => prefix ? s.replace(/\bdiagram_(check|create|patch|read|query|history|at|share)\b/g, `${prefix}diagram_$1`) : s;
+
+export interface ToolDef { name: string; description: string; inputSchema: { type: 'object'; properties: Record<string, Json>; required?: readonly string[] } }
+
+/** The tool definitions (JSON Schema), for tools/list. With a prefix, names and cross-references are renamed. */
+export function scribexTools(opts: { prefix?: string } = {}): ToolDef[] {
+  const prefix = opts.prefix ?? '';
+  return TOOLS.map(t => ({ name: prefix + t.name, description: renamed(t.description, prefix), inputSchema: t.inputSchema as ToolDef['inputSchema'] }));
+}
+
+/** Run one tool call. Returns an MCP CallToolResult; failures are results with isError, never exceptions. */
+export async function callScribexTool(name: string, a: Json, ctx: ToolContext): Promise<ReturnType<typeof text>> {
+  const prefix = ctx.prefix ?? '';
+  if (prefix && !name.startsWith(prefix)) return text(`unknown tool '${name}'`, true);
+  const tool = name.slice(prefix.length), who = ctx.user, ns = ctx.diagrams;
+  const out = (t: string, isError = false) => text(renamed(t, prefix), isError);
+  const fmt = (o: unknown) => JSON.stringify(o, null, 1);
+  const owned = async (id: unknown): Promise<DiagramApi | null> => idOk(id) && (await stub(ns, id).owns(who)) ? stub(ns, id) : null;
+  try {
+    switch (tool) {
+      case 'diagram_check': {
+        const { doc, diagnostics } = parse(String(a.source ?? ''));
+        const scene = layout(doc);
+        const lines = diagnostics.map(d => `line ${d.line}: ${d.severity}: ${d.message}${d.hint ? ` (${d.hint})` : ''}`);
+        return out([...lines, report(doc, scene), ...(a.svg ? [renderSvg(scene)] : [])].join('\n'));
+      }
+      case 'diagram_create': {
+        const id = secret(); // 128 random bits
+        const r = await stub(ns, id).create(String(a.source ?? ''), who, a.title ? String(a.title) : undefined);
+        if ('error' in r) return out(String(r.error), true);
+        const diag = r.diagnostics.map(d => `line ${d.line}: ${d.severity}: ${d.message}${d.hint ? ` (${d.hint})` : ''}`);
+        // private by default: a view link that expires in an hour; diagram_share issues longer-lived ones
+        const sh = await stub(ns, id).share('link', 3600);
+        return out(`id: ${id}\nversion: ${r.version}\n${shareLinks(ctx.baseUrl, id, sh)}\n${r.report}${diag.length ? '\n' + diag.join('\n') : ''}`);
+      }
+      case 'diagram_patch': {
+        const s = await owned(a.id);
+        if (!s) return missing(a.id);
+        const r = await s.patch(String(a.patch ?? ''), a.message ? String(a.message) : undefined);
+        if (!r.ok || r.applied === undefined) return out(r.error ?? fmt(r.diagnostics), true);
+        return out(`version: ${r.version}\napplied:${appliedNote(String(a.patch ?? ''), r.applied)}\n${r.report}${r.problems?.length ? '\nproblems: ' + r.problems.join('; ') : ''}`);
+      }
+      case 'diagram_read': {
+        const s = await owned(a.id);
+        if (!s) return missing(a.id);
+        const r = await s.read(String(a.view ?? 'outline'), a.around as string[] | undefined, a.depth as number | undefined);
+        return out(`version: ${r.version}\n${r.source ?? r.outline}`);
+      }
+      case 'diagram_query': {
+        const s = await owned(a.id);
+        if (!s) return missing(a.id);
+        const { op, nodes, from, to, avoid, depth } = a;
+        const r = await s.query({ op, nodes, from, to, avoid, depth });
+        return r.error !== undefined ? out(String(r.error), true) : out(r.text!);
+      }
+      case 'diagram_history': {
+        const s = await owned(a.id);
+        return s ? out(fmt(await s.history(Number(a.limit ?? 50)))) : missing(a.id);
+      }
+      case 'diagram_at': {
+        const s = await owned(a.id);
+        if (!s) return missing(a.id);
+        const r = await s.at(String(a.key));
+        return out(`version: ${r.version}\n${r.source}\n# diff to current:\n${r.diffToHead}`);
+      }
+      case 'diagram_share': {
+        const s = await owned(a.id);
+        if (!s) return missing(a.id);
+        const action = String(a.action ?? 'link');
+        if (!['link', 'rotate', 'revoke'].includes(action)) return out('action must be link, rotate or revoke', true);
+        const ttl = a.ttl === undefined ? undefined : Number(a.ttl);
+        return out(shareLinks(ctx.baseUrl, a.id as string, await s.share(action, ttl)));
+      }
+    }
+  } catch (e) {
+    return text(`error: ${String((e as Error)?.message ?? e)}`, true);
+  }
+  return text(`unknown tool '${name}'`, true);
+}
+
+export const PROTOCOL = '2025-06-18';
+const INSTRUCTIONS = 'Diagrams as text with automatic layout. Create once, then edit with small patches (diagram_patch). Use diagram_query for impact, dependencies, routes and loops instead of tracing edges yourself, and diagram_read view=outline for an overview.';
+
+/** what initialize reports; override to name your own server */
+export interface ServerInfo { name: string; title?: string; version: string; websiteUrl?: string; icons?: { src: string; mimeType?: string; sizes?: string[] }[] }
+declare const __SCRIBEX_VERSION__: string | undefined;
+const defaultInfo: ServerInfo = { name: 'scribex', title: 'Scribex', version: typeof __SCRIBEX_VERSION__ === 'string' ? __SCRIBEX_VERSION__ : '0.0.0', websiteUrl: 'https://scribex.dev' };
+
+/** One MCP JSON-RPC message (stateless streamable HTTP). Returns the response, or null for notifications. */
+export async function scribexRpc(msg: Json, ctx: ToolContext, info: ServerInfo = defaultInfo): Promise<Json | null> {
+  const id = msg.id ?? null;
+  const ok = (result: unknown) => ({ jsonrpc: '2.0', id, result });
+  switch (msg.method) {
+    case 'initialize':
+      return ok({ protocolVersion: PROTOCOL, capabilities: { tools: {} }, serverInfo: info, instructions: renamed(INSTRUCTIONS, ctx.prefix ?? '') });
+    case 'ping': return ok({});
+    case 'tools/list': return ok({ tools: scribexTools(ctx) });
+    case 'tools/call': {
+      const p = (msg.params ?? {}) as Json;
+      return ok(await callScribexTool(String(p.name), (p.arguments ?? {}) as Json, ctx));
+    }
+  }
+  if (typeof msg.method === 'string' && msg.method.startsWith('notifications/')) return null;
+  return { jsonrpc: '2.0', id, error: { code: -32601, message: `method not found: ${String(msg.method)}` } };
+}
+
+// ---------------- adding the tools to an MCP server you already run ----------------
+
+/** The zod functions registerScribexTools uses (pass your own `z`, v3 or v4, so the versions match your server's). */
+export interface ZodLike {
+  string(): { describe(d: string): unknown; optional(): unknown };
+  number(): { optional(): unknown };
+  boolean(): { optional(): unknown };
+  array(item: unknown): { optional(): unknown };
+  enum(values: [string, ...string[]]): { optional(): unknown };
+}
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+interface McpServerLike { registerTool(name: string, config: { description?: string; inputSchema?: any }, cb: (args: any) => any): unknown }
+
+/** JSON Schema properties (the simple kinds the tools use) to a zod raw shape */
+function zodShape(z: ZodLike, schema: ToolDef['inputSchema']) {
+  const shape: Record<string, unknown> = {};
+  for (const [k, p] of Object.entries(schema.properties)) {
+    const base = p.enum ? z.enum(p.enum as [string, ...string[]]) : p.type === 'array' ? z.array(z.string()) : p.type === 'number' ? z.number() : p.type === 'boolean' ? z.boolean() : z.string();
+    shape[k] = schema.required?.includes(k) ? base : (base as { optional(): unknown }).optional();
+  }
+  return shape;
+}
+
+export interface RegisterOptions extends Omit<ToolContext, 'user'> {
+  /** who is calling, or a function that returns it per call (e.g. from your OAuth props) */
+  user: string | (() => string | Promise<string>);
+}
+
+/**
+ * Add the Scribex tools to an MCP server you already run: `registerScribexTools(server, z, { diagrams: env.DIAGRAMS,
+ * user, baseUrl })`. Works with @modelcontextprotocol/sdk's McpServer and Cloudflare's McpAgent (`this.server`).
+ */
+export function registerScribexTools(server: McpServerLike, z: ZodLike, opts: RegisterOptions): void {
+  for (const t of scribexTools(opts)) {
+    server.registerTool(t.name, { description: t.description, inputSchema: zodShape(z, t.inputSchema) }, async (args: Json) => {
+      const user = typeof opts.user === 'function' ? await opts.user() : opts.user;
+      return callScribexTool(t.name, args ?? {}, { ...opts, user });
+    });
+  }
+}
+
+// ---------------- a fetch handler: MCP endpoint, share links and the viewer ----------------
+
+/**
+ * Who a request is from, by `Authorization: Bearer <token>`. `tokens` is `name=token` pairs, comma separated (tokens
+ * shorter than 32 characters are ignored). Every token is compared in constant time. Returns the name, null for no
+ * or a wrong token, or 'unconfigured' when there are no usable tokens.
+ */
+export function bearerUser(req: Request, tokens: string | undefined): string | null | 'unconfigured' {
+  const pairs: [string, string][] = [];
+  for (const part of (tokens ?? '').split(',')) {
+    const i = part.indexOf('=');
+    if (i > 0) pairs.push([part.slice(0, i).trim(), part.slice(i + 1).trim()]);
+  }
+  const usable = pairs.filter(([n, t]) => /^[\w.@-]{1,64}$/.test(n) && t.length >= 32);
+  if (!usable.length) return 'unconfigured';
+  const got = req.headers.get('authorization') ?? '';
+  let who: string | null = null;
+  for (const [n, t] of usable) if (same(got, `Bearer ${t}`) && who === null) who = n;
+  return who;
+}
+
+const isLocal = (req: Request) => ['localhost', '127.0.0.1', '[::1]'].includes(new URL(req.url).hostname);
+
+export interface ScribexOptions<E> {
+  /** your Durable Object binding, e.g. `env => env.DIAGRAMS` */
+  diagrams: (env: E) => DiagramNamespace;
+  /**
+   * Who is calling /mcp. Return the user's name, null to answer 401, or a Response to answer with (a 429 from your rate
+   * limiter, say). Default: bearer tokens from the SCRIBEX_TOKENS secret (`name=token,name2=token2`); with none set,
+   * only localhost is served (as user "local").
+   */
+  user?: (req: Request, env: E) => Awaitable<string | null | Response>;
+  /** path prefix everything is served under, e.g. "/scribex" (default: the root) */
+  basePath?: string;
+  /** public base URL for links (your domain). Default: the request's origin plus basePath. */
+  baseUrl?: string;
+  /** serve the MCP endpoint at basePath + "/mcp" (default true; turn off when you add the tools to your own server) */
+  mcp?: boolean;
+  /** serve /d/ID.html, the replay viewer, and its scripts (default true) */
+  viewer?: boolean;
+  /** URL of the <scribex-diagram> script for the viewer (default: served by this handler at basePath + "/scribex-web.js") */
+  webScript?: string;
+  prefix?: string;
+  info?: ServerInfo;
+  /** largest /mcp request body accepted, in bytes (default 512 KB) */
+  maxBody?: number;
+}
+
+/** headers for read-only views: capability URLs must not leak through referrers, indexes or shared caches */
+export const VIEW_HEADERS = {
+  'cache-control': 'private, no-cache',
+  'referrer-policy': 'no-referrer',
+  'x-robots-tag': 'noindex, nofollow',
+  'x-content-type-options': 'nosniff',
+  'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox",
+  'access-control-allow-origin': '*', // no cookies are involved: the link itself is the credential
+};
+const TYPES: Record<string, string> = {
+  svg: 'image/svg+xml; charset=utf-8', excalidraw: 'application/json; charset=utf-8',
+  'scene.json': 'application/json; charset=utf-8', 'log.json': 'application/json; charset=utf-8',
+};
+
+// The npm build embeds the <scribex-diagram> bundle here; without it the viewer loads it from a CDN.
+declare const __SCRIBEX_WEB__: string | undefined;
+declare const __SCRIBEX_WEB_VERSION__: string | undefined;
+const embeddedWeb = typeof __SCRIBEX_WEB__ === 'string' ? __SCRIBEX_WEB__ : undefined;
+const cdnWeb = `https://cdn.jsdelivr.net/npm/scribex-web@${typeof __SCRIBEX_WEB_VERSION__ === 'string' ? __SCRIBEX_WEB_VERSION__ : '0.1'}/dist/scribex-web.js`;
+
+/**
+ * Scribex as a fetch handler on your own Worker, account and domain. Returns null for paths that are not Scribex's,
+ * so it can sit in front of (or behind) your own routes:
+ *
+ *   const scribex = createScribex<Env>({ diagrams: env => env.DIAGRAMS });
+ *   export default { fetch: async (req, env) => (await scribex.fetch(req, env)) ?? new Response('not found', { status: 404 }) };
+ */
+export function createScribex<E>(opts: ScribexOptions<E>) {
+  const base = (opts.basePath ?? '').replace(/\/+$/, '');
+  const maxBody = opts.maxBody ?? 512 * 1024;
+  const viewer = opts.viewer !== false;
+  const webPath = `${base}/scribex-web.js`, replayPath = `${base}/replay.js`;
+  const web = opts.webScript ?? (embeddedWeb ? webPath : cdnWeb);
+  const webOrigin = /^https?:/.test(web) ? new URL(web).origin : '';
+  const viewerCsp = `default-src 'none'; script-src 'self'${webOrigin ? ' ' + webOrigin : ''}; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors *`;
+  let page: string | undefined;
+  const user = async (req: Request, env: E): Promise<string | null | Response> => {
+    if (opts.user) return opts.user(req, env);
+    const e = env as { SCRIBEX_TOKENS?: string; SCRIBEX_TOKEN?: string };
+    const who = bearerUser(req, [e.SCRIBEX_TOKENS, e.SCRIBEX_TOKEN && `owner=${e.SCRIBEX_TOKEN}`].filter(Boolean).join(','));
+    if (who !== 'unconfigured') return who;
+    return isLocal(req) ? 'local' : new Response('server not configured: set the SCRIBEX_TOKENS secret', { status: 503 });
+  };
+  const ctxFor = (req: Request, env: E, who: string): ToolContext =>
+    ({ diagrams: opts.diagrams(env), user: who, baseUrl: opts.baseUrl ?? new URL(req.url).origin + base, prefix: opts.prefix });
+
+  return {
+    /** the context for callScribexTool and scribexRpc, if you route MCP yourself */
+    context: ctxFor,
+    async fetch(req: Request, env: E): Promise<Response | null> {
+      const url = new URL(req.url);
+      const p = url.pathname;
+      if (base && p !== base && !p.startsWith(base + '/')) return null;
+      const rest = p.slice(base.length);
+
+      if (rest === '/mcp' && opts.mcp !== false) {
+        if (req.method !== 'POST') return new Response('POST JSON-RPC here', { status: 405, headers: { allow: 'POST' } });
+        const who = await user(req, env);
+        if (who instanceof Response) return who;
+        if (!who) return new Response('unauthorized', { status: 401, headers: { 'www-authenticate': 'Bearer' } });
+        if (Number(req.headers.get('content-length') ?? 0) > maxBody) return new Response('request too large', { status: 413 });
+        let body: unknown;
+        try {
+          const raw = await req.text();
+          if (raw.length > maxBody) return new Response('request too large', { status: 413 });
+          body = JSON.parse(raw);
+        } catch { return Response.json({ jsonrpc: '2.0', id: null, error: { code: -32700, message: 'parse error' } }, { status: 400 }); }
+        if (Array.isArray(body) && body.length > 20) return new Response('too many messages in one batch', { status: 413 });
+        const ctx = ctxFor(req, env, who);
+        const msgs = Array.isArray(body) ? body : [body];
+        const out = (await Promise.all(msgs.map(m => scribexRpc(m as Json, ctx, opts.info)))).filter(Boolean);
+        if (!out.length) return new Response(null, { status: 202 });
+        return Response.json(Array.isArray(body) ? out : out[0]);
+      }
+
+      if (req.method !== 'GET' && req.method !== 'HEAD') return null;
+      const m = /^\/d\/([\w-]{16,64})\.(svg|excalidraw|scene\.json|log\.json)$/.exec(rest);
+      if (m) {
+        const q = url.searchParams;
+        // the owner can also read with their own credentials (no link needed)
+        let who: string | undefined;
+        if (req.headers.has('authorization')) { const u = await user(req, env); if (typeof u === 'string') who = u; }
+        const body = await stub(opts.diagrams(env), m[1]).view(m[2], { k: q.get('k') ?? undefined, exp: q.get('exp') ?? undefined, sig: q.get('sig') ?? undefined, who },
+          q.get('theme') ?? undefined, q.get('at') ?? undefined, q.get('compare') === '1');
+        // wrong key, expired link, revoked link and missing diagram are indistinguishable
+        if (!body) return new Response('not found', { status: 404, headers: VIEW_HEADERS });
+        return new Response(req.method === 'HEAD' ? null : body, { headers: { ...VIEW_HEADERS, 'content-type': TYPES[m[2]] } });
+      }
+      if (!viewer) return null;
+      const js = { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'public, max-age=300', 'x-content-type-options': 'nosniff' };
+      if (/^\/d\/[\w-]{16,64}\.html$/.test(rest)) {
+        return new Response(req.method === 'HEAD' ? null : (page ??= viewerPage(web, replayPath)), {
+          headers: { 'content-type': 'text/html; charset=utf-8', 'content-security-policy': viewerCsp, 'cache-control': 'no-cache',
+            'referrer-policy': 'no-referrer', 'x-robots-tag': 'noindex, nofollow', 'x-content-type-options': 'nosniff' },
+        });
+      }
+      if (rest === '/replay.js') return new Response(req.method === 'HEAD' ? null : replayScript, { headers: js });
+      if (p === webPath && embeddedWeb && !opts.webScript) return new Response(req.method === 'HEAD' ? null : embeddedWeb, { headers: { ...js, 'access-control-allow-origin': '*' } });
+      return null;
+    },
+  };
+}

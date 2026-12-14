@@ -50,6 +50,25 @@ export function replayPage(brand: string, styles: string) {
 <script type="module" src="/scribex-web.js"></script><script type="module" src="/replay.js"></script></body></html>`;
 }
 
+const escAttr = (s: string) => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+
+/**
+ * The viewer page a self-hosted Worker serves at /d/ID.html: the same player, with no site around it. `web` and
+ * `replay` are the URLs of the <scribex-diagram> script and the player script.
+ */
+export function viewerPage(web: string, replay: string) {
+  return `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer">
+<title>Diagram history</title>
+<style>:root{color-scheme:dark;--ink:#f7f7ff;--accent:#bcadff;--muted:#aaaabc;--rule:#282833;--mono:ui-monospace,'SFMono-Regular',Consolas,monospace}
+*{box-sizing:border-box}body{margin:0;font:16px/1.6 system-ui,Arial,sans-serif;color:var(--ink);background:#08090e}
+main{max-width:1100px;margin:0 auto;padding:24px 20px 64px}.replay{margin-top:0}
+${replayStyles}</style></head>
+<body><main>${player()}</main>
+<script type="module" src="${escAttr(web)}"></script><script type="module" src="${escAttr(replay)}"></script></body></html>`;
+}
+
 /** Client script for every .replay block on a page. */
 export const replayScript = `const boxes = document.querySelectorAll('[data-replay]');
 for (const box of boxes) setup(box);
