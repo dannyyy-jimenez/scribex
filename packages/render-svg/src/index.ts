@@ -274,7 +274,7 @@ const capLines = (s: Scene) => s.changes ? s.changes.reduce((n, c) => n + c.line
 
 /** Styles for the goal line and contract panel, added only to diagrams that draw them. */
 export const codeCss = (t: Theme) =>
-  `.gl{font-weight:600}.ct-t{fill:${t.text};font-size:14px;font-weight:600}.ct-s{fill:${t.sub};font-size:12px}.ct-k{fill:${t.sub};font-size:12px;font-weight:600}.ct-r{fill:none;stroke:${t.frame.stroke};stroke-opacity:.6}.ct-hl{fill:${t.roles.api.fill};opacity:0}`;
+  `.gl{font-weight:600}.ct-t{fill:${t.text};font-size:14px;font-weight:600}.ct-s{fill:${t.sub};font-size:12px}.ct-x{fill-opacity:.55}.ct-k{fill:${t.sub};font-size:12px;font-weight:600}.ct-r{fill:none;stroke:${t.frame.stroke};stroke-opacity:.6}.ct-hl{fill:${t.roles.api.fill};opacity:0}`;
 
 /** The contract panel of a code diagram. With `steps`, each row carries the data-step of its message. */
 export function contractTable(scene: Scene, stepOf?: Map<string, number>): string {
@@ -286,7 +286,7 @@ export function contractTable(scene: Scene, stepOf?: Map<string, number>): strin
   let y = 44, body = '';
   if (c.files.length) {
     y += 12;
-    for (const f of c.files) { y += 21; body += t(f.change[0].toUpperCase() + f.change.slice(1), 'ct-s', 16, y - 5) + t(f.path, 'ct-s', indent, y - 5); }
+    for (const f of c.files) { y += 21; const k = f.change === 'existing' ? 'ct-s ct-x' : 'ct-s'; body += t(f.change[0].toUpperCase() + f.change.slice(1), k, 16, y - 5) + t(f.path, k, indent, y - 5); }
     y += 6;
   }
   for (const r of c.rows) {
@@ -306,7 +306,7 @@ export function contractTable(scene: Scene, stepOf?: Map<string, number>): strin
     const hl = `<rect class="ct-hl" x="1" y="${n1(top + 1)}" width="${width - 2}" height="${n1(y - top - 1)}"/>`;
     body += `<g data-contract="${esc(r.ref)}"${step ? ` data-step="${step}"` : ''}>${hl}${row}</g>`;
   }
-  body += rule(y) + t('Key', 'ct-t', 16, y + 26) + t('Solid = call · Dashed = reply', 'ct-s', indent, y + 25) + t('Match message IDs to methods and tests.', 'ct-s', indent, y + 43);
+  body += rule(y) + t('Key', 'ct-t', 16, y + 26) + t('Solid = call · Dashed = reply' + (scene.nodes.some(n => n.style?.dashed && n.style.role === 'external') ? ' · Grey dashed box = unchanged' : ''), 'ct-s', indent, y + 25) + t('Match message IDs to methods and tests.', 'ct-s', indent, y + 43);
   y += 60;
   return `<g transform="translate(${c.x} ${c.y})"><rect class="ct-r" width="${width}" height="${y}" rx="8"/>` +
     t(c.files.length ? 'Files, methods and tests' : 'Methods and tests', 'ti', 16, 28) + body + '</g>';

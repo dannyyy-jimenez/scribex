@@ -122,7 +122,9 @@ A sequence diagram can bind each message to code: `ref=M1`, `signature="…"`, `
 `file=src/api/holds.ts`, `change=new|edited|existing`, `method=…` and `vars=…`. Add `consumers: <participant>` for
 who starts the interaction and `goal: …` for the intent. The diagram then draws a *Files, methods and tests* panel
 beside the sequence, one row per message under the same ref, and the step player highlights the row of the
-current message. The parser rejects duplicate refs, absolute paths and a file marked both new and edited.
+current message. A call's file belongs to the participant it calls and a reply's to the participant that answers;
+a participant whose files are all `change=existing` is drawn grey and dashed, so the code that changes stands out.
+The parser rejects duplicate refs, absolute paths and a file marked both new and edited.
 See [`examples/inventory-hold.dgm`](examples/inventory-hold.dgm).
 
 ![code diagram](docs/inventory-hold.png)

@@ -30,3 +30,18 @@ it('rejects bad bindings with a readable error', () => {
   expect(bad('a -> b: x [file=src/a.ts, change=moved]')).toThrow(/new, edited or existing/);
   expect(() => coding(parse('consumers: a\na: A\nb: B\na -> b').doc)).toThrow(/type: sequence/);
 });
+
+it('marks participants whose files are all existing as unchanged', () => {
+  const doc = parse(`type: sequence
+a: App
+b: Service
+c: Store
+d: Mail
+a -> b: call [file=src/b.ts, change=edited]
+b -> c: read [file=src/c.ts, change=existing]
+c -.-> b: rows [file=src/c.ts, change=existing]
+b -.-> a: done [file=src/b.ts, change=edited]
+b -> d: send`).doc;
+  // a has no files of its own, b changes, c only reads, d is not bound to code
+  expect(coding(doc)!.unchanged).toEqual(['c']);
+});
