@@ -182,15 +182,16 @@ const patch = `@base 2e753j38hvm
 + api -> queue: enqueue
 - api -> pay`;
 
-const cli = `bunx scribex render checkout.dgm -o checkout.svg
-bunx scribex render checkout.dgm --mermaid
-bunx scribex diff old.dgm new.dgm
-bunx scribex query checkout.dgm impact db
+const cli = `bunx --bun scribex render checkout.dgm -o checkout.svg
+bunx --bun scribex render checkout.dgm --mermaid
+bunx --bun scribex diff old.dgm new.dgm
+bunx --bun scribex query checkout.dgm impact db
 
 # PNG needs one optional dependency
 bun add scribex @resvg/resvg-js
-bunx scribex render checkout.dgm -o checkout.png --theme dark
+bunx --bun scribex render checkout.dgm -o checkout.png --theme dark
 
+# --bun runs it on Bun (faster start); without it bunx starts Node. Same output either way.
 # npm works too: npx scribex …, npm install scribex @resvg/resvg-js`;
 
 const library = `import { parse, layout, renderSvg, diffText } from 'scribex';
