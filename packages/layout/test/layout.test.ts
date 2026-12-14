@@ -205,6 +205,70 @@ describe('notes, frames, highlight and focus', () => {
     }), { numRuns: 60 });
   });
 
+  // what a placed note covers: boxes, arrows, arrow labels, group borders and group titles
+  const noteCovers = (s: ReturnType<typeof layout>) => {
+    const hitR = (a: { x: number; y: number; w: number; h: number }, b: { x: number; y: number; w: number; h: number }, p = 0) =>
+      a.x < b.x + b.w + p && b.x < a.x + a.w + p && a.y < b.y + b.h + p && b.y < a.y + a.h + p;
+    const within = (a: typeof s.nodes[0], b: typeof s.groups[0]) => a.x >= b.x && a.y >= b.y && a.x + a.w <= b.x + b.w && a.y + a.h <= b.y + b.h;
+    const out: string[] = [];
+    for (const n of s.nodes.filter(n => n.shape === 'note')) {
+      for (const m of s.nodes) if (m !== n && hitR(n, m)) out.push(`${n.id} covers ${m.id}`);
+      for (const e of s.edges) {
+        if (e.style?.pinline) continue;
+        if (e.label && hitR(n, e.label)) out.push(`${n.id} covers the label of ${e.id}`);
+        for (let i = 0; i + 3 < e.points.length; i += 2) {
+          const [x0, y0, x1, y1] = e.points.slice(i, i + 4);
+          if (hitR(n, { x: Math.min(x0, x1), y: Math.min(y0, y1), w: Math.abs(x1 - x0), h: Math.abs(y1 - y0) }, 2)) { out.push(`${n.id} covers ${e.id}`); break; }
+        }
+      }
+      for (const g of s.groups) {
+        if (!within(n, g) && hitR(n, g)) out.push(`${n.id} crosses the border of ${g.id}`);
+        if (hitR(n, { x: g.x, y: g.y, w: g.w, h: 26 })) out.push(`${n.id} covers the title of ${g.id}`);
+      }
+    }
+    return out;
+  };
+
+  it('never puts a note on a box, an arrow, an arrow label, a group border or a group title', () => {
+    fc.assert(fc.property(
+      fc.integer({ min: 2, max: 10 }), fc.constantFrom('right', 'down'),
+      fc.array(fc.tuple(fc.nat(), fc.nat(), fc.boolean()), { maxLength: 14 }), fc.array(fc.nat(), { maxLength: 10 }),
+      fc.array(fc.tuple(fc.nat(), fc.integer({ min: 0, max: 3 })), { minLength: 1, maxLength: 3 }),
+      (n, dir, es, groupOf, pins) => {
+        let src = `direction: ${dir}\n`;
+        const members = new Map<number, number[]>();
+        for (let i = 0; i < n; i++) {
+          const g = (groupOf[i] ?? 0) % 3;
+          if (g) members.set(g, [...(members.get(g) ?? []), i]); else src += `n${i}: Step ${i}\n`;
+        }
+        for (const [g, ids] of members) src += `group g${g}: Lane ${g} {\n${ids.map(i => `  n${i}: Step ${i}\n`).join('')}}\n`;
+        for (const [a, b, label] of es) if (a % n !== b % n) src += `n${a % n} -> n${b % n}${label ? ': because' : ''}\n`;
+        pins.forEach(([p, len], k) => { src += `note k${k} on n${p % n}: ${'remember this detail '.repeat(len + 1)}${k}\n`; });
+        const s = layout(parse(src).doc);
+        expect(s.nodes.filter(nd => nd.shape === 'note')).toHaveLength(pins.length);
+        expect(noteCovers(s)).toEqual([]);
+        // making room for notes never makes boxes or groups overlap
+        const q = quality({ ...s, nodes: s.nodes.filter(nd => nd.shape !== 'note'), edges: s.edges.filter(e => !e.style?.pinline) }, membershipOf(parse(src).doc));
+        expect([q.nodeOverlaps, q.groupViolations]).toEqual([0, 0]);
+      }), { numRuns: 150 });
+  }, 60_000);
+
+  it('places the slice-flow notes inside their lane and beside the legend, covering nothing', () => {
+    const lanes = 'group like: Like {\n' + [1, 2, 3, 4, 5, 6].map(i => `  l${i}: CP${i} · step ${i}\n`).join('') + [1, 2, 3, 4, 5].map(i => `  l${i} -> l${i + 1}\n`).join('') + '}\n' +
+      'group legend: Legend {\n  k1: Client [api]\n  k2: Server [compute]\n  k3: Store [data]\n}\n';
+    for (const dir of ['right', 'down']) {
+      const s = layout(parse(`direction: ${dir}\n${lanes}note on l3: CP1 to CP6 run in one transaction per like, retried on conflict\nnote on k1: Client steps run in the app`).doc);
+      expect(noteCovers(s)).toEqual([]);
+      const [cp, sw] = s.nodes.filter(n => n.shape === 'note');
+      const like = s.groups.find(g => g.id === 'like')!, legend = s.groups.find(g => g.id === 'legend')!;
+      expect(cp.x >= like.x && cp.x + cp.w <= like.x + like.w && cp.y >= like.y && cp.y + cp.h <= like.y + like.h).toBe(true);
+      // the legend note sits next to its swatch, level with it
+      const k1 = s.nodes.find(n => n.id === 'k1')!;
+      expect(Math.abs(sw.y + sw.h / 2 - (k1.y + k1.h / 2)) < 40 || Math.abs(sw.x + sw.w / 2 - (k1.x + k1.w / 2)) < 40).toBe(true);
+      expect(legend.w).toBeGreaterThan(0);
+    }
+  });
+
   it('carries highlight and focus into the scene', () => {
     const s = layout(parse('focus: b\ngroup g: G [highlight] {\n  a: A\n}\nb: B [highlight]\na -> b [highlight]\n').doc);
     expect(s.focus).toEqual(['b']);

@@ -156,7 +156,7 @@ function layoutKind(kinds: Kinds, doc: Doc, opts: LayoutOptions): Scene {
   for (const [id, e] of core.edges) if (!core.nodes.has(e.from) || !core.nodes.has(e.to)) core.edges.delete(id);
   const t0 = now();
   const scene = layoutFlow(core, opts);
-  placeNotes(scene, notes);
+  placeNotes(scene, notes, (opts.direction ?? doc.meta.direction) || 'down');
   scene.stats.ms = Math.round((now() - t0) * 100) / 100;
   return scene;
 }
