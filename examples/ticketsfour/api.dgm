@@ -1,0 +1,22 @@
+intent: cancelled-events
+task: api
+repo: api
+covers: S1, S2, S4, S6
+owns: tests/test_cancelled_events.py
+check: pytest tests/test_cancelled_events.py
+title: Cancel an event and keep it out of Upcoming
+goal: Cancelling keeps the event and its tickets. Listings gain a status field and lose none, so older apps keep working.
+type: sequence
+consumers: organizer, client
+
+organizer: Organizer | dashboard [external]
+client: Web and mobile | any version [external]
+events: Events | app/events [api]
+
+organizer -> events: POST /events/{id}/cancel [ref=M1, signature="cancel_event(event_id: UUID, by: User) -> Event", types="Event.status: Literal['scheduled', 'cancelled']. Only the event's organizer may cancel.", tests="organizer cancels: status cancelled, tickets kept · another user gets 403 · cancelling twice changes nothing", file="app/events/service.py", change=edited, method="cancel_event", vars="event_id, by"]
+events -> events: publish event.cancelled after commit [file="app/events/service.py", change=edited, method="cancel_event", vars="event"]
+events -.-> organizer: 200 · cancelled event [file="app/events/service.py", change=edited, method="cancel_event", vars="event"]
+client -> events: GET /events?upcoming=1 [signature="list_upcoming(now: datetime) -> list[EventOut]", types="EventOut adds status and removes nothing.", tests="a cancelled event is not upcoming · every old field is still sent", file="app/events/routes.py", change=edited, method="list_upcoming", vars="now"]
+events -.-> client: events with status [file="app/events/schemas.py", change=edited, method="EventOut", vars="status"]
+client -> events: GET /me/tickets [signature="my_tickets(user: User) -> list[TicketOut]", types="TicketOut adds event_status.", tests="a cancelled event's ticket says cancelled", file="app/tickets/routes.py", change=edited, method="my_tickets", vars="user"]
+events -.-> client: tickets with event_status [file="app/tickets/schemas.py", change=edited, method="TicketOut", vars="event_status"]

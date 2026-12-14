@@ -1,4 +1,4 @@
-// Landing section: an intent split for parallel agents. A spec (the high-level design) and three task diagrams
+// Landing section: an intent split for parallel agents. A spec (the high-level design) and four task diagrams
 // (the low-level plans) share one intent key; the real planner, the code diagram_plan runs, checks the split, groups
 // it into waves and draws the plan. Each task in the plan opens its own plan with the step player. Every reply and
 // every refusal on the page is computed at build time from these sources, never written by hand.
@@ -6,93 +6,126 @@ import { coding, parse, planIntent, planSource, planText, PlanError, print, type
 import { layout } from '@scribex/layout';
 import { renderSvg, esc } from '@scribex/render-svg';
 
-/** examples/intent/*.dgm, verbatim (a test keeps them equal) */
+/**
+ * examples/ticketsfour/*.dgm, verbatim (a test keeps them equal): a TicketsFour change across its API, web and mobile
+ * repositories. The design is illustrative; the file names are examples, not TicketsFour's source.
+ */
 export const intentSources: Record<string, string> = {
-  spec: `intent: CHK-42
-title: Discounts at checkout
-goal: A shopper can pay with a promo code and a gift card together, and the receipt shows each one.
+  spec: `intent: cancelled-events
+title: TicketsFour · cancelled events leave Upcoming
+goal: When an organizer cancels, fans stop seeing the event as upcoming on web and mobile, their tickets say Cancelled, and every holder is emailed. Older apps keep working.
 type: sequence
 
-shopper: Shopper | checkout page [external]
-cart: Cart | existing checkout [compute]
-promo: Promo codes | new [compute]
-gift: Gift cards | new [compute]
-orders: Orders | existing [storage]
-receipt: Receipt | new [compute]
+organizer: Organizer | dashboard [external]
+fan: Fan | web or app [external]
+api: Events API | Python [api]
+web: Web | Next.js [compute]
+app: Mobile | Expo [compute]
+mail: Email | provider [infra]
 
-shopper -> cart: enter a promo code
-cart -> promo: apply the code to the subtotal [step=S1]
-promo -.-> cart: discount, or none if expired [step=S2]
-shopper -> cart: pay with a gift card
-cart -> gift: redeem up to the amount due [step=S3]
-gift -.-> cart: amount used, balance left [step=S4]
-cart -> orders: place the order
-orders -> receipt: itemise the order [step=S5]
-receipt -.-> shopper: promo and gift card on separate lines [step=S6]
+organizer -> api: cancel the event [step=S1]
+api -> api: keep the event and its tickets, mark it cancelled [step=S2]
+api -> mail: tell every ticket holder [step=S3]
+fan -> web: open upcoming events
+web -> api: GET /events?upcoming=1
+api -.-> web: upcoming without cancelled events, each with status [step=S4]
+web -.-> fan: list without it, Cancelled on its page [step=S5]
+fan -> app: open My tickets
+app -> api: GET /me/tickets
+api -.-> app: tickets with event status [step=S6]
+app -.-> fan: Cancelled badge and refund note [step=S7]
 `,
-  promo: `intent: CHK-42
-task: promo
-owns: test/promo.test.ts
-check: pnpm test promo
-covers: S1, S2
-title: Apply a promo code
-goal: A valid code takes its percentage off the merchandise subtotal; an expired or unknown code changes nothing.
+  api: `intent: cancelled-events
+task: api
+repo: api
+covers: S1, S2, S4, S6
+owns: tests/test_cancelled_events.py
+check: pytest tests/test_cancelled_events.py
+title: Cancel an event and keep it out of Upcoming
+goal: Cancelling keeps the event and its tickets. Listings gain a status field and lose none, so older apps keep working.
 type: sequence
-consumers: cart
+consumers: organizer, client
 
-cart: Cart | checkout page [external]
-promo: Promo | src/promo.ts [compute]
-codes: Codes | promo table [storage]
+organizer: Organizer | dashboard [external]
+client: Web and mobile | any version [external]
+events: Events | app/events [api]
 
-cart -> promo: apply(code, subtotal) [ref=M1, signature="applyPromo(code: string, subtotal: Cents): Discount", types="Discount = {code, cents}. Cents is a whole number.", tests="SAVE10 on 5,000 gives 500 · expired gives 0 · unknown gives 0", file="src/promo.ts", change=new, method="applyPromo", vars="code, subtotal"]
-promo -> codes: find(code) [file="src/codes.ts", change=existing, method="findCode", vars="code"]
-codes -.-> promo: percent, expires [file="src/codes.ts", change=existing, method="findCode", vars="percent, expires"]
-promo -.-> cart: discount [file="src/promo.ts", change=new, method="applyPromo", vars="cents"]
+organizer -> events: POST /events/{id}/cancel [ref=M1, signature="cancel_event(event_id: UUID, by: User) -> Event", types="Event.status: Literal['scheduled', 'cancelled']. Only the event's organizer may cancel.", tests="organizer cancels: status cancelled, tickets kept · another user gets 403 · cancelling twice changes nothing", file="app/events/service.py", change=edited, method="cancel_event", vars="event_id, by"]
+events -> events: publish event.cancelled after commit [file="app/events/service.py", change=edited, method="cancel_event", vars="event"]
+events -.-> organizer: 200 · cancelled event [file="app/events/service.py", change=edited, method="cancel_event", vars="event"]
+client -> events: GET /events?upcoming=1 [signature="list_upcoming(now: datetime) -> list[EventOut]", types="EventOut adds status and removes nothing.", tests="a cancelled event is not upcoming · every old field is still sent", file="app/events/routes.py", change=edited, method="list_upcoming", vars="now"]
+events -.-> client: events with status [file="app/events/schemas.py", change=edited, method="EventOut", vars="status"]
+client -> events: GET /me/tickets [signature="my_tickets(user: User) -> list[TicketOut]", types="TicketOut adds event_status.", tests="a cancelled event's ticket says cancelled", file="app/tickets/routes.py", change=edited, method="my_tickets", vars="user"]
+events -.-> client: tickets with event_status [file="app/tickets/schemas.py", change=edited, method="TicketOut", vars="event_status"]
 `,
-  gift: `intent: CHK-42
-task: gift
-owns: test/gift.test.ts
-check: pnpm test gift
-covers: S3, S4
-title: Redeem a gift card
-goal: Use the card balance up to the amount due and keep the rest on the card.
+  web: `intent: cancelled-events
+task: web
+repo: web
+covers: S5
+owns: src/lib/events.test.ts
+check: pnpm test events
+title: Hide cancelled events on the web
+goal: Upcoming leaves cancelled events out and the event page says Cancelled. A server without status still works.
 type: sequence
-consumers: cart, receipt
+consumers: fan
 
-cart: Cart | checkout page [external]
-receipt: Receipt | itemised lines [external]
-gift: Gift cards | src/gift.ts [compute]
-ledger: Ledger | card balances [storage]
+fan: Fan | browser [external]
+page: Upcoming | src/app/events/page.tsx [compute]
+lib: Events client | src/lib/events.ts [compute]
+api: Events API | GET /events [api]
 
-cart -> gift: redeem(card, due) [ref=M1, signature="redeemGift(card: string, due: Cents): Redemption", types="Redemption = {card, cents, left}.", tests="balance 3,000 on 5,000 due uses 3,000 · balance 8,000 leaves 3,000 · empty card uses 0", file="src/gift.ts", change=new, method="redeemGift", vars="card, due"]
-gift -> ledger: debit(card, cents) [file="src/ledger.ts", change=existing, method="debit", vars="card, cents"]
-ledger -.-> gift: left [file="src/ledger.ts", change=existing, method="debit", vars="left"]
-gift -.-> cart: redemption [file="src/gift.ts", change=new, method="redeemGift", vars="cents, left"]
-receipt -> gift: line(redemption) [signature="giftLine(r: Redemption): Line", types="Line = {label, cents}. Pure: formats a recorded redemption and charges nothing.", tests="3,000 used gives Gift card -30.00 · 0 used gives no line", file="src/gift.ts", change=new, method="giftLine", vars="r"]
-gift -.-> receipt: line [file="src/gift.ts", change=new, method="giftLine", vars="label, cents"]
+fan -> page: open Upcoming [ref=M1, signature="UpcomingPage(): Promise<JSX.Element>", tests="a cancelled event is not listed · an empty list says No upcoming events", file="src/app/events/page.tsx", change=edited, method="UpcomingPage", vars="events"]
+page -> lib: upcoming() [signature="upcoming(): Promise<EventView[]>", types="EventView.status: 'scheduled' | 'cancelled'. A missing status means scheduled (older server).", tests="missing status reads as scheduled · cancelled is dropped even if the server sends it", file="src/lib/events.ts", change=edited, method="upcoming", vars="res"]
+lib -> api: GET /events?upcoming=1 [file="src/lib/events.ts", change=edited, method="upcoming", vars="url"]
+api -.-> lib: events with status [file="src/lib/events.ts", change=edited, method="toView", vars="status"]
+lib -.-> page: scheduled events only [file="src/lib/events.ts", change=edited, method="upcoming", vars="events"]
+page -.-> fan: list, Cancelled on the event page [signature="EventStatus({status}): JSX.Element | null", file="src/components/EventStatus.tsx", change=new, method="EventStatus", vars="status"]
 `,
-  receipt: `intent: CHK-42
-task: receipt
-needs: promo, gift
-owns: test/receipt.test.ts
-check: pnpm test receipt
-covers: S5, S6
-title: Itemise the receipt
-goal: The receipt lists the promo discount and the gift card amount as separate lines, and the total matches the charge.
+  mobile: `intent: cancelled-events
+task: mobile
+repo: mobile
+covers: S7
+owns: src/tickets/__tests__/status.test.ts
+check: npm test -- status
+title: Show cancelled tickets in the app
+goal: My tickets marks a cancelled event's tickets with a badge and the refund note. An older server without status still works.
 type: sequence
-consumers: orders
+consumers: fan
 
-orders: Orders | order placed [external]
-receipt: Receipt | src/receipt.ts [compute]
-promo: Promo | src/promo.ts [compute]
-gift: Gift cards | src/gift.ts [compute]
+fan: Fan | iOS or Android [external]
+screen: My tickets | src/tickets/TicketsScreen.tsx [compute]
+hook: useTickets | src/tickets/useTickets.ts [compute]
+api: Events API | GET /me/tickets [api]
 
-orders -> receipt: render(order) [ref=M1, signature="renderReceipt(order: Order): Receipt", types="Receipt = {lines: Line[], total: Cents}. order.gift is the Redemption checkout recorded; the receipt never charges the card.", tests="promo and gift each get a line · total = subtotal - discount - gift", file="src/receipt.ts", change=new, method="renderReceipt", vars="order"]
-receipt -> promo: applyPromo(code, subtotal) [file="src/promo.ts", change=existing, method="applyPromo", vars="code, subtotal"]
-promo -.-> receipt: discount [file="src/promo.ts", change=existing, method="applyPromo", vars="cents"]
-receipt -> gift: giftLine(order.gift) [file="src/gift.ts", change=existing, method="giftLine", vars="gift"]
-gift -.-> receipt: line [file="src/gift.ts", change=existing, method="giftLine", vars="line"]
-receipt -.-> orders: receipt [file="src/receipt.ts", change=new, method="renderReceipt", vars="lines, total"]
+fan -> screen: open My tickets [ref=M1, signature="TicketsScreen(): JSX.Element", tests="a cancelled ticket shows the badge and refund note · a scheduled one shows neither", file="src/tickets/TicketsScreen.tsx", change=edited, method="TicketsScreen", vars="tickets"]
+screen -> hook: useTickets() [signature="useTickets(): { tickets: TicketView[]; refresh(): void }", types="TicketView.eventStatus is scheduled when the server omits it.", tests="missing event_status reads as scheduled · a stale refresh never overwrites a newer one", file="src/tickets/useTickets.ts", change=edited, method="useTickets", vars="tickets"]
+hook -> api: GET /me/tickets [file="src/tickets/useTickets.ts", change=edited, method="useTickets", vars="url"]
+api -.-> hook: tickets with event_status [file="src/tickets/useTickets.ts", change=edited, method="toTicketView", vars="eventStatus"]
+hook -.-> screen: tickets [file="src/tickets/useTickets.ts", change=edited, method="useTickets", vars="tickets"]
+screen -.-> fan: Cancelled badge, refund note [signature="CancelledBadge({refund}): JSX.Element", file="src/tickets/CancelledBadge.tsx", change=new, method="CancelledBadge", vars="refund"]
+`,
+  notify: `intent: cancelled-events
+task: notify
+repo: api
+needs: api
+covers: S3
+owns: tests/test_cancel_notice.py
+check: pytest tests/test_cancel_notice.py
+title: Email every ticket holder
+goal: Each holder of a cancelled event gets one email with the refund timeline. A retry never sends twice.
+type: sequence
+consumers: events
+
+events: Events | event.cancelled [api]
+notify: Notices | app/notify/cancelled.py [compute]
+tickets: Tickets | holders [storage]
+mail: Email | provider [infra]
+
+events -> notify: event.cancelled [file="app/events/service.py", change=existing, method="cancel_event", vars="event"]
+notify -> notify: send the notices [ref=M2, signature="notify_cancelled(event: Event) -> int", types="Returns how many emails were queued. Keyed by event and ticket, so a retry queues nothing new.", tests="3 holders get 3 emails · a retry queues 0 · a refunded ticket still gets the notice", file="app/notify/cancelled.py", change=new, method="notify_cancelled", vars="event"]
+notify -> tickets: holders(event_id) [file="app/tickets/queries.py", change=existing, method="holders", vars="event_id"]
+tickets -.-> notify: tickets with emails [file="app/tickets/queries.py", change=existing, method="holders", vars="tickets"]
+notify -> mail: Event cancelled · refund in 5–10 days [file="app/notify/cancelled.py", change=new, method="notify_cancelled", vars="ticket, email"]
 `,
 };
 
@@ -102,10 +135,14 @@ const items = (edit: (key: string, src: string) => string = (_, s) => s, keys = 
 // sequenceSteps also tags each node with data-part, which the page uses to open a task's plan
 const map = (source: string) => renderSvg(layout(parse(source).doc), { theme: 'dark', background: false, sequenceSteps: true });
 
-/** what the planner says about a broken split: its first problem, exactly as diagram_plan prints it */
-function refusal(edit: (key: string, src: string) => string, extra: Item[] = []): string {
-  try { planIntent([...items(edit), ...extra]); } catch (e) { if (e instanceof PlanError) return e.problems[0]; throw e; }
-  throw Error('the landing page expects this split to be refused');
+/** what the planner says about a broken split, exactly as diagram_plan prints it: the first problem, or the first that matches */
+function refusal(edit: (key: string, src: string) => string, pick?: RegExp, extra: Item[] = []): string {
+  try { planIntent([...items(edit), ...extra]); } catch (e) {
+    if (!(e instanceof PlanError)) throw e;
+    const found = pick ? e.problems.find(p => pick.test(p)) : e.problems[0];
+    if (found) return found;
+  }
+  throw Error('the landing page expects this split to be refused with ' + (pick ?? 'a problem'));
 }
 
 type Icon = (name: 'back' | 'play' | 'pause' | 'next' | 'code' | 'diagram') => string;
@@ -134,40 +171,42 @@ function design(key: string, label: string, icon: Icon, open: boolean): string {
 
 export function intentPlan(icon: Icon) {
   const start = planIntent(items());
-  const half = planIntent(items(), ['promo', 'gift']);
+  const half = planIntent(items(), start.waves[0]);
   const spec = start.spec!;
-  // a fourth agent's diagram that edits promo's file: the planner refuses until one needs the other
-  const banner = parse('intent: CHK-42\ntask: banner\nowns: src/promo.ts\ncheck: pnpm test banner\ncovers: S2\ntitle: Show the promo banner\nx: X').doc;
+  const swap = (key: string, from: string, to: string) => (k: string, src: string) => k === key ? src.replace(from, to) : src;
+  // a fifth agent's diagram that edits a file the api task also changes, in the same wave
+  const search = parse('intent: cancelled-events\ntask: search\nrepo: api\ncovers: S4\nowns: app/events/routes.py\ncheck: pytest tests/test_search.py\ntitle: Search events\nx: X').doc;
   const refused = [
-    ['A cycle', 'promo needs receipt, which needs promo', refusal((k, s) => k === 'promo' ? s.replace('task: promo\n', 'task: promo\nneeds: receipt\n') : s)],
-    ['A shared file', 'a banner task also edits src/promo.ts', refusal((k, s) => k === 'promo' ? s.replace('covers: S1, S2', 'covers: S1') : s, [{ doc: banner, ref: 'banner.dgm' }])],
-    ['A hidden dependency', 'receipt calls promo but only needs gift', refusal((k, s) => k === 'receipt' ? s.replace('needs: promo, gift', 'needs: gift') : s)],
-    ['A step nobody builds', 'receipt drops S6 from covers', refusal((k, s) => k === 'receipt' ? s.replace('covers: S5, S6', 'covers: S5') : s)],
-    ['A call nobody designs', 'receipt calls giftLines, gift designs giftLine', refusal((k, s) => k === 'receipt' ? s.replace('method="giftLine", vars="gift"', 'method="giftLines", vars="gift"') : s)],
-    ['No check', 'gift names no test of its own', refusal((k, s) => k === 'gift' ? s.replace('check: pnpm test gift\n', '') : s)],
+    ['A cycle', 'api waits for notify, which waits for api', refusal(swap('api', 'covers:', 'needs: notify\ncovers:'), /^cycle:/)],
+    ['A shared file', 'a search task also edits app/events/routes.py', refusal((_, s) => s, /could both change/, [{ doc: search, ref: 'search.dgm' }])],
+    ['A hidden dependency', 'notify hooks into cancel_event but no longer needs api', refusal(swap('notify', 'needs: api\n', ''), /^notify uses/)],
+    ['A step nobody builds', 'mobile drops S7, the Cancelled badge', refusal(swap('mobile', 'covers: S7', 'covers:'), /covered by no task/)],
+    ['A call nobody designs', 'notify hooks into cancel, the api designs cancel_event', refusal(swap('notify', 'method="cancel_event"', 'method="cancel"'), /calls cancel /)],
+    ['No check', 'web names no test of its own', refusal(swap('web', 'check: pnpm test events\n', ''), /no check/)],
   ];
   const states = [
     { label: 'Plan', svg: map(planSource(start)), reply: planText(start).split('\n\n')[0], ok: true },
     { label: 'Wave 1 passes', svg: map(planSource(half)), reply: planText(half).split('\n\n')[0], ok: true },
   ];
-  const loop = print(parse(`title: CHK-42 · refused
+  const loop = print(parse(`title: cancelled-events · refused
 direction: right
-promo: Apply a promo code | needs receipt [error]
-receipt: Itemise the receipt | needs promo [error]
-gift: Redeem a gift card | S3, S4 · 2 files [api]
-promo -> receipt
-receipt -> promo [error]
-gift -> receipt`).doc);
-  states.push({ label: 'Promo needs receipt', svg: map(loop), reply: `this split is not safe to hand to parallel agents yet (1 problem):\n- ${refused[0][2]}`, ok: false });
+api: Cancel an event | needs notify [error]
+notify: Email every ticket holder | needs api [error]
+web: Hide cancelled events on the web | web · S5 [api]
+mobile: Show cancelled tickets in the app | mobile · S7 [api]
+api -> notify
+notify -> api [error]`).doc);
+  states.push({ label: 'api waits for notify', svg: map(loop), reply: `this split is not safe to hand to parallel agents yet (1 problem):\n- ${refused[0][2]}`, ok: false });
 
   const byKey = new Map(start.tasks.map(t => [t.key, t]));
   const checkpoint = (key: string, title: string, detail: string, pressed: boolean) =>
     `<button data-open="${esc(key)}" aria-controls="plan-${esc(key)}" aria-pressed="${pressed}"><b>${esc(title)}</b><small>${esc(detail)}</small></button>`;
-  const steps = (ids: string[]) => ids.length > 1 ? `${ids[0]}–${ids[ids.length - 1]}` : ids.join('');
+  const steps = (ids: string[]) => ids.join(', ');
 
   return `<section class="block" id="plan"><div class="eyebrow">03 / Plan · Built for parallel agents</div>
 <h2>One intent, <em>many agents</em></h2>
 <p class="lead">Scribex is built to split work so as many agents as possible can build at once. Draw the intent once as a spec, then give each task its own plan: the files only it changes, the check that proves it works on its own, and the spec steps it delivers. <code>diagram_plan</code> refuses any split where agents could collide, and returns the waves to hand out.</p>
+<p class="lead">Here, a TicketsFour bug fixed across its Python API, Next.js site and Expo app: a cancelled event still showed as upcoming. Three agents start at once, one per repository, and a fourth follows once the API lands. Tap any task to open its plan.</p>
 <article class="lesson coded planned" id="lesson-plan">
 <div class="toolbar"><b>${icon('diagram')} diagram_plan · ${esc(start.intent)}</b><div class="states">${states.map((s, i) =>
     `<button data-plan="${i}" aria-pressed="${i === 0}">${esc(s.label)}</button>`).join('')}</div></div>
@@ -175,10 +214,10 @@ ${states.map((s, i) => `<div class="plan-state" data-plan-state="${i}"${i ? ' hi
 <div class="board">${s.svg}</div>
 <pre class="reply${s.ok ? '' : ' refused'}" aria-live="polite">${esc(s.reply)}</pre></div>`).join('\n')}
 <div class="checkpoints" aria-label="Open a plan">
-<div class="wave"><span>Intent</span>${checkpoint('spec', spec.title, `spec · ${steps(spec.steps.map(s => s.id))}`, true)}</div>
+<div class="wave"><span>Intent</span>${checkpoint('spec', spec.title.replace(/^TicketsFour · /, ''), `spec · S1–S${spec.steps.length}`, true)}</div>
 ${start.waves.map((w, i) => `<div class="wave"><span>Wave ${i + 1}</span>${w.map(k => {
     const t = byKey.get(k)!;
-    return checkpoint(k, t.title, `${steps(t.covers)} · ${t.owns.length} files · ${t.check}`, false);
+    return checkpoint(k, t.title, `${t.repo} · ${steps(t.covers)} · ${t.check}`, false);
   }).join('')}</div>`).join('\n')}
 </div>
 ${design('spec', `Intent ${start.intent} · ${spec.steps.length} steps`, icon, true)}
@@ -186,6 +225,6 @@ ${start.tasks.map(t => design(t.key, `Wave ${start.waves.findIndex(w => w.includ
 </article>
 <ul class="refuses" aria-label="What diagram_plan refuses">${refused.map(([name, what, msg]) =>
     `<li><b>${esc(name)}</b><span>${esc(what)}</span><code>${esc(msg)}</code></li>`).join('')}</ul>
-<p class="caption">The spec is the intent’s one diagram without <code>task:</code>; mark the messages to build with <code>[step=S1]</code>. Each task adds <code>intent:</code>, <code>task:</code>, <code>covers:</code>, <code>needs:</code>, <code>owns:</code> and <code>check:</code> to the top of its code diagram, and <code>repo:</code> when the intent spans repositories. New and edited files count as owned and existing ones as read, so the planner also catches a dependency that <code>needs:</code> leaves out and a call to a method the owning task never designs. The same check runs as <code>scribex plan</code> in the CLI.</p>
+<p class="caption">The spec is the intent’s one diagram without <code>task:</code>; mark the messages to build with <code>[step=S1]</code>. Each task adds <code>intent:</code>, <code>task:</code>, <code>covers:</code>, <code>needs:</code>, <code>owns:</code> and <code>check:</code> to the top of its code diagram, and <code>repo:</code> when the intent spans repositories. New and edited files count as owned and existing ones as read, so the planner also catches a dependency that <code>needs:</code> leaves out and a call to a method the owning task never designs. The same check runs as <code>scribex plan</code> in the CLI. The TicketsFour design is illustrative: file and method names are examples, not its source.</p>
 </section>`;
 }

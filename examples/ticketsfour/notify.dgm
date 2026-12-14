@@ -1,0 +1,22 @@
+intent: cancelled-events
+task: notify
+repo: api
+needs: api
+covers: S3
+owns: tests/test_cancel_notice.py
+check: pytest tests/test_cancel_notice.py
+title: Email every ticket holder
+goal: Each holder of a cancelled event gets one email with the refund timeline. A retry never sends twice.
+type: sequence
+consumers: events
+
+events: Events | event.cancelled [api]
+notify: Notices | app/notify/cancelled.py [compute]
+tickets: Tickets | holders [storage]
+mail: Email | provider [infra]
+
+events -> notify: event.cancelled [file="app/events/service.py", change=existing, method="cancel_event", vars="event"]
+notify -> notify: send the notices [ref=M2, signature="notify_cancelled(event: Event) -> int", types="Returns how many emails were queued. Keyed by event and ticket, so a retry queues nothing new.", tests="3 holders get 3 emails · a retry queues 0 · a refunded ticket still gets the notice", file="app/notify/cancelled.py", change=new, method="notify_cancelled", vars="event"]
+notify -> tickets: holders(event_id) [file="app/tickets/queries.py", change=existing, method="holders", vars="event_id"]
+tickets -.-> notify: tickets with emails [file="app/tickets/queries.py", change=existing, method="holders", vars="tickets"]
+notify -> mail: Event cancelled · refund in 5–10 days [file="app/notify/cancelled.py", change=new, method="notify_cancelled", vars="ticket, email"]

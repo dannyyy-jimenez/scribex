@@ -178,6 +178,10 @@ spec: Discounts at checkout (diagram examples/intent/spec.dgm); 6 steps, each co
 
 ![intent plan](docs/intent-plan.png)
 
+[`examples/ticketsfour`](examples/ticketsfour) is a larger intent across three repositories (a Python API, a Next.js
+site and an Expo app): cancelled events leave Upcoming. Three agents start at once and a fourth follows the API. The
+design is illustrative; its file names are examples, not TicketsFour's source.
+
 The planner checks what the diagrams declare. It cannot see a dependency or a file that no diagram mentions, it does
 not compare signatures beyond method names, and it does not run the checks.
 
