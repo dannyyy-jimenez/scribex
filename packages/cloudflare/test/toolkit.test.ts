@@ -187,11 +187,11 @@ it('registerScribexTools adds working tools to an existing McpServer', async () 
   await client.close();
 });
 
-// ---------------- epics: diagram_plan over MCP ----------------
+// ---------------- intents: diagram_plan over MCP ----------------
 
-const epicSource = (f: string) => readFileSync(new URL(`../../../examples/epic/${f}.dgm`, import.meta.url), 'utf8');
+const intentSource = (f: string) => readFileSync(new URL(`../../../examples/intent/${f}.dgm`, import.meta.url), 'utf8');
 
-it('diagram_plan over MCP: an epic of three stored diagrams becomes two waves, and progress moves the ready list', async () => {
+it('diagram_plan over MCP: a spec and three task diagrams become two waves, and progress moves the ready list', async () => {
   const env = { DIAGRAMS: memoryNamespace(), SCRIBEX_TOKENS: `alice=${TOKEN_A},bob=${TOKEN_B}` };
   const scribex = createScribex<typeof env>({ diagrams: e => e.DIAGRAMS });
   let n = 0;
@@ -207,20 +207,20 @@ it('diagram_plan over MCP: an epic of three stored diagrams becomes two waves, a
     method: 'POST', body: '{"jsonrpc":"2.0","id":0,"method":"tools/list"}', headers: { authorization: `Bearer ${TOKEN_A}` },
   }), env))!.json()) as { result: { tools: { name: string; description: string }[] } };
   expect(tools.result.tools.find(t => t.name === 'diagram_plan')!.description).toMatch(/parallel agents/);
-  expect(tools.result.tools.find(t => t.name === 'diagram_create')!.description).toContain('epic: CHK-42');
+  expect(tools.result.tools.find(t => t.name === 'diagram_create')!.description).toContain('intent: CHK-42');
 
   // one agent writes the three task diagrams
   const ids: Record<string, string> = {};
-  for (const f of ['promo', 'gift', 'receipt']) {
-    const made = await call(TOKEN_A, 'diagram_create', { source: epicSource(f) });
+  for (const f of ['spec', 'promo', 'gift', 'receipt']) {
+    const made = await call(TOKEN_A, 'diagram_create', { source: intentSource(f) });
     expect(made.isError, made.text).toBe(false);
     ids[f] = /id: (\S+)/.exec(made.text)![1];
   }
   const all = Object.values(ids);
   const plan = await call(TOKEN_A, 'diagram_plan', { ids: all });
   expect(plan.isError, plan.text).toBe(false);
-  expect(plan.text).toContain('epic: CHK-42\n3 tasks in 2 waves; up to 2 agents at once\nwave 1: gift, promo\nwave 2: receipt\nready now: gift, promo');
-  expect(plan.text).toContain(`task receipt (diagram ${ids.receipt}): Itemise the receipt\n  needs: promo, gift\n  owns: test/receipt.test.ts, src/receipt.ts\n  reads: src/promo.ts, src/gift.ts\n  check: pnpm test receipt`);
+  expect(plan.text).toContain('intent: CHK-42\n3 tasks in 2 waves; up to 2 agents at once\nwave 1: gift, promo\nwave 2: receipt\nready now: gift, promo');
+  expect(plan.text).toContain(`task receipt (diagram ${ids.receipt}): Itemise the receipt\n  covers: S5, S6\n  needs: promo, gift\n  owns: test/receipt.test.ts, src/receipt.ts\n  reads: src/promo.ts, src/gift.ts\n  check: pnpm test receipt`);
 
   // the plan map is Scribex source an agent can store and share
   const map = plan.text.split('plan map (diagram_create this source to share it):\n')[1];
@@ -245,29 +245,29 @@ it('diagram_plan over MCP: an epic of three stored diagrams becomes two waves, a
   expect((await call(TOKEN_A, 'diagram_plan', { ids: all })).isError).toBe(false);
 
   // diagrams stay private: another user cannot plan with them
-  expect(await call(TOKEN_B, 'diagram_plan', { ids: all })).toEqual({ text: `no diagram '${ids.promo}'`, isError: true });
+  expect(await call(TOKEN_B, 'diagram_plan', { ids: all })).toEqual({ text: `no diagram '${ids.spec}'`, isError: true });
 });
 
 it('diagram_plan rejects splits that would make agents collide, listing every problem', async () => {
   const ctx = { diagrams: memoryNamespace(), user: 'alice', baseUrl: 'https://x.test' };
   const plan = async (sources: string[], done?: string[]) => callScribexTool('diagram_plan', { sources, ...(done ? { done } : {}) }, ctx);
-  const t = (key: string, more = '') => `epic: E-7\ntask: ${key}\ncheck: npm test ${key}\n${more}\nx: X`;
+  const t = (key: string, more = '') => `intent: E-7\ntask: ${key}\ncheck: npm test ${key}\n${more}\nx: X`;
 
-  const r = await plan([t('a', 'needs: ghost\nowns: src/shared.ts'), t('b', 'owns: src/shared.ts'), 'epic: E-7\ntask: c\nx: X', t('d', '', ).replace('E-7', 'E-8')]);
+  const r = await plan([t('a', 'needs: ghost\nowns: src/shared.ts'), t('b', 'owns: src/shared.ts'), 'intent: E-7\ntask: c\nx: X', t('d', '', ).replace('E-7', 'E-8')]);
   expect(r.isError).toBe(true);
   expect(textOf(r).split('\n').slice(1)).toEqual(expect.arrayContaining([
-    "- a: needs 'ghost', which is not a task in this epic",
+    "- a: needs 'ghost', which is not a task in this intent",
     '- c: no check: (name the test that proves this task works on its own)',
-    expect.stringMatching(/^- one plan, one epic: found E-7 \(a, b, c\) and E-8 \(d\)$/),
+    expect.stringMatching(/^- one plan, one intent: found E-7 \(a, b, c\) and E-8 \(d\)$/),
     '- a and b could both change src/shared.ts at the same time: give it to one task, or make one need the other',
   ]));
   expect(textOf(r)).toMatch(/\(4 problems\)/);
 
   // a task that reads what another changes must say so
-  const hidden = await plan([epicSource('promo'), epicSource('gift'), epicSource('receipt').replace('needs: promo, gift', 'needs: promo')]);
+  const hidden = await plan([intentSource('spec'), intentSource('promo'), intentSource('gift'), intentSource('receipt').replace('needs: promo, gift', 'needs: promo')]);
   expect(textOf(hidden)).toContain('- receipt uses src/gift.ts, which gift changes: add needs: gift to receipt');
 
-  // one epic across three repositories: the same path in two repos is two files
+  // one intent across three repositories: the same path in two repos is two files
   const cross = await plan([
     t('api', 'repo: api\nowns: src/orders.ts'),
     t('web', 'repo: web\nowns: src/orders.ts'),
@@ -279,7 +279,7 @@ it('diagram_plan rejects splits that would make agents collide, listing every pr
   expect(textOf(cross)).toContain('  api: api | api · 1 file · ready [api, highlight]');
 
   // syntax errors and bad arguments are reported, never thrown
-  expect(textOf(await plan(['epic: E\ntask: a\ncheck: t\na ->']))).toMatch(/^source 1: line 4: error/);
+  expect(textOf(await plan(['intent: E\ntask: a\ncheck: t\na ->']))).toMatch(/^source 1: line 4: error/);
   expect((await callScribexTool('diagram_plan', {}, ctx)).isError).toBe(true);
   expect((await callScribexTool('diagram_plan', { ids: 'abc' }, ctx)).isError).toBe(true);
   expect(textOf(await callScribexTool('diagram_plan', { ids: ['x'.repeat(20)] }, ctx))).toBe(`no diagram '${'x'.repeat(20)}'`);
@@ -295,8 +295,8 @@ it('diagram_plan works through an MCP SDK client with a tool prefix', async () =
   const tool = (await client.listTools()).tools.find(t => t.name === 'scribex_diagram_plan')!;
   expect(tool.description).toContain('scribex_diagram_create');
   const ids: string[] = [];
-  for (const f of ['promo', 'gift', 'receipt']) {
-    const r = await client.callTool({ name: 'scribex_diagram_create', arguments: { source: epicSource(f) } });
+  for (const f of ['spec', 'promo', 'gift', 'receipt']) {
+    const r = await client.callTool({ name: 'scribex_diagram_create', arguments: { source: intentSource(f) } });
     ids.push(/id: (\S+)/.exec((r.content as { text: string }[])[0].text)![1]);
   }
   const r = await client.callTool({ name: 'scribex_diagram_plan', arguments: { ids, done: ['gift'] } });

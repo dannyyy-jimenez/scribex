@@ -1,7 +1,8 @@
-epic: CHK-42
+intent: CHK-42
 task: promo
 owns: test/promo.test.ts
 check: pnpm test promo
+covers: S1, S2
 title: Apply a promo code
 goal: A valid code takes its percentage off the merchandise subtotal; an expired or unknown code changes nothing.
 type: sequence

@@ -45,7 +45,7 @@ export function layoutSequence(doc: Doc, opts: LayoutOptions = {}): Scene {
   const sizes = parts.map(n => nodeSize(n, opts.wrapWidth ?? 160));
   const msgs = [...doc.edges.values()].filter(e => col.has(e.from) && col.has(e.to));
   const labels = msgs.map(e => {
-    const text = [code?.refs.get(e.id), e.label].filter(Boolean).join(' · ');
+    const text = [code?.refs.get(e.id) ?? e.style?.step, e.label].filter(Boolean).join(' · ');
     return text ? labelBox(text) : null;
   });
   const notes = [...doc.nodes.values()].filter(n => isNote(n) && n.style!.pin!.split(',').some(t => col.has(t.trim())));

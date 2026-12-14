@@ -229,6 +229,28 @@ for(const b of plans) b.onclick=()=>{
   for(const o of plans) o.setAttribute('aria-pressed',String(o===b));
   for(const st of document.querySelectorAll('[data-plan-state]')) st.hidden=st.dataset.planState!==b.dataset.plan;
 };
+// each plan (the spec and every task) has its own step player; a checkpoint button or a task in the plan map opens it
+const designs=document.querySelectorAll('[data-design]');
+for(const d of designs){
+  const q=sel=>d.querySelector(sel);
+  player(d,q('.replay'),q('[data-play]'),q('[data-prev]'),q('[data-next]'),[...d.querySelectorAll('[data-caption]')],q('.scrub output'));
+}
+const openers=document.querySelectorAll('[data-open]');
+function openPlan(key,scroll){
+  const target=document.querySelector('[data-design="'+key+'"]');
+  if(!target) return;
+  stopActive();
+  for(const d of designs) d.hidden=d!==target;
+  for(const o of openers) o.setAttribute('aria-pressed',String(o.dataset.open===key));
+  for(const n of document.querySelectorAll('#lesson-plan .plan-state [data-part]')) n.classList.toggle('picked',n.dataset.part===key);
+  if(scroll && target.getBoundingClientRect().top>innerHeight*.6) target.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'start'});
+}
+for(const o of openers) o.onclick=()=>openPlan(o.dataset.open,false);
+for(const n of document.querySelectorAll('#lesson-plan .plan-state [data-part]')){
+  if(!document.querySelector('[data-design="'+n.dataset.part+'"]')) continue;
+  n.classList.add('opens');
+  n.onclick=()=>openPlan(n.dataset.part,true);
+}
 document.addEventListener('visibilitychange',()=>{ if(document.hidden) stopActive(); });
 const sizes = document.querySelectorAll('[data-size]');
 for(const size of sizes) size.onclick = () => {

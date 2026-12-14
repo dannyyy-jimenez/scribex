@@ -210,7 +210,7 @@ const tools: [string, string][] = [
   ['diagram_at', 'A past version as source, with its diff to the current one.'],
   ['diagram_share', 'Issue a permanent or expiring read-only link, or rotate to revoke the old ones.'],
   ['diagram_check', 'Validate and lay out source without saving it.'],
-  ['diagram_plan', 'Check an epic split into one diagram per task, then get the waves of tasks that agents can build at the same time.'],
+  ['diagram_plan', 'Check an intent split into one diagram per task, then get the waves of tasks that agents can build at the same time.'],
 ];
 
 const links: [string, string][] = [

@@ -125,10 +125,14 @@ bold line under the title.
 - Keep signatures exact and tests one line each; the panel is for review, not prose.
 - Mark the change honestly: `new` files are created, `edited` ones change, `existing` ones are only called.
 
-## Epics
+## Intents
 
-Split work for parallel agents into one diagram per task, each starting with `epic:` and `task:`. A diagram is one
-agent's assignment, so make it the smallest piece with a check of its own.
+Split work for parallel agents in two levels. The spec is the high-level design: the intent's one diagram without
+`task:`, a sequence whose messages to build carry `[step=S1]` (unmarked messages are existing context). Each task is a
+low-level code diagram with `intent:`, `task:` and `covers:`. A task diagram is one agent's assignment, so make it the
+smallest piece with a check of its own.
+
+- Every spec step belongs to exactly one task; a task covers at least one step.
 
 - Widen the first wave: a task needs another only when it uses what that task delivers. Never drop a real need to
   gain parallelism; the planner catches a code diagram that calls a file another task changes.

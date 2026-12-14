@@ -1,8 +1,9 @@
-epic: CHK-42
+intent: CHK-42
 task: receipt
 needs: promo, gift
 owns: test/receipt.test.ts
 check: pnpm test receipt
+covers: S5, S6
 title: Itemise the receipt
 goal: The receipt lists the promo discount and the gift card amount as separate lines, and the total matches the charge.
 type: sequence
@@ -13,9 +14,9 @@ receipt: Receipt | src/receipt.ts [compute]
 promo: Promo | src/promo.ts [compute]
 gift: Gift cards | src/gift.ts [compute]
 
-orders -> receipt: render(order) [ref=M1, signature="renderReceipt(order: Order): Receipt", types="Receipt = {lines: Line[], total: Cents}.", tests="promo and gift each get a line · total = subtotal - discount - gift", file="src/receipt.ts", change=new, method="renderReceipt", vars="order"]
+orders -> receipt: render(order) [ref=M1, signature="renderReceipt(order: Order): Receipt", types="Receipt = {lines: Line[], total: Cents}. order.gift is the Redemption checkout recorded; the receipt never charges the card.", tests="promo and gift each get a line · total = subtotal - discount - gift", file="src/receipt.ts", change=new, method="renderReceipt", vars="order"]
 receipt -> promo: applyPromo(code, subtotal) [file="src/promo.ts", change=existing, method="applyPromo", vars="code, subtotal"]
 promo -.-> receipt: discount [file="src/promo.ts", change=existing, method="applyPromo", vars="cents"]
-receipt -> gift: redemption(order) [file="src/gift.ts", change=existing, method="redeemGift", vars="card"]
-gift -.-> receipt: cents [file="src/gift.ts", change=existing, method="redeemGift", vars="cents"]
+receipt -> gift: giftLine(order.gift) [file="src/gift.ts", change=existing, method="giftLine", vars="gift"]
+gift -.-> receipt: line [file="src/gift.ts", change=existing, method="giftLine", vars="line"]
 receipt -.-> orders: receipt [file="src/receipt.ts", change=new, method="renderReceipt", vars="lines, total"]

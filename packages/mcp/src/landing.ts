@@ -2,7 +2,7 @@ import { editDemo } from './edits.ts';
 import { research } from './research.ts';
 import { structureBenchmark } from './benchmarks.ts';
 import { codeDiagram } from './code.ts';
-import { epicPlan } from './epic.ts';
+import { intentPlan } from './intent.ts';
 import { showcase } from './gallery.ts';
 import { parse } from '@scribex/core';
 import { layout } from '@scribex/layout';
@@ -86,7 +86,7 @@ function buildPage() {
 <div class="title">
 <div class="kicker"><span></span>Diagrams as code · built for parallel agents</div>
 <h1>Human in<br><em>the loop.</em></h1>
-<p>A diffing engine for diagrams, built to put as many agents to work at once as a plan allows. Split an epic into diagrams with no cycles and a check each, hand every wave out in parallel, and see exactly what each agent changed.</p>
+<p>A diffing engine for diagrams, built to put as many agents to work at once as a plan allows. Split an intent into diagrams with no cycles and a check each, hand every wave out in parallel, and see exactly what each agent changed.</p>
 <div class="actions"><a class="btn primary" href="#diff">See a diff ${icon('arrow')}</a><a class="btn" href="${github}">${githubMark}GitHub</a></div>
 </div>
 <div class="field" aria-hidden="true"><img id="loop" width="1600" height="1400" src="/loop.webp" alt="" fetchpriority="high"></div>
@@ -107,7 +107,7 @@ function buildPage() {
 <div id="scene" tabindex="0" role="group" aria-label="Checkout walkthrough. Space to play, left and right arrows to step.">${diagram}</div></div></section>
 <p class="caption">Declare participants with <code>id: Name | detail [role]</code>. Use <code>-></code> for a call and <code>-.-></code> for a reply. Select a message line to trace it.</p>
 ${codeDiagram(icon)}
-${epicPlan(icon)}
+${intentPlan(icon)}
 ${editDemo()}
 ${research(icon)}
 ${humanLoop()}
