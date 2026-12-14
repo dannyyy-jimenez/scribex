@@ -17,8 +17,12 @@ const graphArb = fc.record({
 });
 
 describe('measure', () => {
-  it('uses Helvetica/Arial metrics', () => {
-    expect(textWidth('Hello')).toBeCloseTo((722 + 556 + 222 + 222 + 556) * 14 / 1000);
+  it('uses Geist metrics, close enough to the Helvetica/Arial fallback that labels still fit', () => {
+    expect(textWidth('Hello')).toBeCloseTo((713 + 561 + 267 + 267 + 573) * 14 / 1000);
+    // Helvetica (= Arial = Liberation Sans) advance widths for the same words, from the Adobe Core-14 AFMs
+    const helvetica: Record<string, number> = { 'API Gateway': 5836, 'Postgres': 3946, 'Payment Service': 7558, 'orders, users': 5835 };
+    // measured in Geist, fallback text is never wider than its box, and never much narrower
+    for (const [word, w] of Object.entries(helvetica)) expect(textWidth(word, 1000) / w).toSatisfy((r: number) => r >= 1 && r < 1.08);
     expect(wrap('the quick brown fox jumps over the lazy dog', 100).length).toBeGreaterThan(1);
   });
 });

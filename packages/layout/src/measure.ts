@@ -7,7 +7,7 @@ export const FONT = {
   subSize: 12,
   subLineHeight: 16,
   subGap: 3,
-  family: "Helvetica, Arial, 'Liberation Sans', sans-serif",
+  family: "Geist, Helvetica, Arial, 'Liberation Sans', sans-serif",
   /** baseline offset from line centre, as a fraction of font size (Arial: (ascent-descent)/2) */
   baseline: 0.35,
 };

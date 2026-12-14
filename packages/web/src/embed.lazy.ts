@@ -17,9 +17,9 @@ async function kindsFor(type: string | undefined): Promise<Kinds> {
   return {};
 }
 
-setLayout(async source => {
+setLayout(async (source, before) => {
   const doc = parseDoc(source).doc;
-  return layoutWith(await kindsFor(doc.meta.type), doc);
+  return layoutWith(await kindsFor(doc.meta.type), doc, before ? { compare: parseDoc(before).doc } : {});
 });
 define();
 export { ScribexDiagram, define } from './element.ts';

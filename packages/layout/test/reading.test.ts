@@ -44,6 +44,19 @@ it('preserves edge direction in diffs and reports deletions', () => {
   expect(layout(a, { compare: b }).guide?.join()).toContain('Removed c');
 });
 
+it('names label changes in words, never in source syntax', () => {
+  const said = (x: string, y: string) => layout(parse(y).doc, { compare: parse(x).doc }).guide!.join(' ');
+  expect(said('db: Postgres', 'db: Postgres | orders, users')).toBe('Postgres · added orders, users');
+  expect(said('db: Postgres | orders', 'db: Postgres')).toBe('Postgres · removed orders');
+  expect(said('db: Postgres | orders', 'db: Postgres | orders, users')).toBe('Postgres · orders → orders, users');
+  expect(said('db: Postgres | orders', 'db: Aurora | orders')).toBe('Renamed Postgres → Aurora');
+  const c = layout(parse('a -> b\na -> c').doc, { compare: parse('a -> b\nx: X').doc });
+  expect(c.changes).toEqual([{ kind: 'added', lines: ['c'] }, { kind: 'added', lines: ['a → c'] }, { kind: 'removed', lines: ['X'] }]);
+  expect(c.guide).toEqual(['Added c', 'Added a → c', 'Removed X']);
+  const s = layout(parse('db: Postgres | orders').doc, { compare: parse('db: Postgres').doc });
+  expect(s.nodes.find(n => n.id === 'db')?.style?.highlight).toBe('true');
+});
+
 it('uses contiguous cells and preserves a missing cell', () => {
   const s = layout(parse('type: heatmap\na: A [column=X,value=1]\nb: B [column=X,value=2]\nc: A [column=Y,value=3]').doc);
   const [a, b, c] = s.nodes.filter(n => n.cell);

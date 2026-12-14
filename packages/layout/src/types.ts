@@ -42,6 +42,8 @@ export interface Scene {
   field?: number[];
   heatScale?: { min: number; max: number };
   guide?: string[];
+  /** what changed since the compared version, one entry per change, wrapped; drawn above the diagram with a marker */
+  changes?: { kind: 'added' | 'removed' | 'changed' | 'more'; lines: string[] }[];
   decisionId?: string;
   compact?: boolean;
   width: number;

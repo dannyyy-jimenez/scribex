@@ -213,7 +213,7 @@ const tools: [string, string][] = [
 
 const links: [string, string][] = [
   ['/d/ID.html', 'Replay viewer: every version, step through or play, changes highlighted'],
-  ['/d/ID.svg', 'Static SVG of the current version (or ?at=KEY for a past one)'],
+  ['/d/ID.svg', 'Static SVG of the current version (or ?at=KEY for a past one); add &compare=1 to highlight what that version changed'],
   ['/d/ID.scene.json', 'Laid-out scene for <scribex-diagram>; add &compare=1 to highlight what that version changed'],
   ['/d/ID.log.json', 'Versions as [{ key, version, msg }], oldest first'],
   ['/d/ID.excalidraw', 'Editable Excalidraw file with the same layout'],
@@ -250,14 +250,14 @@ ${code('HTML', embed)}
 <tr><td><code>live</code></td><td>Seconds between refreshes. Edits animate in</td></tr>
 <tr><td><code>at</code></td><td>A version key from <code>.log.json</code>. Changing it animates to that version</td></tr></tbody></table>
 ${code('JavaScript', events)}
-<p>With a bundler, <code>bun add scribex-web</code> (or <code>npm install scribex-web</code>) and <code>import 'scribex-web'</code> instead of the script tag. The script is 38 KB gzip with no dependencies, and is served with open CORS. <code>scribex-web.full.js</code> also lays out inline source in the browser: put the source inside the element instead of <code>src</code>.</p>
+<p>With a bundler, <code>bun add scribex-web</code> (or <code>npm install scribex-web</code>) and <code>import 'scribex-web'</code> instead of the script tag. The script is 7.5 KB gzip with no dependencies, and is served with open CORS. <code>scribex-web.full.js</code> also lays out inline source in the browser: put the source inside the element instead of <code>src</code>. To show what changed, set the element's <code>previousSource</code> property to the previous version's source.</p>
 
 <h2 id="sample">5. Build your own replay</h2>
 <p>A replay is the log plus one attribute. This is the whole <a href="/docs/sample.html">sample page</a>: save it as an HTML file, swap in your link, and open it.</p>
 ${code('sample.html', sampleHtml(site))}
 
 <h2 id="react">6. React and Next.js</h2>
-<p><code>scribex-react</code> wraps the same renderer for React 18 and 19: a diagram component, a history hook and a ready-made player. It is a client component, safe to import from Server Components in the Next.js App Router and from the Pages Router. React is its only dependency (8.5 KB gzip).</p>
+<p><code>scribex-react</code> wraps the same renderer for React 18 and 19: a diagram component, a history hook and a ready-made player. It is a client component, safe to import from Server Components in the Next.js App Router and from the Pages Router. React is its only dependency (8.9 KB gzip).</p>
 ${code('Install', 'bun add scribex-react\n# or: npm install scribex-react')}
 ${code('app/diagram/page.tsx · Server Component', serverExample)}
 <p>Passing <code>scene</code> renders the SVG on the server, so the first paint already shows the diagram and nothing shifts when the client takes over. With <code>src</code> and <code>live</code> it then polls, and edits animate in. With only <code>src</code>, it fetches in the browser. A share link is a read key: pass only <code>scene</code> if the link itself should stay on the server.</p>

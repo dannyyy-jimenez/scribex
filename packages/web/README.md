@@ -25,11 +25,12 @@ Or without a bundler: `<script type="module" src="https://scribex.dev/scribex-we
 | `at` | A version key from the link's `.log.json`. Changing it animates to that version |
 
 Events: `scribex-load`, `scribex-select` (`{ id, kind }`) and `scribex-error`. Setting `element.scene` draws a
-scene you already have.
+scene you already have. With inline source (the `full` and `lazy` builds), set `element.previousSource` to the previous
+version's source: the changes are summarized above the diagram and highlighted in it.
 
 | Import | What you get |
 | --- | --- |
-| `scribex-web` | Draws scenes laid out by the server (5 KB gzip) |
+| `scribex-web` | Draws scenes laid out by the server (7.5 KB gzip) |
 | `scribex-web/full` | Also lays out source inside the element, in the browser: every diagram type in one file |
 | `scribex-web/lazy` | As `full`, but loads sequence and chart layouts only when a page uses them |
 
