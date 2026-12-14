@@ -25,6 +25,11 @@ Dark-mode equivalents live in `THEMES.dark` (`packages/render-svg/src/index.ts`)
 `storage` and everything else to `external`. Roles apply to nodes, edges and groups. An `error` edge is
 drawn dashed in the error colour.
 
+There are no custom colours. A colour in the source (`[fill=#f00]`, `stroke=`, `color=`, or Mermaid `style`, `classDef`
+and `class` lines) becomes the role whose colour is nearest, with a lint warning: reds and pinks are `error`, oranges
+and yellows `infra`, greens `compute`, blues and purples `api`, slate blues `storage`, and greys `external`. An explicit
+role always wins. So a red box always means failure, in every diagram.
+
 ### Typography
 
 - Family: Helvetica / Arial / Liberation Sans. These are metric-compatible, so layout is deterministic.

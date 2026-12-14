@@ -128,7 +128,7 @@ view.addEventListener('scribex-error', e => console.warn(e.detail.message));
 view.setAttribute('at', commitKey); // show a past version, animated
 view.scene = sceneYouAlreadyHave;   // draw a scene without fetching`;
 
-export const reactVersion = '0.1.1';
+export const reactVersion = '0.1.2';
 
 const serverExample = `import { ScribexDiagram, ScribexReplay, type Scene } from 'scribex-react';
 
@@ -257,7 +257,7 @@ ${code('JavaScript', events)}
 ${code('sample.html', sampleHtml(site))}
 
 <h2 id="react">6. React and Next.js</h2>
-<p><code>scribex-react</code> wraps the same renderer for React 18 and 19: a diagram component, a history hook and a ready-made player. It is a client component, safe to import from Server Components in the Next.js App Router and from the Pages Router. React is its only dependency (8.6 KB gzip).</p>
+<p><code>scribex-react</code> wraps the same renderer for React 18 and 19: a diagram component, a history hook and a ready-made player. It is a client component, safe to import from Server Components in the Next.js App Router and from the Pages Router. React is its only dependency (8.5 KB gzip).</p>
 ${code('Install', 'bun add scribex-react\n# or: npm install scribex-react')}
 ${code('app/diagram/page.tsx · Server Component', serverExample)}
 <p>Passing <code>scene</code> renders the SVG on the server, so the first paint already shows the diagram and nothing shifts when the client takes over. With <code>src</code> and <code>live</code> it then polls, and edits animate in. With only <code>src</code>, it fetches in the browser. A share link is a read key: pass only <code>scene</code> if the link itself should stay on the server.</p>
@@ -269,7 +269,7 @@ ${code('A custom player · Client Component', hookExample)}
 <tr><td><code>viewUrl(link, kind)</code></td><td>Any view of a share link, e.g. <code>viewUrl(link, 'svg', { at })</code>. Client code only: the package is a client module, so Server Components can render its components but not call its functions</td></tr></tbody></table>
 
 <h2 id="syntax">7. Syntax</h2>
-<p>A node is <code>id: Title | detail [role]</code>. Roles color the node: <code>api</code>, <code>compute</code>, <code>storage</code>, <code>infra</code>, <code>external</code>, <code>error</code>. <code>-&gt;</code> is a call, <code>-.-&gt;</code> a reply, and <code>a -&gt; b, c</code> fans out. Groups nest, and <code>type:</code> switches to sequence diagrams and charts. See the <a href="/#syntax">walkthrough</a> and the <a href="/#examples">examples</a>.</p>
+<p>A node is <code>id: Title | detail [role]</code>. Roles color the node: <code>api</code>, <code>compute</code>, <code>storage</code>, <code>infra</code>, <code>external</code>, <code>error</code>. Colour always comes from the role, so every diagram reads the same way: <code>[fill=…]</code> and Mermaid <code>style</code> or <code>classDef</code> lines become the nearest role, with a warning. <code>-&gt;</code> is a call, <code>-.-&gt;</code> a reply, and <code>a -&gt; b, c</code> fans out. Groups nest, and <code>type:</code> switches to sequence diagrams and charts. See the <a href="/#syntax">walkthrough</a> and the <a href="/#examples">examples</a>.</p>
 ${code('checkout.dgm', syntax)}
 <p>A patch is the same syntax with a prefix per line: <code>+</code> adds, <code>~</code> changes, <code>-</code> removes. Anything not mentioned stays where it was. <code>@base</code> makes the patch fail cleanly if the diagram changed since that version.</p>
 ${code('patch', patch)}
