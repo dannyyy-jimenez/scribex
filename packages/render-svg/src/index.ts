@@ -2,13 +2,15 @@ import type { Scene, SceneEdge, SceneGroup, SceneNode } from '@scribex/layout';
 
 const FAMILY = "Geist, Helvetica, Arial, 'Liberation Sans', sans-serif";
 const LH = 20, FS = 14, SFS = 12, SLH = 16, SGAP = 3, LFS = 11, LLH = 14, BASE = 0.35;
+/** Must match NOTE in @scribex/layout's measure.ts (a test checks). */
+export const NOTE = { size: 12.5, lineHeight: 17, padX: 12, padY: 8, accent: 3 };
 
 export type RoleName = 'external' | 'infra' | 'compute' | 'storage' | 'api' | 'error';
 export interface Theme {
   bg: string; text: string; sub: string; edge: string; labelBg: string; labelText: string; groupText: string;
   roles: Record<RoleName, { fill: string; stroke: string }>;
   /** sticky notes and sequence frames: annotation, not architecture, so outside the role palette */
-  note: { fill: string; stroke: string };
+  note: { fill: string; stroke: string; text: string };
   frame: { fill: string; stroke: string };
 }
 /** Design tokens: docs/DESIGN.md. Colour encodes responsibility, never decoration. */
@@ -23,7 +25,7 @@ export const THEMES: Record<string, Theme> = {
       api: { fill: '#EAF2FC', stroke: '#5285C4' },
       error: { fill: '#FCEBEC', stroke: '#CB6262' },
     },
-    note: { fill: '#FEF7DA', stroke: '#D4B24C' },
+    note: { fill: '#FFF9E6', stroke: '#D4B24C', text: '#3F3F46' },
     frame: { fill: '#F4F4F5', stroke: '#A1A1AA' },
   },
   dark: {
@@ -36,7 +38,7 @@ export const THEMES: Record<string, Theme> = {
       api: { fill: '#0E1B2D', stroke: '#6A9BD8' },
       error: { fill: '#2B1416', stroke: '#D97474' },
     },
-    note: { fill: '#29240F', stroke: '#B8993F' },
+    note: { fill: '#1E1B10', stroke: '#B8993F', text: '#D4D4D8' },
     frame: { fill: '#18181B', stroke: '#71717A' },
   },
 };
@@ -63,7 +65,7 @@ export function css(t: Theme): string {
     `.e{fill:none;stroke:${t.edge};stroke-width:1.25}.e.d{stroke-dasharray:5 4}.e.h{stroke-width:2}.a{fill:${t.edge}}` +
     `.lb{fill:${t.labelBg}}.lt{fill:${t.labelText};font-size:${LFS}px}` +
     `.g{fill-opacity:.45;stroke-width:1;stroke-dasharray:5 4}.gt{font-size:12px;font-weight:600}.gd{font-weight:400;fill-opacity:.75}` +
-    `.ti{fill:${t.text};font-size:16px;font-weight:600}.e.ll{stroke:${t.sub};stroke-width:1;stroke-dasharray:3 4;opacity:.6}.e.pn{stroke:${t.note.stroke};stroke-width:1.25;stroke-dasharray:2 3}.nt{font-weight:400}.n.st{fill:${t.note.fill};stroke:${t.note.stroke}}.n.ac{stroke-width:1}.hl{stroke-width:2.5}.halo{fill:none;stroke-width:3;stroke-opacity:.28}.e.hl{stroke-width:2.5;stroke:${t.text}}.a.hl{fill:${t.text}}.g.hl{stroke-dasharray:none;stroke-width:1.75;fill-opacity:.75}.fr{fill:none;stroke:${t.frame.stroke};stroke-width:1}.ft{fill:${t.frame.fill};stroke:${t.frame.stroke};stroke-width:1}.fk{fill:${t.text};font-size:11px;font-weight:600}.fl{fill:${t.labelText};font-size:11px;stroke:${t.bg};stroke-width:4px;paint-order:stroke;stroke-linejoin:round}.fs{stroke:${t.frame.stroke};stroke-width:1;stroke-dasharray:5 4}.dim{opacity:.28}.dot{fill:${t.text}}.ring{fill:none;stroke:${t.text};stroke-width:1.5}` + r;
+    `.ti{fill:${t.text};font-size:16px;font-weight:600}.e.ll{stroke:${t.sub};stroke-width:1;stroke-dasharray:3 4;opacity:.6}.e.pn{stroke:${t.note.stroke};stroke-width:1}.nt{fill:${t.note.text};font-size:${NOTE.size}px;font-weight:400}.n.st{fill:${t.note.fill};stroke:none}.sta{fill:none;stroke-width:${NOTE.accent}}.sta.sn{stroke:${t.note.stroke}}.n.ac{stroke-width:1}.hl{stroke-width:2.5}.halo{fill:none;stroke-width:3;stroke-opacity:.28}.e.hl{stroke-width:2.5;stroke:${t.text}}.a.hl{fill:${t.text}}.g.hl{stroke-dasharray:none;stroke-width:1.75;fill-opacity:.75}.fr{fill:none;stroke:${t.frame.stroke};stroke-width:1}.ft{fill:${t.frame.fill};stroke:${t.frame.stroke};stroke-width:1}.fk{fill:${t.text};font-size:11px;font-weight:600}.fl{fill:${t.labelText};font-size:11px;stroke:${t.bg};stroke-width:4px;paint-order:stroke;stroke-linejoin:round}.fs{stroke:${t.frame.stroke};stroke-width:1;stroke-dasharray:5 4}.dim{opacity:.28}.dot{fill:${t.text}}.ring{fill:none;stroke:${t.text};stroke-width:1.5}` + r;
 }
 
 function textLines(lines: string[], cx: number, cy: number, cls: string, lh: number, fs: number, extra = ''): string {
@@ -100,6 +102,13 @@ export function nodeInner(n: SceneNode, theme = THEMES.light): string {
   const hl = st?.highlight ? ' hl' : '';
   const cls = n.shape === 'text' ? 'n x' : st?.pin && !st.role ? `n st${hl}` : `n r-${roleOf(st, n.shape)}${st?.activation ? ' ac' : ''}${hl}`;
   if (n.bar) return `<rect class="${cls}" width="${w}" height="${h}"/>` + textLines(n.lines, w / 2, -15, 't', LH, FS);
+  // A pinned note is commentary: a pale card with an accent bar, smaller regular text, left-aligned
+  if (n.shape === 'note' && st?.pin) {
+    const role = st.role ? `r-${roleOf(st, n.shape)}` : 'sn';
+    const top = (h - n.lines.length * NOTE.lineHeight) / 2 + NOTE.lineHeight / 2 + NOTE.size * BASE;
+    return `<rect class="n st" width="${w}" height="${h}" rx="4"/><path class="sta ${role}" d="M${NOTE.accent / 2} 2V${n1(h - 2)}"/>` +
+      n.lines.map((l, i) => `<text class="nt" x="${NOTE.padX + NOTE.accent}" y="${n1(top + i * NOTE.lineHeight)}">${esc(l)}</text>`).join('');
+  }
   if (n.site) {
     const { polygon, title, width } = n.site;
     const fill = polygon ? `<polygon class="n r-${roleOf(st)}" points="${polygon.map(p => p.join(',')).join(' ')}"/>` : '';
