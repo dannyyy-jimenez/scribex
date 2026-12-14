@@ -7,10 +7,11 @@ import { fileURLToPath } from 'node:url';
 import { parse } from '@scribex/core';
 import { toMermaid } from '../src/mermaid.ts';
 
+// node with tsx preloaded: about a third of `npx tsx` per launch (npx resolves the package every time)
 const cli = fileURLToPath(new URL('../src/main.ts', import.meta.url));
 const run = (args: string[], input?: string) => {
   try {
-    return { code: 0, out: execFileSync('npx', ['tsx', cli, ...args], { encoding: 'utf8', input, stdio: ['pipe', 'pipe', 'pipe'] }) };
+    return { code: 0, out: execFileSync(process.execPath, ['--import', 'tsx', cli, ...args], { encoding: 'utf8', input, stdio: ['pipe', 'pipe', 'pipe'] }) };
   } catch (e) {
     const err = e as { status?: number; stdout?: string; stderr?: string };
     return { code: err.status ?? 1, out: String(err.stdout ?? ''), err: String(err.stderr ?? '') };
@@ -31,7 +32,7 @@ describe('CLI flags and mermaid (B-12, B-14)', () => {
     const missing = run(['render', join(dir, 'nope.dgm')]);
     expect(missing.err).toMatch(/no such file/);
     expect(missing.err).not.toMatch(/Error:/);
-  }, 30_000); // six CLI processes: allow for slow CI runners
+  });
 
   it('quotes a mermaid title and warns when a chart is exported as a flowchart', () => {
     const mm = toMermaid(parse('title: Checkout: v2 #1\na: A\n').doc);
