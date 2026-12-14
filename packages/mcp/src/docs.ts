@@ -2,6 +2,7 @@
 // (headings, paragraphs, lists, tables, code, links, emphasis: what those docs use).
 import { docs } from './docs.gen.ts';
 import { styles } from './styles.ts';
+import { figureFor, chartStyles } from './charts.ts';
 
 /** Site route for each served doc, keyed by its path under docs/. */
 export const routes: Record<string, string> = Object.fromEntries(Object.keys(docs).map(file => [file, routeFor(file)]));
@@ -66,7 +67,9 @@ export function markdown(source: string, file = ''): string {
       const align = cells(rows[1] ?? '').map(c => c.endsWith(':') ? ' class="r"' : '');
       const head = cells(rows[0]).map((c, j) => `<th${align[j] ?? ''}>${inline(c, file)}</th>`).join('');
       const body = rows.slice(2).map(r => '<tr>' + cells(r).map((c, j) => `<td${align[j] ?? ''}>${inline(c, file)}</td>`).join('') + '</tr>').join('');
-      out.push(`<div class="scroll"><table><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table></div>`);
+      const table = `<div class="scroll"><table><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table></div>`;
+      const figure = figureFor(file, cells(rows[0]), rows.slice(2).map(cells));
+      out.push(figure ? `${figure}\n<details class="data"><summary>Show the table</summary>${table}</details>` : table);
       continue;
     }
     if (/^[-*] /.test(line)) {
@@ -84,7 +87,8 @@ export function markdown(source: string, file = ''): string {
   return out.join('\n');
 }
 
-export const docStyles = `main.doc{padding:40px 0 80px;max-width:980px}
+export const docStyles = chartStyles + `
+main.doc{padding:40px 0 80px;max-width:980px}
 .doc h1{font-size:clamp(32px,3.6vw,46px);line-height:1.1;margin:28px 0 8px}
 .doc h2{font-size:26px;margin:48px 0 0}.doc h3{font-size:19px;margin:32px 0 0}
 .doc p,.doc li{color:var(--muted);max-width:76ch}.doc li{margin-top:6px}

@@ -183,6 +183,19 @@ export function layoutSequence(doc: Doc, opts: LayoutOptions = {}): Scene {
 
   // ---- message and note geometry ----
   const edges: SceneEdge[] = [];
+  // A message that skips a participant would put a centred label on that participant's lifeline, which reads
+  // as if the message stopped there. Centre it in the first gap from the sender that fits it instead.
+  const spanLabelX = (a: number, b: number, w: number) => {
+    const mid = (cx[a] + cx[b]) / 2;
+    const lo = Math.min(a, b), hi = Math.max(a, b);
+    if (hi - lo < 2 || !cx.slice(lo + 1, hi).some(x => Math.abs(x - mid) < w / 2 + 6)) return mid - w / 2;
+    const dir = Math.sign(b - a);
+    for (let i = a; i !== b; i += dir) {
+      const x0 = Math.min(cx[i], cx[i + dir]), x1 = Math.max(cx[i], cx[i + dir]);
+      if (x1 - x0 >= w + 16) return (x0 + x1) / 2 - w / 2;
+    }
+    return mid - w / 2;
+  };
   const noteNodes: SceneNode[] = [];
   rows.forEach((r, i) => {
     if (r.kind === 'note') {
@@ -201,7 +214,7 @@ export function layoutSequence(doc: Doc, opts: LayoutOptions = {}): Scene {
     const dir = Math.sign(cx[b] - cx[a]);
     const x0 = cx[a] + dir * offset(a, yy), x1 = cx[b] - dir * offset(b, yy);
     edges.push({ ...base, points: [x0, yy, x1, yy],
-      ...(l ? { label: { x: (cx[a] + cx[b]) / 2 - l.w / 2, y: yy - l.h - 4, w: l.w, h: l.h, lines: l.lines } } : {}) });
+      ...(l ? { label: { x: spanLabelX(a, b, l.w), y: yy - l.h - 4, w: l.w, h: l.h, lines: l.lines } } : {}) });
   });
   const barNodes: SceneNode[] = bars.map((b, k) => ({
     id: `act:${parts[b.p].id}:${k}`, x: cx[b.p] - BAR_W / 2 + 4 * b.depth, y: b.y0 - 4, w: BAR_W, h: b.y1 - b.y0 + 8,
