@@ -23,7 +23,7 @@
   - Block placement (straight chains), with a fallback to a per-layer QP when that scores better.
   - Isotonic port assignment, one-bend L routes and orthogonal channel routing.
   - No node overlaps, edges through nodes or label overlaps on every benchmark case and random property-test graph.
-- **Outputs.** SVG renderer, browser renderer and PNG in Scribex style. PNG uses bundled Liberation Sans, so it is identical on
+- **Outputs.** SVG renderer, browser renderer and PNG in Scribex style. PNG uses bundled Geist, so it is identical on
   every machine. The CLI also exports Mermaid (`--mermaid`): flowcharts with role classes, notes and highlight, and
   sequence diagrams with notes and frames; every example parses and renders in Mermaid 12. `@scribex/excalidraw` (used by
   the MCP server and the benchmarks) exports native files with notes, frames, activation bars, highlight and focus.

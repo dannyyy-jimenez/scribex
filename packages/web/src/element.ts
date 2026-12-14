@@ -12,19 +12,21 @@
 //   </scribex-diagram>
 //
 // Attributes: src, theme (light | dark | auto, default auto), live (seconds between refreshes; edits animate in),
-// at (a commit key: show the diagram as it was). Events: scribex-load ({ scene }), scribex-select ({ id, kind }), scribex-error.
+// at (a commit key: show the diagram as it was). With inline source, set the `previousSource` property to the previous
+// version's source to summarize and highlight what changed.
+// Events: scribex-load ({ scene }), scribex-select ({ id, kind }), scribex-error.
 // Everything renders in a shadow root, so page CSS and diagram CSS never collide.
 import type { Scene } from '@scribex/layout';
 import { mount, hit, type View } from './index.ts';
 
-type LayoutFn = (source: string) => Scene | Promise<Scene>;
+type LayoutFn = (source: string, before?: string) => Scene | Promise<Scene>;
 let layoutSource: LayoutFn | undefined;
 /** The full and lazy builds register parse + layout here so inline source works; the light build leaves it unset. */
 export function setLayout(fn: LayoutFn) { layoutSource = fn; }
 
 const STYLE = `:host{display:block;position:relative}svg{display:block;width:100%;height:auto;margin:0 auto}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
-.msg{font:13px/1.4 Helvetica,Arial,sans-serif;color:#71717A;padding:16px;border:1px dashed #D4D4D8;border-radius:8px}
+.msg{font:13px/1.4 Geist,Helvetica,Arial,sans-serif;color:#71717A;padding:16px;border:1px dashed #D4D4D8;border-radius:8px}
 [data-id]{cursor:pointer}`;
 
 /** a plain-text reading of the diagram for screen readers */
@@ -44,6 +46,7 @@ export class ScribexDiagram extends HTMLElement {
   private sr!: HTMLDivElement;
   private view?: View;
   private current?: Scene;
+  private previous?: string;
   private timer?: ReturnType<typeof setInterval>;
   private ctrl?: AbortController;
   private media = typeof matchMedia === 'function' ? matchMedia('(prefers-color-scheme: dark)') : undefined;
@@ -81,6 +84,14 @@ export class ScribexDiagram extends HTMLElement {
     else { this.refresh(); if (name === 'src') this.schedule(); }
   }
 
+  /** Inline source only: the previous version's source. What changed since it is summarized and highlighted. */
+  get previousSource(): string | undefined { return this.previous; }
+  set previousSource(source: string | undefined) {
+    if (source === this.previous) return;
+    this.previous = source;
+    if (this.isConnected && !this.getAttribute('src')) this.refresh();
+  }
+
   /** The scene on show. Setting it draws a scene you already have (no fetch), animating from the previous one. */
   get scene(): Scene | undefined { return this.current; }
   set scene(s: Scene | undefined) { if (s) this.show(s); }
@@ -104,9 +115,10 @@ export class ScribexDiagram extends HTMLElement {
       if (!text) return;
       if (!layoutSource) return this.fail('Inline source needs the full or lazy build (scribex-web.full.js, scribex-web.lazy.js).');
       try {
-        const scene = await layoutSource(text);
+        const before = this.previous;
+        const scene = await layoutSource(text, before?.trim() || undefined);
         // the source may have changed while a layout module was loading
-        if (this.textContent?.trim() === text) this.show(scene);
+        if (this.textContent?.trim() === text && this.previous === before) this.show(scene);
       } catch (e) { this.fail(String((e as Error).message ?? e)); }
       return;
     }

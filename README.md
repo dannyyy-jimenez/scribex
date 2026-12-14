@@ -63,7 +63,7 @@ The workspace packages below are bundled into the three npm packages above.
 | `@scribex/layout` | layered + sequence layout with font metrics, orthogonal routing, groups, stable re-layout, quality metrics | (in full engine) |
 | `@scribex/render-svg` | scene → SVG string (no DOM; Workers-safe) | 4.5 KB |
 | `@scribex/web` | browser renderer: mounts a pre-laid-out scene, keyed minimal updates, animated transitions | 5.1 KB |
-| `@scribex/react` | React and Next.js: `<ScribexDiagram>` (server-renders a given scene), `useScribexHistory`, `<ScribexReplay>`. Published as `scribex-react` | 8.5 KB |
+| `@scribex/react` | React and Next.js: `<ScribexDiagram>` (server-renders a given scene), `useScribexHistory`, `<ScribexReplay>`. Published as `scribex-react` | 8.9 KB |
 | `@scribex/cli` | `scribex render/fmt/lint/outline/query/diff/patch/commit/replay/history`, PNG via resvg | — |
 | `@scribex/cloudflare` | the server, for any Cloudflare account: `DiagramDO` (one Durable Object per diagram, commits in DO SQLite), MCP tools, share links and the replay viewer. Published as `scribex/cloudflare` | — |
 | `@scribex/mcp` | scribex.dev: `@scribex/cloudflare` plus rate limits and the site | — |
@@ -84,7 +84,7 @@ diagrams only; `layout` handles every kind. To choose kinds, call
 - **Stable ids everywhere** → diff is an O(n) map comparison; patches address nodes by id.
 - **One parser for documents and patches.** A patch is the same DSL with `+ ~ -` prefixes and an optional `@base <version>` guard.
 - **Ops are the history.** Every change is a commit `{key, parent, version, ops}`; `key` is a hybrid logical clock string that sorts lexicographically in causal order, so logs live in any ordered store and replay is `fold(apply)`.
-- **Deterministic everywhere.** Text is measured with bundled Helvetica/Arial metrics (metric-compatible with Liberation Sans), no `Math.random`, so the same doc gives byte-identical SVG in Workers, Node and browsers, and the same version hash (verified: CLI log and MCP server agree).
+- **Deterministic everywhere.** Text is measured with bundled Geist metrics (the Helvetica, Arial and Liberation Sans fallbacks are slightly narrower, so text still fits), no `Math.random`, so the same doc gives byte-identical SVG in Workers, Node and browsers, and the same version hash (verified: CLI log and MCP server agree).
 - **Layout:** DFS cycle breaking → network-simplex layering (tiers of one-way sibling groups kept in columns) → doubled ranks (edge labels get a real slot) → barycenter + transposition with restarts under a time budget → block placement (maximum-weight straight alignments, rigid group sides) or per-layer QP, whichever scores better → isotonic port assignment, one-bend L routes, orthogonal channel routing. Group boxes are rectangles that never contain foreign nodes.
 - **Stable re-layout:** pass the previous scene and ordering starts from it, so edits don't reshuffle the picture.
 
@@ -194,6 +194,7 @@ second minify pass with terser after esbuild (about 8% smaller); `DGM_TERSER=0 p
   api: API Gateway [api]
   api -> db: reads
 </scribex-diagram>
+<!-- to show what changed: element.previousSource = oldSource (changes summarized and highlighted) -->
 ```
 
 The component renders in a shadow root, so page CSS and diagram CSS never collide. It fetches without cookies or referrer,

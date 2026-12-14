@@ -85,6 +85,17 @@ it('createScribex serves MCP, share links and the viewer under a base path on yo
   const svg = (await get(html.replace('.html', '.svg')))!;
   expect([svg.status, svg.headers.get('content-type'), svg.headers.get('referrer-policy')]).toEqual([200, 'image/svg+xml; charset=utf-8', 'no-referrer']);
   expect((await get(html.replace('.html', '.log.json')))!.status).toBe(200);
+
+  // a patch result links to the new version, with what it changed highlighted
+  const patched = await (await rpc(TOKEN_A, { jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'diagram_patch', arguments: { id, patch: '+ c: Cache\n+ a -> c' } } }))!.json();
+  const ptext: string = patched.result.content[0].text;
+  expect(ptext).toMatch(new RegExp(`view and replay \\(anyone with this link, until \\S+\\): ${origin}/scribex/d/${id}\\.html\\?exp=`));
+  const changed = /svg \(this change highlighted\): (\S+)/.exec(ptext)![1];
+  expect(changed).toMatch(/&compare=1$/);
+  const hsvg = await (await get(changed))!.text();
+  expect(hsvg).toMatch(/class="mk added"[^]*>Cache<\/text>/);
+  expect(hsvg).toMatch(/class="[^"]*\bhl\b/);
+  expect(await (await get(changed.replace('&compare=1', '')))!.text()).not.toContain('class="mk added"');
   expect((await get(`${origin}/scribex/d/${id}.svg`))!.status).toBe(404);
   expect((await get(`${origin}/scribex/d/${id}.svg`, { authorization: `Bearer ${TOKEN_A}` }))!.status).toBe(200);
   expect((await get(`${origin}/scribex/d/${id}.svg`, { authorization: `Bearer ${TOKEN_B}` }))!.status).toBe(404);

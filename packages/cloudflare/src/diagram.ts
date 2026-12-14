@@ -141,7 +141,7 @@ export class Diagram {
   /** everything the read-only endpoints serve, after the capability check; null means 404 */
   async view(kind: string, q: ViewQuery, theme?: string, at?: string, compare = false): Promise<string | null> {
     if (!(q.who ? this.owns(q.who) : await this.readable(q))) return null;
-    if (kind === 'svg') return this.svg(theme, at);
+    if (kind === 'svg') return this.svg(theme, at, compare);
     if (kind === 'excalidraw') return this.excalidraw(theme, at);
     if (kind === 'scene.json') return JSON.stringify(compare ? this.compared(at) : this.sceneAt(at));
     if (kind === 'log.json') return JSON.stringify(this.sql.exec(`SELECT key, version, msg FROM commits ORDER BY key`).toArray());
@@ -213,8 +213,8 @@ export class Diagram {
     return scene;
   }
 
-  svg(theme?: string, at?: string): string | null {
-    return this.exists() ? renderSvg(this.sceneAt(at), { theme }) : null;
+  svg(theme?: string, at?: string, compare = false): string | null {
+    return this.exists() ? renderSvg(compare ? this.compared(at) : this.sceneAt(at), { theme }) : null;
   }
 
   /** native, editable Excalidraw scene with Scribex's layout */
