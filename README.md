@@ -194,6 +194,7 @@ second minify pass with terser after esbuild (about 8% smaller); `DGM_TERSER=0 p
   api: API Gateway [api]
   api -> db: reads
 </scribex-diagram>
+<!-- to show what changed: element.previousSource = oldSource (changes summarized and highlighted) -->
 ```
 
 The component renders in a shadow root, so page CSS and diagram CSS never collide. It fetches without cookies or referrer,

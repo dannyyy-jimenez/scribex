@@ -6,7 +6,7 @@ import { define, setLayout } from './element.ts';
 // Every diagram kind.
 const KINDS = { sequence: layoutSequence, chart, heatGraph };
 const layout = (doc: Doc, opts?: LayoutOptions) => layoutWith(KINDS, doc, opts);
-setLayout(source => layout(parseDoc(source).doc));
+setLayout((source, before) => layout(parseDoc(source).doc, before ? { compare: parseDoc(before).doc } : {}));
 define();
 export { ScribexDiagram, define } from './element.ts';
 export { mount, hit } from './index.ts';

@@ -23,6 +23,6 @@ export class DiagramDO extends DurableObject {
   query(args: Record<string, unknown>) { return this.d.query(args); }
   history(limit = 50) { return this.d.history(limit); }
   at(key: string) { return this.d.at(key); }
-  svg(theme?: string, at?: string) { return this.d.svg(theme, at); }
+  svg(theme?: string, at?: string, compare = false) { return this.d.svg(theme, at, compare); }
   excalidraw(theme?: string, at?: string) { return this.d.excalidraw(theme, at); }
 }

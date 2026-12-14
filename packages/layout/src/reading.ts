@@ -61,9 +61,12 @@ function changes(a: Doc, b: Doc, scene: Scene) {
       const old = a.nodes.get(id), next = b.nodes.get(id)!;
       if (!old) lines.push('Added ' + name(b, id));
       else if (old.label !== next.label) {
+        // name the change in words: the raw `Title | description` syntax never reaches the summary
         const from = splitLabel(old.label), to = splitLabel(next.label);
-        lines.push(from.title === to.title && from.desc && to.desc ?
-          from.title + ' · ' + from.desc + ' → ' + to.desc : old.label + ' → ' + next.label);
+        const flat = (t: string) => t.replace(/\s*\n\s*/g, ' ');
+        lines.push(from.title !== to.title ? 'Renamed ' + flat(from.title) + ' → ' + flat(to.title) :
+          flat(to.title) + ' · ' + (!from.desc ? 'added ' + flat(to.desc!) : !to.desc ? 'removed ' + flat(from.desc) :
+            flat(from.desc) + ' → ' + flat(to.desc)));
       }
       else if (old.style?.value !== next.style?.value)
         lines.push(name(b, id) + '  ' + (old.style?.value ?? '—') + ' → ' + (next.style?.value ?? '—'));

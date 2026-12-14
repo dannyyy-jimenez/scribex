@@ -68,6 +68,15 @@ export function shareLinks(baseUrl: string, id: string, s: Share): string {
     `svg: ${d}.svg?${q}\nscene (for <scribex-diagram>, docs at https://scribex.dev/docs#embed): ${d}.scene.json?${q}\nexcalidraw: ${d}.excalidraw?${q}`;
 }
 
+/** Links to the version a patch made, with its changes highlighted; none once the owner has revoked view links. */
+function changeLinks(baseUrl: string, id: string, s: Share): string {
+  if (s.revoked) return '';
+  const q = s.key ? `k=${s.key}` : `exp=${s.exp}&sig=${s.sig}`;
+  const d = `${baseUrl.replace(/\/+$/, '')}/d/${id}`;
+  return `\nview and replay (anyone with this link${s.exp ? `, until ${new Date(s.exp * 1000).toISOString()}` : ''}): ${d}.html?${q}\n` +
+    `svg (this change highlighted): ${d}.svg?${q}&compare=1`;
+}
+
 /** The applied changes, or just "as sent" when they are exactly the patch's own lines (no need to echo them back). */
 function appliedNote(sent: string, applied: string): string {
   if (!applied) return ' (no change)';
@@ -115,7 +124,9 @@ export async function callScribexTool(name: string, a: Json, ctx: ToolContext): 
         if (!s) return missing(a.id);
         const r = await s.patch(String(a.patch ?? ''), a.message ? String(a.message) : undefined);
         if (!r.ok || r.applied === undefined) return out(r.error ?? fmt(r.diagnostics), true);
-        return out(`version: ${r.version}\napplied:${appliedNote(String(a.patch ?? ''), r.applied)}\n${r.report}${r.problems?.length ? '\nproblems: ' + r.problems.join('; ') : ''}`);
+        // a short-lived link, as diagram_create gives, so each edit can be shown (diagram_share for longer ones)
+        const links = r.applied ? changeLinks(ctx.baseUrl, String(a.id), await s.share('link', 3600)) : '';
+        return out(`version: ${r.version}\napplied:${appliedNote(String(a.patch ?? ''), r.applied)}\n${r.report}${r.problems?.length ? '\nproblems: ' + r.problems.join('; ') : ''}${links}`);
       }
       case 'diagram_read': {
         const s = await owned(a.id);
