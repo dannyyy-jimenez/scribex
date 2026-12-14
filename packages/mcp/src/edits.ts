@@ -61,7 +61,7 @@ export function editDemo() {
   const patches=counts.edits.reduce((sum,[patch])=>sum+patch,0);
   const full=counts.edits.reduce((sum,[,rewrite])=>sum+rewrite,0);
   return `<section id="diff" class="block">
-<div class="eyebrow">02 / Diff · Agent interactions</div>
+<div class="eyebrow">03 / Diff · Agent interactions</div>
 <h2>Send the change. <em>Keep the diagram.</em></h2>
 <p class="lead">Scribex keeps a versioned diagram. An agent can ask which services depend on the mail worker, then change just the delivery rules. Each accepted patch creates a revision you can revisit.</p>
 <div class="choices" role="group" aria-label="Explore an interaction">

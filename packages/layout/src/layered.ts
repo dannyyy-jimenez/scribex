@@ -129,6 +129,10 @@ export function layoutWith(kinds: Kinds, doc: Doc, opts: LayoutOptions = {}): Sc
     }
   }
   caption(scene, doc, cue, opts.compare);
+  if (doc.meta.goal) {
+    scene.goal = wrap(doc.meta.goal, Math.max(320, scene.width - 64), 14, true);
+    for (const line of scene.goal) scene.width = Math.max(scene.width, 64 + Math.ceil(textWidth(line, 14, true)));
+  }
   const focus = doc.meta.focus?.split(',').map(s => s.trim()).filter(Boolean);
   if (focus?.length) scene.focus = focus;
   scene.stats.ms = Math.round((now() - started) * 100) / 100;

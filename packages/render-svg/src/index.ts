@@ -272,8 +272,55 @@ export const TITLE_H = 44;
 const CAP = { line: 19, gap: 5, mark: 22 };
 const capLines = (s: Scene) => s.changes ? s.changes.reduce((n, c) => n + c.lines.length, 0) : s.guide?.length ?? 0;
 
+/** Styles for the goal line and contract panel, added only to diagrams that draw them. */
+export const codeCss = (t: Theme) =>
+  `.gl{font-weight:600}.ct-t{fill:${t.text};font-size:14px;font-weight:600}.ct-s{fill:${t.sub};font-size:12px}.ct-k{fill:${t.sub};font-size:12px;font-weight:600}.ct-r{fill:none;stroke:${t.frame.stroke};stroke-opacity:.6}.ct-hl{fill:${t.roles.api.fill};opacity:0}`;
+
+/** The contract panel of a code diagram. With `steps`, each row carries the data-step of its message. */
+export function contractTable(scene: Scene, stepOf?: Map<string, number>): string {
+  const c = scene.contracts;
+  if (!c) return '';
+  const { width, indent } = c;
+  const t = (text: string, cls: string, x: number, y: number) => `<text class="${cls}" x="${x}" y="${n1(y)}">${esc(text)}</text>`;
+  const rule = (y: number) => `<path class="ct-r" d="M0 ${n1(y)}H${width}"/>`;
+  let y = 44, body = '';
+  if (c.files.length) {
+    y += 12;
+    for (const f of c.files) { y += 21; body += t(f.change[0].toUpperCase() + f.change.slice(1), 'ct-s', 16, y - 5) + t(f.path, 'ct-s', indent, y - 5); }
+    y += 6;
+  }
+  for (const r of c.rows) {
+    const top = y, step = stepOf?.get(r.edge);
+    let row = rule(y);
+    y += 24;
+    row += t(r.ref, 'ct-t', 16, y);
+    for (const l of r.signature) { row += t(l, 'ct-t', indent, y); y += 20; }
+    for (const l of r.code) { row += t(l, 'ct-s', indent, y); y += 17; }
+    for (const l of r.types) { row += t(l, 'ct-s', indent, y); y += 17; }
+    if (r.tests.length) {
+      y += 6;
+      row += t('Tests', 'ct-k', 16, y);
+      for (const l of r.tests) { row += t(l, 'ct-s', indent, y); y += 17; }
+    }
+    y += 6;
+    const hl = `<rect class="ct-hl" x="1" y="${n1(top + 1)}" width="${width - 2}" height="${n1(y - top - 1)}"/>`;
+    body += `<g data-contract="${esc(r.ref)}"${step ? ` data-step="${step}"` : ''}>${hl}${row}</g>`;
+  }
+  body += rule(y) + t('Key', 'ct-t', 16, y + 26) + t('Solid = call · Dashed = reply', 'ct-s', indent, y + 25) + t('Match message IDs to methods and tests.', 'ct-s', indent, y + 43);
+  y += 60;
+  return `<g transform="translate(${c.x} ${c.y})"><rect class="ct-r" width="${width}" height="${y}" rx="8"/>` +
+    t(c.files.length ? 'Files, methods and tests' : 'Methods and tests', 'ti', 16, 28) + body + '</g>';
+}
+
+/** Message ID → its 1-based step, counted the way sequenceSteps numbers the drawn messages. */
+export function stepsOf(scene: Scene): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const e of scene.edges) if (!e.style?.lifeline && !e.style?.pinline) out.set(e.id, out.size + 1);
+  return out;
+}
+
 export function headingHeight(s: Scene) {
-  const lines = capLines(s);
+  const lines = capLines(s) + (s.goal?.length ?? 0);
   if (!lines) return s.title ? TITLE_H : 0;
   return (s.title ? TITLE_H : 14) + lines * CAP.line + Math.max(0, (s.changes?.length ?? 1) - 1) * CAP.gap + 8;
 }
@@ -295,6 +342,7 @@ function marker(kind: string, y: number) {
 export function heading(s: Scene) {
   let text = s.title ? `<text class="ti" x="32" y="34">${esc(s.title)}</text>` : '';
   let y = (s.title ? TITLE_H : 14) + 14;
+  for (const line of s.goal ?? []) { text += `<text class="cp gl" x="32" y="${y}">${esc(line)}</text>`; y += CAP.line; }
   if (s.changes) {
     for (const c of s.changes) {
       text += marker(c.kind, y);
@@ -370,11 +418,12 @@ export function renderSvg(scene: Scene, opts: SvgOptions = {}): string {
   const title = scene.title || 'Diagram';
   const names = scene.nodes.filter(n => n.lines.length && !n.style?.activation).slice(0, 12).map(n => n.lines[0]);
   const desc = names.join(', ');
-  let s = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" font-family="${esc(FAMILY)}" role="img" aria-labelledby="scribex-title-${id} scribex-desc-${id}"><title id="scribex-title-${id}">${esc(title)}</title><desc id="scribex-desc-${id}">${esc(desc)}</desc><style>${css(theme)}</style>`;
+  let s = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" font-family="${esc(FAMILY)}" role="img" aria-labelledby="scribex-title-${id} scribex-desc-${id}"><title id="scribex-title-${id}">${esc(title)}</title><desc id="scribex-desc-${id}">${esc(desc)}</desc><style>${css(theme)}${scene.contracts || scene.goal ? codeCss(theme) : ''}</style>`;
   if (opts.background !== false) s += `<rect width="${W}" height="${H}" fill="${theme.bg}"/>`;
   s += heading(scene);
   s += top ? `<g transform="translate(0 ${top})">` : '<g>';
   s += fieldInner(scene,theme);
+  if (scene.contracts) s += contractTable(scene, opts.sequenceSteps ? stepsOf(scene) : undefined);
   const f = focusSets(scene);
   const dim = (on: boolean, inner: string) => (f && !on && inner ? `<g class="dim">${inner}</g>` : inner);
   // sequence frames are drawn last so activation bars never cover their tabs

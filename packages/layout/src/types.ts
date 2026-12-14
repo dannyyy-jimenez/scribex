@@ -38,10 +38,16 @@ export interface SceneEdge {
   style?: Style;
 }
 export interface SceneGroup { id: string; x: number; y: number; w: number; h: number; label: string; /** the part of the label after ' | ' */ desc?: string; depth: number; style?: Style }
+/** One message's contract in a code diagram's panel; every array is already wrapped to the panel width. */
+export interface ContractRow { ref: string; edge: string; signature: string[]; code: string[]; types: string[]; tests: string[] }
 export interface Scene {
+  /** the contract panel of a code diagram, drawn to the right of the sequence */
+  contracts?: { x: number; y: number; width: number; height: number; indent: number; files: { path: string; change: string }[]; rows: ContractRow[] };
   field?: number[];
   heatScale?: { min: number; max: number };
   guide?: string[];
+  /** `goal:` wrapped, drawn in bold under the title */
+  goal?: string[];
   /** what changed since the compared version, one entry per change, wrapped; drawn above the diagram with a marker */
   changes?: { kind: 'added' | 'removed' | 'changed' | 'more'; lines: string[] }[];
   decisionId?: string;

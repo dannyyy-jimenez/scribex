@@ -85,7 +85,7 @@ export function galleryImage(path:string) {
 
 export function showcase() {
   return `<section class="block" id="examples">
-<div class="eyebrow">06 / Examples · Illustrative data</div>
+<div class="eyebrow">07 / Examples · Illustrative data</div>
 <h2>What do you need to <em>see?</em></h2>
 <div class="choices" role="group" aria-label="Choose a diagram">${gallery.map((g,i)=>
   `<button data-view="${g.id}" aria-pressed="${!i}">${g.name}</button>`).join('')}</div>

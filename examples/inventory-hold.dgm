@@ -1,0 +1,18 @@
+title: Inventory hold / POST /holds
+goal: Keep two units in stock. Retrying the same key must never reserve twice.
+type: sequence
+consumers: checkout
+
+checkout: Checkout | Cart screen
+api: Holds API | POST /holds [api]
+stock: Inventory | Atomic stock update [storage]
+
+checkout -> api: reserve(req) [ref=M1, signature="reserve(req: HoldRequest): Promise<Reply>", types="HoldRequest = { key: string, sku: string, qty: number }", tests="T1 · Reject nonpositive quantities before writing.", file="src/api/holds.ts", change=edited, method=reserve, vars=req]
+api -> stock: holdOnce(key, sku, qty) [ref=M2, signature="holdOnce(key: string, sku: string, qty: number): Promise<HoldResult>", types="Check the key and update stock in one transaction.", tests="T2 · Concurrent retries decrement stock once.", file="src/stock/hold.ts", change=new, method=holdOnce, vars="key, sku, qty, available"]
+alt used: Key already used {
+  api -.-> checkout: 200 · Existing hold [ref=M3, tests="T3 · Return the original hold ID.", file="src/api/holds.ts", change=edited, method=reserve, vars=holdId]
+} else short: New key and available < qty + 2 {
+  api -.-> checkout: 409 · Insufficient stock [ref=M4, signature="conflict(sku: string): Reply", tests="T4 · With 5 in stock, requesting 4 leaves 5.", file="src/http/errors.ts", change=existing, method=conflict, vars=sku]
+} else ok: New key and available >= qty + 2 {
+  api -.-> checkout: 201 · Hold created [ref=M5, tests="T5 · With 6 in stock, requesting 4 leaves 2.", file="src/api/holds.ts", change=edited, method=reserve, vars=holdId]
+}

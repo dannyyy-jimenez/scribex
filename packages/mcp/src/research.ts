@@ -101,7 +101,7 @@ export function sources(l: Lesson) {
 
 export function research(icon: (name:'back'|'play'|'pause'|'next')=>string) {
   return `<section id="science" class="block">
-<div class="eyebrow">03 / Compare · Six interactive comparisons</div>
+<div class="eyebrow">04 / Compare · Six interactive comparisons</div>
 <h2>How we design for <em>human review</em></h2>
 <p class="lead">Mermaid and Scribex show the same exchange. Change one cue in Scribex and see which decision it helps you check.</p>
 <div class="choices" role="group" aria-label="Research examples">${lessons.map((l,i)=>

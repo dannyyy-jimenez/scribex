@@ -20,7 +20,7 @@ const ID_RE = /^[A-Za-z0-9_][\w.-]*$/;
 const ARROW_RE = /<?(?:={2,}|-\.+-|-{2,}|\.{2,}|-)>?/y;
 const RAW_EDGE_ID = /^([\w.-]+)->([\w.-]+)(#\d+)?$/;
 const FLAGS = new Set(['dashed', 'dotted', 'thick', 'solid', 'bold', 'highlight']);
-const STYLE_KEYS = new Set(['value', 'column', 'x', 'y', 'width', 'opacity', 'parent', 'group', 'role', 'pin', 'side', 'after', 'before', 'in', 'frame']);
+const STYLE_KEYS = new Set(['ref', 'signature', 'types', 'tests', 'file', 'change', 'method', 'vars', 'value', 'column', 'x', 'y', 'width', 'opacity', 'parent', 'group', 'role', 'pin', 'side', 'after', 'before', 'in', 'frame']);
 const KNOWN_TYPES = new Set(['flowchart', 'flow', 'state', 'sequence', 'heatgraph', 'heatmap', 'bubbles', 'pack', 'treemap', 'sunburst', 'force', 'sankey', 'density', 'voronoi']);
 const KNOWN_THEMES = new Set(['light', 'dark']);
 const FRAME_KINDS = new Set(['loop', 'alt', 'opt', 'par', 'critical', 'break']);

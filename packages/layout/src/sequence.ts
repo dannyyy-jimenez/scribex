@@ -11,6 +11,7 @@
 // - header nodes, activation-bar nodes (style.activation) and note nodes;
 // - lifeline edges (style.lifeline) and message edges;
 // - groups for participant boxes and frames (style.frame).
+import { coding } from '@scribex/core';
 import type { Doc, Edge, Node } from '@scribex/core';
 import { nodeSize, noteSize as noteBoxSize } from './layered.ts';
 import { splitGroupLabel, textWidth, wrap } from './measure.ts';
@@ -34,11 +35,19 @@ type Row = { kind: 'msg'; e: Edge; k: number } | { kind: 'note'; n: Node };
 
 export function layoutSequence(doc: Doc, opts: LayoutOptions = {}): Scene {
   const t0 = now();
-  const parts = [...doc.nodes.values()].filter(n => !isNote(n));
+  // a code diagram puts its consumers first and marks them, and prefixes bound messages with their ref
+  const code = coding(doc);
+  const ordered = code ? code.participants.map(id => doc.nodes.get(id)!) : [...doc.nodes.values()].filter(n => !isNote(n));
+  const parts = ordered.map(n => code?.consumers.includes(n.id)
+    ? { ...n, label: n.label.split('|')[0].trim() + ' | Consumer' + (n.label.includes('|') ? ' · ' + n.label.split('|').slice(1).join('|').trim() : '') }
+    : n);
   const col = new Map(parts.map((n, i) => [n.id, i]));
   const sizes = parts.map(n => nodeSize(n, opts.wrapWidth ?? 160));
   const msgs = [...doc.edges.values()].filter(e => col.has(e.from) && col.has(e.to));
-  const labels = msgs.map(e => (e.label ? labelBox(e.label) : null));
+  const labels = msgs.map(e => {
+    const text = [code?.refs.get(e.id), e.label].filter(Boolean).join(' · ');
+    return text ? labelBox(text) : null;
+  });
   const notes = [...doc.nodes.values()].filter(n => isNote(n) && n.style!.pin!.split(',').some(t => col.has(t.trim())));
   const noteSize = new Map(notes.map(n => [n.id, noteBoxSize(n.label)]));
   const targetsOf = (n: Node) => n.style!.pin!.split(',').map(t => col.get(t.trim())).filter((i): i is number => i !== undefined);
@@ -280,6 +289,28 @@ export function layoutSequence(doc: Doc, opts: LayoutOptions = {}): Scene {
     for (const e of scene.edges) { for (let i = 0; i < e.points.length; i += 2) e.points[i] += dx; if (e.label) e.label.x += dx; }
   }
   scene.width = Math.ceil((Number.isFinite(maxX) ? maxX : 0) + dx + MARGIN);
+  if (code?.steps.length) contractPanel(scene, code);
   scene.stats.ms = Math.round((now() - t0) * 100) / 100;
   return scene;
+}
+
+// The contract panel beside a code diagram: the files it touches, then one row per bound message with its
+// signature, where it lives, its variables, type notes and tests. Rows share the message's ref.
+const PANEL_W = 360;
+function contractPanel(scene: Scene, code: NonNullable<ReturnType<typeof coding>>) {
+  const rows = code.steps.map(st => ({
+    ref: st.ref, edge: st.edge,
+    signature: st.signature ? wrap(st.signature, PANEL_W, 14, true) : [],
+    code: st.file ? [st.file + (st.method ? ' · ' + st.method : ''), ...(st.vars.length ? ['Variables · ' + st.vars.join(', ')] : [])].flatMap(t => wrap(t, PANEL_W, 12)) : [],
+    types: st.types ? wrap(st.types, PANEL_W, 12) : [],
+    tests: st.tests ? wrap(st.tests, PANEL_W, 12) : [],
+  }));
+  const indent = rows.reduce((x, r) => Math.max(x, 28 + Math.ceil(textWidth(r.ref, 14, true))), 68);
+  // must match contractTable in render-svg, which draws exactly these lines
+  let width = PANEL_W + indent + 16, height = 44 + (code.files.length ? 18 + code.files.length * 21 : 0) + 60;
+  for (const f of code.files) width = Math.max(width, indent + 16 + Math.ceil(textWidth(f.path, 12)));
+  for (const r of rows) height += 30 + 20 * r.signature.length + 17 * (r.code.length + r.types.length + r.tests.length) + (r.tests.length ? 6 : 0);
+  scene.contracts = { x: scene.width, y: MARGIN, width, height, indent, files: code.files, rows };
+  scene.width += width + MARGIN;
+  scene.height = Math.max(scene.height, MARGIN + height + MARGIN);
 }
