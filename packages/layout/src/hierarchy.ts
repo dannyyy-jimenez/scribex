@@ -116,6 +116,38 @@ export function hierarchy(doc: Doc, scene: Scene) {
     if (!a.children.length && lines.length === 1 && height >= 40 && textWidth(String(a.value), 12) + 6 <= available) n.sub = [String(a.value)];
     n.mark!.label = [x, y];
   }
+  /** Across the arc when that fits; along the radius when the wedge is narrow but deep. Truncate only if neither fits. */
+  function placeWedgeLabel(n: SceneNode, a: Item, inner: number, outer: number, angle: number, next: number, mid: number) {
+    const rMid = (inner + outer) / 2;
+    const radial = outer - inner;
+    const chord = 2 * rMid * Math.sin(Math.min(Math.PI, (next - angle) / 2));
+    const across = Math.max(0, chord - 8);
+    const along = Math.max(0, radial - 10);
+    const full = textWidth(a.label, 14, true);
+    // label() keeps 6px of padding, so the name fits across the arc only inside that.
+    const cx = 320 + rMid * Math.cos(mid), cy = 320 + rMid * Math.sin(mid);
+    const turn = () => { n.mark!.labelAngle = Math.cos(mid) < 0 ? mid + Math.PI : mid; };
+    if (full <= across - 6) {
+      label(n, a, across, radial >= 44 ? Math.min(radial - 4, 44) : 18, cx, cy);
+      return;
+    }
+    if (full <= along && chord >= 16) {
+      n.lines = [a.label];
+      n.mark!.label = [cx, cy];
+      if (!a.children.length && radial >= 44 && chord >= 36 && textWidth(String(a.value), 12) + 6 <= along) n.sub = [String(a.value)];
+      turn();
+      return;
+    }
+    if (along > across && chord >= 14) {
+      const lines = fit(a.label, along, 18);
+      if (!lines) return;
+      n.lines = lines;
+      n.mark!.label = [cx, cy];
+      turn();
+      return;
+    }
+    label(n, a, across, radial >= 40 ? 36 : 18, cx, cy);
+  }
   if (kind === 'pack') {
     pack(root);
     const unit = 320 / root.r;
@@ -153,18 +185,21 @@ export function hierarchy(doc: Doc, scene: Scene) {
     }
     tile(root.children, 32, 32, 800, 480);
   } else {
-    const ring = 256 / depth;
+    // One ring width per level of the deepest branch. A shallower leaf stretches to the
+    // same outer radius, so an extra nested level does not poke out of the circle.
+    const OUTER = 320;
+    const ring = depth ? 256 / depth : 256;
     function sectors(parent: Item, start: number, end: number, inner: number) {
       let angle = start;
       for (const a of parent.children) {
         const next = angle + (end - start) * (a.value / parent.value);
-        const mid = (angle + next) / 2, r = inner + ring / 2;
+        const leaf = !a.children.length;
+        const outer = leaf ? OUTER : Math.min(OUTER, inner + ring);
+        const mid = (angle + next) / 2;
         const n = mark(a, 32, 32, 640, 640);
-        n.mark!.sector = [inner, inner + ring, angle, next];
-        const diameter = Math.min(ring, 2 * r * Math.sin(Math.min(Math.PI, next - angle) / 2));
-        const box = Math.sqrt(Math.max(0, diameter ** 2 - (diameter < 56 ? 18 : 38) ** 2));
-        label(n, a, box, diameter < 56 ? 18 : box, 320 + r * Math.cos(mid), 320 + r * Math.sin(mid));
-        sectors(a, angle, next, inner + ring);
+        n.mark!.sector = [inner, outer, angle, next];
+        placeWedgeLabel(n, a, inner, outer, angle, next, mid);
+        if (!leaf) sectors(a, angle, next, outer);
         angle = next;
       }
     }

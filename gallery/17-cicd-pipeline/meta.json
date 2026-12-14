@@ -2,7 +2,7 @@
   "dir": "17-cicd-pipeline",
   "title": "CI/CD pipeline with canary releases",
   "type": "flow",
-  "score": 95.2,
+  "score": 97.1,
   "nodes": 11,
   "edges": 11,
   "crossings": 0,

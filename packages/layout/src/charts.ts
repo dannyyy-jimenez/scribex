@@ -23,10 +23,13 @@ export function heatGraph(doc: Doc, flow: (d: Doc) => Scene): Scene {
   const nodes = new Map(doc.nodes);
   const values = new Map<string, number>();
   const explicit = [...nodes.values()].some(n => n.style?.value !== undefined);
+  // color: in | out | total (default). A self-loop counts on each end it touches, so total counts it twice.
+  const mode = doc.meta.color === 'in' || doc.meta.color === 'out' ? doc.meta.color : 'total';
   if (!explicit) {
     for (const n of nodes.values()) values.set(n.id, 0);
     for (const e of doc.edges.values()) {
-      for (const id of [e.from, e.to]) values.set(id, (values.get(id) ?? 0) + 1);
+      if (mode !== 'in') values.set(e.from, (values.get(e.from) ?? 0) + 1);
+      if (mode !== 'out') values.set(e.to, (values.get(e.to) ?? 0) + 1);
     }
   }
   for (const n of nodes.values()) {

@@ -1,0 +1,22 @@
+title: Postgres primary failover runbook
+direction: down
+
+alert: Primary unhealthy | pager fires [error, pill]
+check: Primary reachable? [diamond]
+lag: Replica lag under 10 s? [diamond]
+wait: Wait and re-check | max 5 min [round]
+promote: Promote replica | pg_ctl promote [compute]
+dns: Repoint writer DNS | TTL 30 s [infra]
+verify: Smoke test writes [compute]
+fence: Fence old primary | stop + block port [infra]
+escalate: Escalate to DBA | data-loss decision [error]
+done: Post-incident review [round]
+
+alert -> check
+check -> wait: yes, flapping
+wait -> check
+check -> lag: no
+lag -> promote: yes
+lag -> escalate: no
+escalate -> promote: approved
+promote -> dns -> verify -> fence -> done

@@ -1,0 +1,24 @@
+type: state
+title: Support ticket lifecycle
+direction: down
+
+start [initial]
+new: New | auto-acknowledged [round, api]
+triaged: Triaged | priority + queue set [round, compute]
+progress: In progress | agent assigned [round, compute]
+waiting: Waiting on customer | SLA clock paused [round, external]
+escalated: Escalated | tier 2 / engineering [round, error]
+resolved: Resolved | fix or answer sent [round, storage]
+done [final]
+
+start -> new: email / chat / form
+new -> triaged: triage
+triaged -> progress: agent picks up
+progress -> waiting: asks for info
+waiting -> progress: customer replies
+waiting -> resolved: 7 days no reply [dashed]
+progress -> escalated: needs engineering
+escalated -> progress: workaround found
+progress -> resolved: solution sent
+resolved -> progress: customer reopens [dashed]
+resolved -> done: CSAT survey / 3 days

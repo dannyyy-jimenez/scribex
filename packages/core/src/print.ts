@@ -14,7 +14,7 @@ function styleAttrs(style: Record<string, string | null> | undefined): string[] 
   if (!style) return [];
   return Object.keys(style).sort().map(k => {
     const v = style[k];
-    const flag = k === 'bold' || k === 'dashed' || k === 'highlight';
+    const flag = k === 'bold' || k === 'dashed' || k === 'highlight' || k === 'soft';
     if (flag && v === 'true') return k;
     if (flag && v === null) return `-${k}`;
     if (k === 'role' && v) return v; // canonical role names are bare words

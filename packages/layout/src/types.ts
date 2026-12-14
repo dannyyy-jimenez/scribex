@@ -3,7 +3,7 @@ import type { Doc, Arrow, Line, Shape, Style } from '@scribex/core';
 export type Direction = 'down' | 'right' | 'up' | 'left';
 
 export interface SceneNode {
-  mark?: { kind: string; branch: boolean; title: string; label?: [number, number]; sector?: [number, number, number, number] };
+  mark?: { kind: string; branch: boolean; title: string; label?: [number, number]; /** radians; text runs along the radius instead of the arc */ labelAngle?: number; sector?: [number, number, number, number] };
   bar?: boolean;
   site?: { title: string; width: number; polygon?: [number, number][] };
   cell?: boolean;

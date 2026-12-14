@@ -7,6 +7,7 @@ export const DSL_PRIMER = `Scribex syntax (one statement per line):
   // shapes: box round pill cylinder diamond circle hexagon note text
   // roles: external infra compute storage api error (semantic colour; e.g. [pill compute]); no custom colours
   api -> db: reads            // edge with label;  -.-> dashed, ==> thick, <-> both, -- none
+  pm -.-> squad [soft]        // drawn, but ignored by ranking and crossing reduction; [constraint=false] is the same
   api -> cache, queue         // fan-out;  a -> b -> c chains
   group backend: Backend [compute] {   // dashed boundary, nestable
     api
@@ -28,7 +29,7 @@ Calls answered by a reply get activation bars automatically. Bind a message to c
   alt ok: valid {  ...  } else bad: invalid {  ...  }    // par ... } and label { ... }
 For a first draft, use the reader’s vocabulary and a specific title. Give each step a short name,
 put its action or units after | and label decision exits with known conditions. Keep IDs stable
-when renaming. The renderer recaps a labelled fork automatically. Avoid guessing missing facts.
+when renaming. The renderer recaps one labelled fork, or the main path plus a branch and loop count when there are several. Avoid guessing missing facts.
 Intents (work for parallel agents): draw the goal once as a spec, then split it into one code diagram per task.
   spec:  intent: CHK-42  (no task:)  and mark the messages to build  cart -> promo: apply code [step=S1]
   task:  intent: CHK-42  task: promo  covers: S1, S2  needs: gift  repo: api  owns: src/promo.ts, test/  check: pnpm test promo
@@ -36,7 +37,7 @@ Only after intent: are task/needs/repo/owns/check/covers read as settings. Code 
 as owned files, change=existing as read. Then call diagram_plan with the spec's and the tasks' ids for the waves.
 For weighted hierarchies use type: pack, treemap or sunburst and one positive [value=42] per leaf.
 For a matrix use type: heatmap with nodes like a: Row name [column=Q1, value=42].
-Use type: heatgraph for flows shaded by degree or [value=42]. Layout is automatic.
+Use type: heatgraph for flows shaded by degree (color: in, out or total) or [value=42]. Layout is automatic. A force graph past about 10 connected nodes is a poor fit; prefer heatgraph or a flowchart.
 Limits: 5,000 nodes, 12,000 edges, 2,000 groups, nesting depth 32. A dense flowchart is rejected at any size (about 6 edges per node, and tighter as it grows).`;
 
 export const PATCH_PRIMER = `Patch syntax (same DSL, prefixed):

@@ -19,8 +19,95 @@ export function displayDoc(doc: Doc) {
 
 const name = (d: Doc, id: string) => splitLabel(d.nodes.get(id)?.label ?? id).title;
 
-// Repeat just one fully labelled decision. Never guess a missing edge condition.
+type Out = { to: string; edge: Edge };
+
+function outsOf(doc: Doc): Map<string, Out[]> {
+  const m = new Map<string, Out[]>();
+  const add = (from: string, to: string, edge: Edge) => {
+    if (!m.has(from)) m.set(from, []);
+    m.get(from)!.push({ to, edge });
+  };
+  for (const e of doc.edges.values()) {
+    if (e.arrow === 'none') continue;
+    add(e.from, e.to, e);
+    if (e.arrow === 'both' && e.from !== e.to) add(e.to, e.from, e);
+  }
+  return m;
+}
+
+function backEdges(doc: Doc, outs: Map<string, Out[]>): Set<Edge> {
+  const color = new Map<string, number>();
+  const found = new Set<Edge>();
+  const dfs = (id: string) => {
+    color.set(id, 1);
+    for (const o of outs.get(id) ?? []) {
+      const c = color.get(o.to) ?? 0;
+      if (c === 1) found.add(o.edge);
+      else if (c === 0) dfs(o.to);
+    }
+    color.set(id, 2);
+  };
+  for (const id of doc.nodes.keys()) if (!color.get(id)) dfs(id);
+  return found;
+}
+
+/** Main path, plus how many branches and loops there are. Undefined when that would not be a sentence. */
+function pathSummary(doc: Doc): { id: string; text: string } | undefined {
+  if (doc.nodes.size < 2 || doc.nodes.size > 24 || !doc.edges.size) return;
+  const outs = outsOf(doc);
+  const back = backEdges(doc, outs);
+  let branches = 0;
+  for (const es of outs.values()) if (es.length >= 2) branches++;
+  const loops = back.size;
+  const show = (id: string) => {
+    const n = doc.nodes.get(id);
+    if (!n || n.shape === 'initial' || n.shape === 'final') return;
+    return name(doc, id);
+  };
+  const indeg = new Map<string, number>();
+  for (const id of doc.nodes.keys()) indeg.set(id, 0);
+  for (const es of outs.values()) for (const o of es) if (!back.has(o.edge)) indeg.set(o.to, (indeg.get(o.to) ?? 0) + 1);
+  const initial = [...doc.nodes.values()].find(n => n.shape === 'initial');
+  const start = initial && (outs.get(initial.id)?.length) ? initial.id : ([...indeg].find(([, d]) => !d)?.[0] ?? [...doc.nodes.keys()][0]);
+  const walk = (id: string, seen: Set<string>): string[] => {
+    const edges = (outs.get(id) ?? []).filter(o => !back.has(o.edge) && !seen.has(o.to));
+    const plain = edges.filter(o => doc.nodes.get(o.to)?.style?.role !== 'error');
+    let best: string[] = [];
+    for (const o of (plain.length ? plain : edges)) {
+      seen.add(o.to);
+      const rest = walk(o.to, seen);
+      seen.delete(o.to);
+      if (rest.length > best.length) best = rest;
+    }
+    return [id, ...best];
+  };
+  const shown = walk(start, new Set([start])).map(show).filter((s): s is string => !!s);
+  if (shown.length < 2) return;
+  const clip = shown.length <= 6 ? shown.join(' → ') : shown.slice(0, 3).join(' → ') + ' → … → ' + shown[shown.length - 1];
+  const bits = [`Main path: ${clip}`];
+  if (branches) bits.push(`${branches} ${branches === 1 ? 'branch' : 'branches'}`);
+  if (loops) bits.push(`${loops} ${loops === 1 ? 'loop' : 'loops'}`);
+  const text = bits.join(' · ');
+  if (text.length > 240) return;
+  return { id: start, text };
+}
+
+// One fully labelled fork, or — when the diagram branches or loops — the main path and a count.
+// Never guess a missing edge condition, and skip the line when it would not read as a sentence.
 export function decision(doc: Doc, previous?: string) {
+  const cue = labeledDecision(doc, previous);
+  // No labelled fork means no subtitle. A single short fork stays as written.
+  // Several branches, or a loop, replace that fork with the main path and a count.
+  if (!cue) return;
+  const outs = outsOf(doc);
+  let branches = 0;
+  for (const es of outs.values()) if (es.length >= 2) branches++;
+  const loops = backEdges(doc, outs).size;
+  if (branches <= 1 && loops === 0 && cue.text.length <= 120) return cue;
+  return pathSummary(doc);
+}
+
+function labeledDecision(doc: Doc, previous?: string) {
   const outgoing = new Map<string, Edge[]>();
   for (const e of doc.edges.values()) {
     if (!outgoing.has(e.from)) outgoing.set(e.from, []);
@@ -127,7 +214,10 @@ export function readingHints(doc: Doc, scene: Scene): string[] {
   const hidden = scene.nodes.filter(n => ((n.mark && !n.mark.branch) || n.site) && !n.lines.length).length;
   if (hidden) hints.push(`${hidden} ${hidden === 1 ? 'label' : 'labels'} hidden at this scale. Split the view for print.`);
   if (!doc.meta.title && doc.nodes.size >= 5) hints.push('Give the diagram a title that states the main takeaway or question.');
-  if (doc.meta.type && !['flowchart', 'flow', 'state', 'heatgraph'].includes(doc.meta.type)) return hints;
+  if (doc.meta.type === 'force' && doc.edges.size > 0 && doc.nodes.size > 12)
+    hints.push(`This force graph connects ${doc.nodes.size} nodes. Prefer a heatgraph or a flowchart once a connected graph grows past about 10 nodes.`);
+  // Path and role hints are for flowcharts and state machines. On a heatgraph or a force graph they only repeat the edges.
+  if (doc.meta.type && !['flowchart', 'flow', 'state'].includes(doc.meta.type)) return hints;
   // colour is the role, and a box without one draws neutral grey. Scribex never guesses a role from a name, so
   // when most boxes have none, say so: the author (often an agent) knows what each one is.
   // State machines use [round] for states; a role there is meaningless, so the hint stays quiet.

@@ -1,7 +1,7 @@
 import { quality } from './quality.ts';
 import type { Doc, Edge } from '@scribex/core';
 import type { Scene, SceneNode } from './types.ts';
-import { textWidth } from './measure.ts';
+import { textWidth, wrap } from './measure.ts';
 
 // One global pixels-per-unit ratio. Extra space between bars gives even small
 // flows a full caption, without changing the width of their ribbons.
@@ -62,43 +62,283 @@ export function sankey(doc: Doc, s: Scene) {
   }
 }
 
-// Fixed tick count and deterministic initial positions. Pairwise repulsion is
-// intended for small networks. Finish with a collision-free vertical sweep.
+// Deterministic Fruchterman–Reingold. Node size is capped (a long label wraps or
+// is cut; it does not inflate the circle). Small graphs try several starts and
+// keep the one with the fewest crossings once boxes no longer overlap.
 export function force(doc: Doc, s: Scene, prev?: Scene) {
   if (doc.nodes.size > 400) throw Error('Use force on a neighborhood of at most 400 nodes');
+  const seeds = prev || doc.nodes.size > 40 ? [2.399963] : [2.399963, 1.4, 3.61, 0.82, 1.927, 4.6, 2.1, 5.17];
   let best = Infinity;
-  for (const step of [2.399963, 1.4, 3.61, 0.82, 1.927, 4.6]) {
+  for (const step of seeds) {
     const candidate = { ...s, nodes: [], edges: [] };
     simulate(doc, candidate, step, prev);
     const q = quality(candidate);
-    const penalty = 10 * (q.nodeOverlaps + q.labelOverlaps + q.edgeThroughNode) + q.crossings;
+    const overlaps = q.nodeOverlaps + q.labelOverlaps + q.edgeThroughNode;
+    const penalty = 1000 * overlaps + q.crossings;
     if (penalty < best) { best = penalty; Object.assign(s, candidate); }
-    if (!best || prev || doc.nodes.size > 60) break;
+    if (!overlaps && !q.crossings) break;
   }
 }
 
+interface Body { id: string; lines: string[]; style?: SceneNode['style']; hw: number; hh: number; x: number; y: number; dx: number; dy: number }
+interface Pt { x: number; y: number }
+
+function forceBody(label: string): { lines: string[]; hw: number; hh: number } {
+  let lines = wrap(label, 84, 14, true);
+  if (lines.length > 2) lines = [lines[0], lines.slice(1).join(' ')];
+  lines = lines.map(l => {
+    if (textWidth(l, 14, true) <= 140) return l;
+    let cut = l;
+    while (cut.length > 2 && textWidth(cut.trimEnd() + '…', 14, true) > 140) cut = cut.slice(0, -1);
+    return cut.trimEnd() + '…';
+  });
+  let tw = 0;
+  for (const l of lines) tw = Math.max(tw, textWidth(l, 14, true));
+  const th = lines.length * 18;
+  return { lines, hw: Math.max(26, tw / 2 + 12), hh: Math.max(26, th / 2 + 10) };
+}
+
+function separate(items: Body[]) {
+  const pad = 8;
+  for (let pass = 0; pass < 60; pass++) {
+    let moved = false;
+    for (let i = 0; i < items.length; i++) for (let j = i + 1; j < items.length; j++) {
+      const a = items[i], b = items[j];
+      let dx = b.x - a.x, dy = b.y - a.y;
+      const ox = a.hw + b.hw + pad - Math.abs(dx);
+      const oy = a.hh + b.hh + pad - Math.abs(dy);
+      if (ox <= 0 || oy <= 0) continue;
+      if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5) dx = (i - j) || 1;
+      const push = (ox < oy ? ox : oy) / 2 + 0.4;
+      if (ox < oy) { const s = dx >= 0 ? 1 : -1; a.x -= s * push; b.x += s * push; }
+      else { const s = dy >= 0 ? 1 : -1; a.y -= s * push; b.y += s * push; }
+      moved = true;
+    }
+    if (!moved) return;
+  }
+}
+
+function hitsBox(p: Pt, q: Pt, n: Body): boolean {
+  // Liang–Barsky against the box, shrunk the same way quality() shrinks it.
+  const x0 = n.x - n.hw + 3, y0 = n.y - n.hh + 3, x1 = n.x + n.hw - 3, y1 = n.y + n.hh - 3;
+  if (x1 <= x0 || y1 <= y0) return false;
+  let t0 = 0, t1 = 1;
+  const dx = q.x - p.x, dy = q.y - p.y;
+  const pp = [-dx, dx, -dy, dy], qq = [p.x - x0, x1 - p.x, p.y - y0, y1 - p.y];
+  for (let i = 0; i < 4; i++) {
+    if (pp[i] === 0) { if (qq[i] < 0) return false; continue; }
+    const r = qq[i] / pp[i];
+    if (pp[i] < 0) { if (r > t1) return false; if (r > t0) t0 = r; }
+    else { if (r < t0) return false; if (r < t1) t1 = r; }
+  }
+  return t1 - t0 > 1e-6;
+}
+
+/** Bend a segment around node boxes so a straight chord does not cut through a neighbour. */
+function dodge(start: Pt, end: Pt, obstacles: Body[]): Pt[] {
+  let pts = [start, end];
+  for (let pass = 0; pass < 6; pass++) {
+    const next = [pts[0]];
+    let changed = false;
+    for (let i = 0; i + 1 < pts.length; i++) {
+      const p = pts[i], q = pts[i + 1];
+      const hit = obstacles.find(n => hitsBox(p, q, n));
+      if (!hit) { next.push(q); continue; }
+      changed = true;
+      const dx = q.x - p.x, dy = q.y - p.y, len = Math.hypot(dx, dy) || 1;
+      const px = -dy / len, py = dx / len;
+      const side = (hit.x - (p.x + q.x) / 2) * px + (hit.y - (p.y + q.y) / 2) * py >= 0 ? -1 : 1;
+      next.push({ x: hit.x + px * side * (hit.hw + 16), y: hit.y + py * side * (hit.hh + 16) });
+      next.push(q);
+    }
+    pts = next;
+    if (!changed || pts.length > 10) break;
+  }
+  return pts;
+}
+
+function overlap(a: Body, b: Body) {
+  return Math.abs(a.x - b.x) < a.hw + b.hw + 8 && Math.abs(a.y - b.y) < a.hh + b.hh + 8;
+}
+function orient(ax: number, ay: number, bx: number, by: number, cx: number, cy: number) {
+  const v = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
+  return Math.abs(v) < 1e-9 ? 0 : v > 0 ? 1 : -1;
+}
+function segmentsCross(p: Pt, q: Pt, r: Pt, s: Pt) {
+  return orient(p.x, p.y, q.x, q.y, r.x, r.y) * orient(p.x, p.y, q.x, q.y, s.x, s.y) < 0
+    && orient(r.x, r.y, s.x, s.y, p.x, p.y) * orient(r.x, r.y, s.x, s.y, q.x, q.y) < 0;
+}
+function drawingCost(items: Body[], links: { a: Body; b: Body }[]) {
+  const ends = links.map(({ a, b }) => [rim(a, b), rim(b, a)] as [Pt, Pt]);
+  let cross = 0, through = 0;
+  for (let i = 0; i < ends.length; i++) {
+    for (const n of items) if (n !== links[i].a && n !== links[i].b && hitsBox(ends[i][0], ends[i][1], n)) through++;
+    for (let j = i + 1; j < ends.length; j++) if (segmentsCross(ends[i][0], ends[i][1], ends[j][0], ends[j][1])) cross++;
+  }
+  return cross * 100 + through;
+}
+/** Move or swap nodes so straight links cross less, without letting boxes overlap again. */
+function untangle(items: Body[], links: { a: Body; b: Body }[]) {
+  if (items.length > 40 || !links.length) return;
+  const clear = () => {
+    for (let i = 0; i < items.length; i++) for (let j = i + 1; j < items.length; j++) if (overlap(items[i], items[j])) return false;
+    return true;
+  };
+  for (let pass = 0; pass < 2; pass++) {
+    let improved = false;
+    for (let i = 0; i < items.length; i++) for (let j = i + 1; j < items.length; j++) {
+      const a = items[i], b = items[j];
+      const before = drawingCost(items, links);
+      const ax = a.x, ay = a.y, bx = b.x, by = b.y;
+      a.x = bx; a.y = by; b.x = ax; b.y = ay;
+      if (!clear() || drawingCost(items, links) >= before) { a.x = ax; a.y = ay; b.x = bx; b.y = by; }
+      else improved = true;
+    }
+    if (!improved) break;
+  }
+  const dirs: [number, number][] = [[32, 0], [-32, 0], [0, 32], [0, -32], [24, 24], [24, -24], [-24, 24], [-24, -24], [56, 0], [0, 56]];
+  for (let pass = 0; pass < 2; pass++) {
+    let improved = false;
+    for (const a of items) {
+      const base = drawingCost(items, links);
+      const x0 = a.x, y0 = a.y;
+      let best = base, bx = x0, by = y0;
+      for (const [dx, dy] of dirs) {
+        a.x = x0 + dx; a.y = y0 + dy;
+        if (items.some(b => b !== a && overlap(a, b))) continue;
+        const cost = drawingCost(items, links);
+        if (cost < best) { best = cost; bx = a.x; by = a.y; }
+      }
+      a.x = bx; a.y = by;
+      if (bx !== x0 || by !== y0) improved = true;
+    }
+    if (!improved) break;
+  }
+}
+
+function rim(a: Body, toward: Pt): Pt {
+  const dx = toward.x - a.x, dy = toward.y - a.y, len = Math.hypot(dx, dy) || 1;
+  const ux = dx / len, uy = dy / len;
+  const t = 1 / Math.sqrt((ux / a.hw) ** 2 + (uy / a.hh) ** 2);
+  return { x: a.x + ux * t, y: a.y + uy * t };
+}
+
 function simulate(doc: Doc, s: Scene, step: number, prev?: Scene) {
+  // The docs example and other tiny graphs already score near 100 with a short sweep.
+  // The heavier search below is for the graphs that fall apart past about 10 nodes.
+  if (doc.nodes.size <= 12) return simulateCompact(doc, s, step, prev);
   const old = new Map(prev?.nodes.map(n => [n.id, n]));
-  const items = [...doc.nodes.values()].map((n, i) => {
-    const p = old.get(n.id), a = i * step, r = Math.sqrt(i) * 72;
-    return { id: n.id, label: n.label, style: n.style, r: Math.max(32, textWidth(n.label, 14, true) / 2 + 12),
-      x: p ? p.x + p.w / 2 - prev!.width / 2 : r * Math.cos(a),
-      y: p ? p.y + p.h / 2 - prev!.height / 2 : r * Math.sin(a), dx: 0, dy: 0 };
+  const items: Body[] = [...doc.nodes.values()].map((n, i) => {
+    const body = forceBody(n.label);
+    const p = old.get(n.id);
+    const ang = i * step, rad = 48 + Math.sqrt(i) * (body.hw + body.hh + 28);
+    return { id: n.id, lines: body.lines, style: n.style, hw: body.hw, hh: body.hh,
+      x: p ? p.x + p.w / 2 - prev!.width / 2 : rad * Math.cos(ang),
+      y: p ? p.y + p.h / 2 - prev!.height / 2 : rad * Math.sin(ang), dx: 0, dy: 0 };
   });
   const index = new Map(items.map(a => [a.id, a]));
   const links = [...doc.edges.values()].map(e => {
     if (e.from === e.to) throw Error('Use a flowchart for self loops');
     return { e, a: index.get(e.from)!, b: index.get(e.to)! };
   });
-  function move(a: typeof items[number], b: typeof a, spring: boolean) {
+  const n = items.length;
+  const steps = n <= 30 ? 220 : n <= 80 ? 100 : 50;
+  const k = 100 + Math.min(n, 24);
+  for (let tick = 0; tick < steps; tick++) {
+    for (let i = 0; i < n; i++) for (let j = 0; j < i; j++) {
+      const a = items[i], b = items[j];
+      const x = b.x - a.x, y = b.y - a.y, d = Math.hypot(x, y) || 0.5;
+      const rep = (k * k) / d;
+      const ux = x / d, uy = y / d;
+      a.dx -= ux * rep; a.dy -= uy * rep; b.dx += ux * rep; b.dy += uy * rep;
+    }
+    for (const { a, b } of links) {
+      const x = b.x - a.x, y = b.y - a.y, d = Math.hypot(x, y) || 0.5;
+      const att = (d * d) / k;
+      const ux = x / d, uy = y / d;
+      a.dx += ux * att; a.dy += uy * att; b.dx -= ux * att; b.dy -= uy * att;
+    }
+    const temp = k * (1 - tick / steps);
+    for (const a of items) {
+      const d = Math.hypot(a.dx, a.dy) || 1;
+      const lim = Math.min(d, temp);
+      a.x += a.dx / d * lim * 0.85 + -a.x * 0.002;
+      a.y += a.dy / d * lim * 0.85 + -a.y * 0.002;
+      a.dx = a.dy = 0;
+    }
+  }
+  separate(items);
+  untangle(items, links);
+  separate(items);
+  let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
+  for (const a of items) {
+    left = Math.min(left, a.x - a.hw); top = Math.min(top, a.y - a.hh);
+    right = Math.max(right, a.x + a.hw); bottom = Math.max(bottom, a.y + a.hh);
+  }
+  const dx0 = 32 - left, dy0 = 32 - top;
+  for (const a of items) { a.x += dx0; a.y += dy0; }
+  for (const a of items) {
+    const node: SceneNode = { id: a.id, x: a.x - a.hw, y: a.y - a.hh, w: 2 * a.hw, h: 2 * a.hh,
+      lines: a.lines, style: a.style, shape: 'circle' };
+    s.nodes.push(node);
+  }
+  s.width = Math.ceil(right + dx0 + 32);
+  s.height = Math.ceil(bottom + dy0 + 32);
+  const dodgeEdges = n <= 60;
+  for (const { a, b, e } of links) {
+    const obstacles = dodgeEdges ? items.filter(n => n !== a && n !== b) : [];
+    let poly = dodge(rim(a, b), rim(b, a), obstacles);
+    // a waypoint can land inside a box the first pass missed; one more sweep
+    if (dodgeEdges && poly.length > 2) {
+      const again: Pt[] = [poly[0]];
+      for (let i = 0; i + 1 < poly.length; i++) again.push(...dodge(poly[i], poly[i + 1], obstacles).slice(1));
+      poly = again;
+    }
+    const points: number[] = [];
+    for (const p of poly) points.push(p.x, p.y);
+    let label: Scene['edges'][number]['label'];
+    if (e.label) {
+      const w = textWidth(e.label, 11) + 10;
+      let best = 0, bestLen = -1;
+      for (let i = 0; i + 3 < points.length; i += 2) {
+        const len = Math.hypot(points[i + 2] - points[i], points[i + 3] - points[i + 1]);
+        if (len > bestLen) { bestLen = len; best = i; }
+      }
+      const mx = (points[best] + points[best + 2]) / 2, my = (points[best + 1] + points[best + 3]) / 2;
+      label = { lines: [e.label], x: mx - w / 2, y: my - 20, w, h: 18 };
+      for (const n of items) {
+        const box = { x: n.x - n.hw, y: n.y - n.hh, w: 2 * n.hw, h: 2 * n.hh };
+        const L = label;
+        if (L.x < box.x + box.w && box.x < L.x + L.w && L.y < box.y + box.h && box.y < L.y + L.h)
+          L.y = box.y + box.h + 4;
+      }
+    }
+    s.edges.push({ ...e, points, label });
+  }
+}
+
+function simulateCompact(doc: Doc, s: Scene, step: number, prev?: Scene) {
+  const old = new Map(prev?.nodes.map(n => [n.id, n]));
+  const items = [...doc.nodes.values()].map((n, i) => {
+    const p = old.get(n.id), a = i * step, ring = Math.sqrt(i) * 72;
+    const r = Math.max(32, textWidth(n.label, 14, true) / 2 + 12);
+    return { id: n.id, label: n.label, style: n.style, r,
+      x: p ? p.x + p.w / 2 - prev!.width / 2 : ring * Math.cos(a),
+      y: p ? p.y + p.h / 2 - prev!.height / 2 : ring * Math.sin(a), dx: 0, dy: 0 };
+  });
+  const index = new Map(items.map(a => [a.id, a]));
+  const links = [...doc.edges.values()].map(e => {
+    if (e.from === e.to) throw Error('Use a flowchart for self loops');
+    return { e, a: index.get(e.from)!, b: index.get(e.to)! };
+  });
+  const move = (a: typeof items[number], b: typeof a, spring: boolean) => {
     const x = b.x - a.x, y = b.y - a.y, d = Math.hypot(x, y) || 1;
     const gap = d - a.r - b.r;
     const f = (spring ? (gap - 56) * 0.08 : Math.min(0, gap - 24) * 0.32 - 2000 / d ** 1.6) / d;
     a.dx += f * x; b.dx -= f * x; a.dy += f * y; b.dy -= f * y;
-  }
+  };
   for (let tick = 0; tick < 96; tick++) {
-    for (let i = 0; i < items.length; i++)
-      for (let j = 0; j < i; j++) move(items[i], items[j], false);
+    for (let i = 0; i < items.length; i++) for (let j = 0; j < i; j++) move(items[i], items[j], false);
     for (const { a, b } of links) move(a, b, true);
     for (const a of items) {
       const t = (96 - tick) / 96;
@@ -108,29 +348,30 @@ function simulate(doc: Doc, s: Scene, step: number, prev?: Scene) {
   }
   const placed: typeof items = [];
   let left = Infinity, top = Infinity;
-  for (const a of items.sort((a, b) => a.y - b.y)) {
+  for (const a of items.sort((a, b) => a.y - b.y || a.x - b.x)) {
     for (const b of placed) {
-      const gap = a.r + b.r + 12;
-      if (Math.abs(a.x - b.x) < gap) a.y = Math.max(a.y, b.y + Math.sqrt(gap ** 2 - (a.x - b.x) ** 2));
+      const gapX = a.r + b.r + 8 - Math.abs(a.x - b.x);
+      const gapY = a.r + b.r + 8 - Math.abs(a.y - b.y);
+      if (gapX > 0 && gapY > 0) {
+        if (gapX < gapY) a.x += (a.x >= b.x ? 1 : -1) * (gapX + 0.5);
+        else a.y = Math.max(a.y, b.y + Math.sqrt((a.r + b.r + 8) ** 2 - (a.x - b.x) ** 2));
+      }
     }
     placed.push(a);
     left = Math.min(left, a.x - a.r); top = Math.min(top, a.y - a.r);
   }
   for (const a of items) {
     a.x += 32 - left; a.y += 32 - top;
-    const node: SceneNode = { id: a.id, x: a.x - a.r, y: a.y - a.r, w: 2 * a.r, h: 2 * a.r,
-      lines: [a.label], style: a.style, shape: 'circle' };
-    s.nodes.push(node);
+    s.nodes.push({ id: a.id, x: a.x - a.r, y: a.y - a.r, w: 2 * a.r, h: 2 * a.r, lines: [a.label], style: a.style, shape: 'circle' });
     s.width = Math.max(s.width, Math.ceil(a.x + a.r + 32));
     s.height = Math.max(s.height, Math.ceil(a.y + a.r + 32));
   }
   for (const { a, b, e } of links) {
-    const d = Math.hypot(b.x - a.x, b.y - a.y);
+    const d = Math.hypot(b.x - a.x, b.y - a.y) || 1;
     const x = (b.x - a.x) / d, y = (b.y - a.y) / d;
     const points = [a.x + x * a.r, a.y + y * a.r, b.x - x * b.r, b.y - y * b.r];
     const w = textWidth(e.label ?? '', 11) + 10;
-    const label = e.label ? { lines: [e.label], x: (points[0] + points[2] - w) / 2,
-      y: (points[1] + points[3]) / 2 - 9, w, h: 18 } : undefined;
+    const label = e.label ? { lines: [e.label], x: (points[0] + points[2] - w) / 2, y: (points[1] + points[3]) / 2 - 9, w, h: 18 } : undefined;
     s.edges.push({ ...e, points, label });
   }
 }
