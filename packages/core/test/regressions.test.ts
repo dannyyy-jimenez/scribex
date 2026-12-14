@@ -34,6 +34,15 @@ describe('hash comments (B-22)', () => {
     expect(warnings).toMatch(/#note/);
     expect(diagnostics.filter(d => d.severity === 'error')).toEqual([]);
   });
+
+  it('keeps a quoted label that ends in ]# through a text patch', () => {
+    const a = parse('').doc;
+    const b = parse('a: a\na -> a: "]#"\n').doc;
+    expect(b.edges.get('a->a')!.label).toBe(']#');
+    const via = patchText(a, diffText(a, b));
+    expect(via.ok, via.problems.join('\n')).toBe(true);
+    expect(via.doc.edges.get('a->a')!.label).toBe(']#');
+  });
 });
 
 describe('anchors and sequence inserts (B-23, B-24, B-25)', () => {

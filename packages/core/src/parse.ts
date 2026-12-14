@@ -117,25 +117,34 @@ function stripComment(line: string): string {
   return line;
 }
 
+/** True when `index` is outside double quotes, so a `#` there can be a comment. */
+function outsideQuotes(line: string, index: number): boolean {
+  let q = false;
+  for (let i = 0; i < index; i++) if (line[i] === '"' && !escaped(line, i)) q = !q;
+  return !q;
+}
+
 /**
- * `#word` with no space is text inside a label (`issue #42`, `#hot`). At the start of a line, after an endpoint,
- * or after attributes it is a comment, and the caller is told so: those positions used to be comments.
+ * `#word` with no space is text inside a label (`issue #42`, `#hot`, a quoted `"]#"`). At the start of a line,
+ * after an endpoint, or after attributes it is a comment, and the caller is told so.
  */
 function bareHash(line: string, warn: (message: string, hint: string) => void): string {
+  if (!line.includes('#')) return line;
   const whole = /^\s*(#\S.*?)\s*$/.exec(line);
-  if (whole) {
+  if (whole && outsideQuotes(line, line.indexOf('#'))) {
     warn(`'${whole[1]}' is read as a comment`, "write '# note' with a space, or quote it if it is a node");
     return '';
   }
+  // A `#word` comment sits after whitespace. `#` glued to a quoted label (`"]#"`) stays text.
   let s = line;
-  const afterAttr = /^(.*\])\s*(#\S+)\s*$/.exec(s);
-  if (afterAttr) {
+  const afterAttr = /^(.*\])\s+(#\S+)\s*$/.exec(s);
+  if (afterAttr && outsideQuotes(s, s.lastIndexOf(afterAttr[2]))) {
     warn(`'${afterAttr[2]}' after the attributes is read as a comment`, "write '# note' with a space, or move the text into the label");
     s = afterAttr[1];
   }
   if (!s.includes(':')) {
     const trail = /^(.*\S)\s+(#\S+)\s*$/.exec(s);
-    if (trail && /->|<-/.test(trail[1])) {
+    if (trail && outsideQuotes(s, s.lastIndexOf(trail[2])) && /->|<-/.test(trail[1])) {
       warn(`'${trail[2]}' after the endpoint is read as a comment`, "write '# note' with a space; '#42' inside a label is kept");
       s = trail[1];
     }
