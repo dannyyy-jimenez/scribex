@@ -64,7 +64,7 @@ export const lessons: Lesson[] = [
     why:'Step four checks the previous attempt. Repeating the charge could collect payment twice.',
     finding:'A meta-analysis of 29 experiments found an average learning benefit from visual cues, with substantial variation.',
     focus:3, cue:'Direct attention to one decision', action:'Remove emphasis',
-    tryIt:'The charge and the status check take the same route. The accent marks the failure; read down from it to find the recovery.',
+    tryIt:'The charge and the status check take the same route. The accent marks where the payment failed.',
     citation:'Alpizar et al. · 2020',url:'https://doi.org/10.1007/s11423-020-09748-7',
   },
   {
@@ -74,8 +74,8 @@ export const lessons: Lesson[] = [
     question:'Do file bytes pass through the Upload API?',options:['Yes','No'],correct:1,
     why:'The API issues a URL. Step five goes directly from the browser to the file store, crossing the API lifeline without stopping there.',
     finding:'In graph search experiments, path length, crossings and continuity affected how people traced connections.',
-    focus:5, cue:'Follow the endpoints', action:'Remove endpoint cues',
-    tryIt:'The player outlines the sender and receiver of the selected message, so a participant the arrow only passes over stays plain.',
+    focus:0, cue:'Follow the endpoints', action:'Remove endpoint cues',
+    tryIt:'Choose a step: the player outlines that message’s sender and receiver.',
     citation:'Ware et al. · 2002',url:'https://doi.org/10.1057/palgrave.ivs.9500013',
   },
   {

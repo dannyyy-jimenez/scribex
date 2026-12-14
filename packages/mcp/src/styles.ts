@@ -268,6 +268,7 @@ button,.btn,.connect,.q,.link{transition:background .2s,color .2s,border-color .
 .key small{color:var(--muted)}
 .key span:before{content:"";display:inline-block;background:var(--swatch);height:9px;width:9px;border-radius:3px;margin-right:6px}
 .lesson.gray :is(.replay,.key){filter:grayscale(1)}
+#lesson-color.gray .replay .n{fill:#18181b;stroke:#71717a}
 .lesson.covered :is(.pair,.scrub,details){display:none}
 .lesson [data-play]{background:var(--accent);color:#120e20;width:95px;gap:7px;font-weight:600}
 .lesson [data-play] svg{width:14px}
