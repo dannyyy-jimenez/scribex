@@ -41,7 +41,7 @@ export function layoutSequence(doc: Doc, opts: LayoutOptions = {}): Scene {
   const parts = ordered.map(n => code?.consumers.includes(n.id)
     ? { ...n, label: n.label.split('|')[0].trim() + ' | Consumer' + (n.label.includes('|') ? ' · ' + n.label.split('|').slice(1).join('|').trim() : '') }
     // code it does not change: grey and dashed, so what changes stands out
-    : code?.unchanged.includes(n.id) ? { ...n, style: { ...n.style, role: 'external', dashed: 'true' } }
+    : code?.unchanged.includes(n.id) ? { ...n, style: { ...n.style, role: 'external', dashed: 'true', unchanged: 'true' } }
     : n);
   const col = new Map(parts.map((n, i) => [n.id, i]));
   const sizes = parts.map(n => nodeSize(n, opts.wrapWidth ?? 160));

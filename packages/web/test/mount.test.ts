@@ -1,0 +1,44 @@
+import { expect, it } from 'vitest';
+import { parse } from '@scribex/core';
+import { layout } from '@scribex/layout';
+import { mount } from '@scribex/web';
+
+class El {
+  children: El[] = [];
+  attrs: Record<string, string> = {};
+  style: Record<string, string> = {};
+  dataset: Record<string, string> = {};
+  textContent = '';
+  innerHTML = '';
+  constructor(readonly tag: string) {}
+  setAttribute(k: string, v: string) { this.attrs[k] = v; }
+  getAttribute(k: string) { return this.attrs[k]; }
+  appendChild(c: El) { this.children.push(c); return c; }
+  append(...cs: El[]) { cs.forEach(c => this.appendChild(c)); }
+  remove() {}
+}
+
+it('draws the code contract panel when a scene is mounted (B-35)', () => {
+  const g = globalThis as { document?: { createElementNS: (ns: string, tag: string) => El } };
+  const prev = g.document;
+  g.document = { createElementNS: (_ns, tag) => new El(tag) };
+  try {
+    const scene = layout(parse(`type: sequence
+goal: Keep the stock
+consumers: user
+user: User
+api: API [api]
+user -> api: reserve [ref=M1, signature="reserve()", file=src/holds.ts, change=new, method=reserve]
+`).doc);
+    const host = new El('div');
+    const view = mount(host as unknown as Element, scene, { theme: 'light', animate: 0 });
+    const svg = host.children[0];
+    const html = JSON.stringify(svg);
+    expect(html).toContain('Files, methods and tests');
+    expect(html).toContain('data-contract');
+    expect(html).toContain('.gl');
+    view.destroy();
+  } finally {
+    g.document = prev;
+  }
+});

@@ -71,9 +71,34 @@ export function diff(a: Doc, b: Doc): Op[] {
       }
     }
   }
-  for (const n of a.nodes.values()) if (!b.nodes.has(n.id)) ops.push({ op: 'del_node', id: n.id });
-  for (const g of a.groups.values()) if (!b.groups.has(g.id)) ops.push({ op: 'del_group', id: g.id });
-  return placeEdges(a, b, ops);
+  for (const n of a.nodes.values()) if (!b.nodes.has(n.id) && !b.groups.has(n.id)) ops.push({ op: 'del_node', id: n.id });
+  for (const g of a.groups.values()) if (!b.groups.has(g.id) && !b.nodes.has(g.id)) ops.push({ op: 'del_group', id: g.id });
+  // an id that changes kind has to be removed before the new kind is added, or the put is skipped and a blank group is left
+  const first: Op[] = [];
+  for (const g of b.groups.values()) if (a.nodes.has(g.id)) first.push({ op: 'del_node', id: g.id });
+  for (const n of b.nodes.values()) if (a.groups.has(n.id)) first.push({ op: 'del_group', id: n.id });
+  return dropFlowchartOrder(a, b, placeNodes(a, b, placeEdges(a, b, [...first, ...ops])));
+}
+
+/** Flowchart edge order does not change the drawing. A patch that only moves edges is noise; sequence order stays. */
+function dropFlowchartOrder(a: Doc, b: Doc, ops: Op[]): Op[] {
+  if (a.meta.type === 'sequence' || b.meta.type === 'sequence') return ops;
+  return ops.filter(o => {
+    if (o.op !== 'put_edge') return true;
+    const prev = a.edges.get(o.id);
+    if (!prev || o.from !== prev.from || o.to !== prev.to) return true;
+    if (o.label !== undefined && o.label !== prev.label) return true;
+    if (o.line && o.line !== prev.line) return true;
+    if (o.arrow && o.arrow !== prev.arrow) return true;
+    const style = { ...(o.style ?? {}) };
+    delete style.after;
+    delete style.before;
+    for (const k in style) {
+      const was = prev.style?.[k];
+      if (style[k] === null ? was !== undefined : style[k] !== was) return true;
+    }
+    return !(o.style && ('after' in o.style || 'before' in o.style));
+  });
 }
 
 /**
@@ -136,6 +161,61 @@ function placeEdges(a: Doc, b: Doc, ops: Op[]): Op[] {
   return out;
 }
 
+/** Declaration order is part of the document (it is the version hash, and the column order of a sequence). */
+function placeNodes(a: Doc, b: Doc, ops: Op[]): Op[] {
+  const structural = (id: string, doc: Doc) => doc.nodes.get(id)?.shape !== 'note';
+  const deleted = new Set(ops.filter(o => o.op === 'del_node').map(o => o.id));
+  let order = [...a.nodes.keys()].filter(id => !deleted.has(id) && b.nodes.has(id) && structural(id, b));
+  const puts = new Map<string, Extract<Op, { op: 'put_node' }>>();
+  for (const o of ops) if (o.op === 'put_node' && structural(o.id, b)) puts.set(o.id, { ...o, style: o.style ? { ...o.style } : undefined });
+  const emitted: Extract<Op, { op: 'put_node' }>[] = [];
+  const emittedIds = new Set<string>();
+  const bare = (id: string): Extract<Op, { op: 'put_node' }> => ({ op: 'put_node', id });
+  const take = (id: string) => {
+    const op = puts.get(id);
+    if (op && !emittedIds.has(id)) { emitted.push(op); emittedIds.add(id); }
+  };
+  let pred: string | undefined;
+  let moved = false;
+  for (const id of b.nodes.keys()) {
+    if (!structural(id, b)) continue;
+    const cur = order.indexOf(id);
+    const want = pred === undefined ? 0 : order.indexOf(pred) + 1;
+    const naturalAppend = cur < 0 && (pred === undefined ? order.length === 0 : order[order.length - 1] === pred);
+    if (cur === want || naturalAppend) {
+      take(id);
+      if (cur < 0) order.push(id);
+      pred = id;
+      continue;
+    }
+    const op = puts.get(id) ?? bare(id);
+    const style: Record<string, string | null> = { ...(op.style ?? {}) };
+    if (pred === undefined) {
+      const anchor = order.find(x => x !== id);
+      if (anchor) style.before = anchor;
+    } else style.after = pred;
+    op.style = style;
+    puts.set(id, op);
+    if (!emittedIds.has(id)) { emitted.push(op); emittedIds.add(id); }
+    if (cur >= 0) order.splice(cur, 1);
+    order.splice(pred === undefined ? 0 : order.indexOf(pred) + 1, 0, id);
+    pred = id;
+    moved = true;
+  }
+  if (!moved) return ops;
+  const out: Op[] = [];
+  let inserted = false;
+  for (const o of ops) {
+    if (o.op === 'put_node' && structural(o.id, b)) {
+      if (!inserted) { out.push(...emitted); inserted = true; }
+      continue;
+    }
+    out.push(o);
+  }
+  if (!inserted) out.unshift(...emitted);
+  return out;
+}
+
 export const versionOf = (doc: Doc): string => hash(print(doc));
 
 /** Text diff in patch syntax, with an @base guard. */
@@ -161,8 +241,9 @@ export function patchText(base: Doc, patch: string, opts: { force?: boolean } = 
   if (parsed.base && parsed.base !== actual && !opts.force)
     return { ok: false, doc: base, ops: [], version: actual, problems, conflict: { expected: parsed.base, actual } };
   const doc = clone(base);
-  problems.push(...apply(doc, parsed.ops));
-  const errors = parsed.diagnostics.some(d => d.severity === 'error');
+  const applied = apply(doc, parsed.ops);
+  problems.push(...applied);
+  const errors = parsed.diagnostics.some(d => d.severity === 'error') || applied.length > 0;
   return { ok: !errors, doc, ops: parsed.ops, version: versionOf(doc), problems };
 }
 

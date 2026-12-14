@@ -33,6 +33,8 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm --dir packages/mcp typecheck
       - run: pnpm test
+      # README quotes pnpm size. Fail the build when a change moves those gzip figures and the README was not updated.
+      - run: pnpm size --check
       # the site serves built files from packages/mcp/public: they must match the source in this commit.
       # build:npm rebuilds them along with the npm packages, so a broken package fails here, not at release
       - name: Served bundles match the source

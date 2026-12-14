@@ -191,29 +191,76 @@ export function planIntent(items: readonly { doc: Doc; ref?: string }[], done: r
   for (const t of tasks) upstream(t.key);
   const ordered = (a: string, b: string) => !!before.get(b)?.has(a) || !!before.get(a)?.has(b);
 
-  for (let i = 0; i < tasks.length; i++) for (let j = i + 1; j < tasks.length; j++) {
-    const a = tasks[i], b = tasks[j];
-    if (a.repo !== b.repo || ordered(a.key, b.key)) continue;
-    for (const f of a.owns) {
-      const g = b.owns.find(x => covers(f, x));
-      if (g) problems.push(`${a.key} and ${b.key} could both change ${where(a.repo, f === g ? f : `${f} and ${g}`)} at the same time: give it to one task, or make one need the other`);
-    }
+  // one problem per task pair, not one per file: 200 tasks × 100 shared files must not become millions of lines
+  const MAX_LISTED = 40;
+  const started = Date.now();
+  const BUDGET_MS = 2000;
+  let extra = 0;
+  const pushListed = (message: string) => {
+    if (problems.length < MAX_LISTED) problems.push(message);
+    else extra++;
+  };
+  const pairHits = new Map<string, string>();
+  const pairOf = (a: string, b: string) => {
+    const ia = tasks.findIndex(t => t.key === a), ib = tasks.findIndex(t => t.key === b);
+    return ia <= ib ? `${a}\0${b}` : `${b}\0${a}`;
+  };
+  const notePair = (a: string, b: string, phrase: string) => {
+    if (a === b || ordered(a, b)) return;
+    const k = pairOf(a, b);
+    if (!pairHits.has(k)) pairHits.set(k, phrase);
+  };
+  const folders = new Map<string, { task: string; path: string }[]>();
+  const exact = new Map<string, { task: string; path: string }[]>();
+  for (const t of tasks) for (const p of t.owns) {
+    const rec = { task: t.key, path: p };
+    const bucket = (p.endsWith('/') ? folders : exact);
+    const k = t.repo + '\0' + (p.endsWith('/') ? '' : p.toLowerCase());
+    const arr = bucket.get(k) ?? []; arr.push(rec); bucket.set(k, arr);
+    if (p.endsWith('/')) { const list = folders.get(t.repo) ?? []; list.push(rec); folders.set(t.repo, list); }
   }
-  for (const a of tasks) for (const f of a.reads) for (const b of tasks) {
-    if (a === b || a.repo !== b.repo || before.get(a.key)?.has(b.key)) continue;
-    if (b.owns.some(x => covers(x, f))) problems.push(`${a.key} uses ${where(a.repo, f)}, which ${b.key} changes: add needs: ${b.key} to ${a.key}`);
+  for (const arr of exact.values()) for (let i = 0; i < arr.length; i++) for (let j = i + 1; j < arr.length; j++)
+    notePair(arr[i].task, arr[j].task, arr[i].path);
+  const sameFolder = new Map<string, { task: string; path: string }[]>();
+  for (const t of tasks) for (const p of t.owns) if (p.endsWith('/')) {
+    const k = t.repo + '\0' + p.toLowerCase();
+    const arr = sameFolder.get(k) ?? []; arr.push({ task: t.key, path: p }); sameFolder.set(k, arr);
+  }
+  for (const arr of sameFolder.values()) for (let i = 0; i < arr.length; i++) for (let j = i + 1; j < arr.length; j++)
+    notePair(arr[i].task, arr[j].task, arr[i].path);
+  for (const t of tasks) for (const p of t.owns) for (const folder of folders.get(t.repo) ?? []) {
+    if (folder.task === t.key) continue;
+    if (covers(folder.path, p) && folder.path.toLowerCase() !== p.toLowerCase()) notePair(folder.task, t.key, `${folder.path} and ${p}`);
+  }
+  for (const [k, phrase] of pairHits) {
+    const [a, b] = k.split('\0');
+    const repo = tasks.find(t => t.key === a)!.repo;
+    pushListed(`${a} and ${b} could both change ${where(repo, phrase)} at the same time: give it to one task, or make one need the other`);
+  }
+  const ownerOf = (repo: string, file: string): string[] => {
+    const out = (exact.get(repo + '\0' + file.toLowerCase()) ?? []).map(r => r.task);
+    for (const folder of folders.get(repo) ?? []) if (file.toLowerCase().startsWith(folder.path.toLowerCase())) out.push(folder.task);
+    return out;
+  };
+  for (const a of tasks) for (const f of a.reads) {
+    if (Date.now() - started > BUDGET_MS) { pushListed('planning stopped: this intent is too large to check within the time budget; split it into smaller plans'); break; }
+    for (const owner of ownerOf(a.repo, f)) {
+      if (owner === a.key || before.get(a.key)?.has(owner)) continue;
+      pushListed(`${a.key} uses ${where(a.repo, f)}, which ${owner} changes: add needs: ${owner} to ${a.key}`);
+    }
   }
 
   // a call into a file another task owns must use a method that task's design binds to that file
   const methods = new Map([...designs].map(([k, d]) => [k, methodsByFile(d)]));
   for (const a of tasks) {
+    if (Date.now() - started > BUDGET_MS) break;
     const calls = methodsByFile(designs.get(a.key)!);
     for (const f of a.reads) for (const b of tasks) {
       if (a === b || a.repo !== b.repo || !b.owns.some(x => x.toLowerCase() === f.toLowerCase())) continue;
       const defined = methods.get(b.key)!.get(f.toLowerCase());
       if (!defined?.size) continue;
       for (const m of calls.get(f.toLowerCase()) ?? []) if (!defined.has(m))
-        problems.push(`${a.key} calls ${m} in ${where(a.repo, f)}, but ${b.key}'s design has no ${m} there (it has ${[...defined].join(', ')})`);
+        pushListed(`${a.key} calls ${m} in ${where(a.repo, f)}, but ${b.key}'s design has no ${m} there (it has ${[...defined].join(', ')})`);
     }
   }
 
@@ -251,6 +298,7 @@ export function planIntent(items: readonly { doc: Doc; ref?: string }[], done: r
     if (!byKey.has(k)) problems.push(`done: '${k}' is not a task in this intent`);
     else for (const n of byKey.get(k)!.needs) if (!doneSet.has(n)) problems.push(`done: ${k} cannot be done before ${n}, which it needs`);
   }
+  if (extra) problems.push(`and ${extra} more`);
   if (problems.length) throw new PlanError([...new Set(problems)]);
   const ready = waves.flat().filter(k => !doneSet.has(k) && byKey.get(k)!.needs.every(n => doneSet.has(n)));
   return {
@@ -266,7 +314,8 @@ export function planIntent(items: readonly { doc: Doc; ref?: string }[], done: r
 
 const where = (repo: string, f: string) => (repo === '.' ? f : `${repo}:${f}`);
 
-const quoteKey = (k: string) => (/^[A-Za-z_][\w-]*$/.test(k) && !['end', 'group', 'subgraph', 'intent', 'direction', 'title', 'goal', 'theme', 'spacing', 'type', 'consumers', 'focus', 'note'].includes(k.toLowerCase()) ? k : JSON.stringify(k));
+/** Quote only when the parser would not read the bare word as an id (meta keys, keywords, anything outside the id pattern). */
+const quoteKey = (k: string) => (/^[A-Za-z0-9_][\w.-]*$/.test(k) && !['group', 'subgraph', 'intent', 'direction', 'title', 'goal', 'theme', 'spacing', 'type', 'consumers', 'focus', 'note'].includes(k.toLowerCase()) ? k : JSON.stringify(k));
 const text = (s: string) => s.replace(/[|[\]\n]/g, ' ').trim();
 
 /**
@@ -282,7 +331,8 @@ export function planSource(plan: Plan): string {
   ];
   const byKey = new Map(plan.tasks.map(t => [t.key, t]));
   plan.waves.forEach((w, i) => {
-    out.push(`group wave${i + 1}: Wave ${i + 1} · ${w.length === 1 ? '1 agent' : `${w.length} agents in parallel`} {`);
+    // `_wave1` cannot collide with a task key: task keys cannot start with '_'
+    out.push(`group _wave${i + 1}: Wave ${i + 1} · ${w.length === 1 ? '1 agent' : `${w.length} agents in parallel`} {`);
     for (const k of w) {
       const t = byKey.get(k)!;
       const detail = [repos.size > 1 ? t.repo : '', t.covers.length ? t.covers.join(', ') : '', `${t.owns.length} file${t.owns.length === 1 ? '' : 's'}`, done.has(k) ? 'done' : ready.has(k) ? 'ready' : ''].filter(Boolean).join(' · ');

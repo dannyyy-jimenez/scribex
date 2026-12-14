@@ -1,5 +1,5 @@
 import type { Doc, Edge, Group, Node, Op, Style } from './types.ts';
-import { setLine } from './loc.ts';
+import { copyMetaLines, hasLine, lineOf, setLine, setMetaLine } from './loc.ts';
 
 function mergeStyle(cur: Style | undefined, patch: Record<string, string | null> | undefined): Style | undefined {
   if (!patch) return cur;
@@ -20,22 +20,36 @@ function placement(style: Record<string, string | null> | undefined): { after?: 
   return { after: style.after, before: style.before, rest: Object.keys(rest).length ? rest : undefined };
 }
 
-/** Move `id` to just after `after` or just before `before`. Unknown anchors leave it where it is. */
-function relocate(doc: Doc, id: string, hint: { after?: string | null; before?: string | null }) {
-  const edge = doc.edges.get(id);
-  if (!edge) return;
-  const entries = [...doc.edges].filter(([k]) => k !== id);
-  let at = entries.length;
+/**
+ * Move `id` to just after `after` or just before `before`. An anchor that is not in the map is an error and
+ * the entry stays where it is. Several inserts with the same `after` land in the order they were applied.
+ */
+function relocate<T>(map: Map<string, T>, id: string, hint: { after?: string | null; before?: string | null }, tails: Map<string, string>, what: string): string | undefined {
+  const item = map.get(id);
+  if (!item) return;
+  const entries = [...map].filter(([k]) => k !== id);
+  const follow = (anchor: string) => {
+    let cur = anchor;
+    const seen = new Set<string>();
+    while (tails.has(cur) && !seen.has(cur)) { seen.add(cur); cur = tails.get(cur)!; }
+    return cur;
+  };
+  let at = -1;
   if (hint.before) {
     const i = entries.findIndex(([k]) => k === hint.before);
-    if (i >= 0) at = i;
+    if (i < 0) return `anchor: no ${what} '${hint.before}'`;
+    at = i;
   } else if (hint.after) {
-    const i = entries.findIndex(([k]) => k === hint.after);
-    if (i >= 0) at = i + 1;
+    const anchor = follow(hint.after);
+    const i = entries.findIndex(([k]) => k === anchor);
+    if (i < 0) return `anchor: no ${what} '${hint.after}'`;
+    at = i + 1;
+    tails.set(hint.after, id);
+    tails.set(anchor, id);
   } else return;
-  entries.splice(at, 0, [id, edge]);
-  doc.edges.clear();
-  for (const [k, v] of entries) doc.edges.set(k, v);
+  entries.splice(at, 0, [id, item]);
+  map.clear();
+  for (const [k, v] of entries) map.set(k, v);
 }
 
 /**
@@ -44,27 +58,36 @@ function relocate(doc: Doc, id: string, hint: { after?: string | null; before?: 
  */
 export function apply(doc: Doc, ops: readonly Op[]): string[] {
   const problems: string[] = [];
+  const edgeTails = new Map<string, string>();
+  const nodeTails = new Map<string, string>();
   for (const o of ops) {
     switch (o.op) {
       case 'put_node': {
         const cur = doc.nodes.get(o.id);
+        const note = (o.shape ?? cur?.shape) === 'note';
+        const place = note ? {} : placement(o.style);
+        const styleIn = note ? o.style : place.rest;
         if (cur) {
           if (o.implicit) break; // a mere reference never changes an existing node
           if (o.label !== undefined) cur.label = o.label;
           if (o.shape) cur.shape = o.shape;
           if (o.group === null) delete cur.group;
           else if (o.group) { ensureGroup(doc, o.group); cur.group = o.group; }
-          const st = mergeStyle(cur.style, o.style);
+          const st = mergeStyle(cur.style, styleIn);
           if (st) cur.style = st; else delete cur.style;
           if (o.row && !o.implicit) setLine(cur, o.row);
         } else {
           if (doc.groups.has(o.id)) { problems.push(`id '${o.id}' is already a group`); break; }
           const n: Node = { id: o.id, label: o.label ?? o.id, shape: o.shape ?? 'box' };
           if (o.group) { ensureGroup(doc, o.group); n.group = o.group; }
-          const st = mergeStyle(undefined, o.style);
+          const st = mergeStyle(undefined, styleIn);
           if (st) n.style = st;
           doc.nodes.set(o.id, n);
           if (o.row) setLine(n, o.row);
+        }
+        if (!note && (place.after || place.before)) {
+          const problem = relocate(doc.nodes, o.id, place, nodeTails, 'node');
+          if (problem) problems.push(problem);
         }
         break;
       }
@@ -96,7 +119,10 @@ export function apply(doc: Doc, ops: readonly Op[]): string[] {
           if (o.row) setLine(e, o.row);
         }
         // positional insert: [after=id] / [before=id]. Order is the meaning of a sequence diagram.
-        if (place.before || place.after) relocate(doc, o.id, place);
+        if (place.before || place.after) {
+          const problem = relocate(doc.edges, o.id, place, edgeTails, 'message');
+          if (problem) problems.push(problem);
+        }
         break;
       }
       case 'del_edge':
@@ -125,6 +151,7 @@ export function apply(doc: Doc, ops: readonly Op[]): string[] {
           break;
         }
         if (o.value === null) delete doc.meta[o.key]; else doc.meta[o.key] = o.value;
+        if (o.row) setMetaLine(doc, o.key, o.row);
         break;
     }
   }
@@ -139,11 +166,17 @@ function delGroup(doc: Doc, id: string) {
 }
 
 export function clone(doc: Doc): Doc {
-  const cp = <T extends { style?: Style }>(x: T): T => (x.style ? { ...x, style: { ...x.style } } : { ...x });
-  return {
+  const cp = <T extends { style?: Style }>(x: T): T => {
+    const y: T = x.style ? { ...x, style: { ...x.style } } : { ...x };
+    if (hasLine(x)) setLine(y, lineOf(x));
+    return y;
+  };
+  const out: Doc = {
     meta: { ...doc.meta },
     nodes: new Map([...doc.nodes].map(([k, v]) => [k, cp(v)])),
     edges: new Map([...doc.edges].map(([k, v]) => [k, cp(v)])),
     groups: new Map([...doc.groups].map(([k, v]) => [k, cp(v)])),
   };
+  copyMetaLines(doc, out);
+  return out;
 }

@@ -176,6 +176,7 @@ export class Diagram {
     if (errors.length) return { ok: false, version: current, diagnostics: p.diagnostics };
     const next = clone(doc);
     const problems = apply(next, p.ops);
+    if (problems.length) return { ok: false, version: current, error: problems.join('\n'), problems, diagnostics: p.diagnostics };
     const chart = diagnose(next).filter(d => d.severity === 'error' && !p.diagnostics.some(p0 => p0.message === d.message));
     if (chart.length) return { ok: false, version: current, diagnostics: [...p.diagnostics, ...chart], problems };
     if (versionOf(next) === current) {

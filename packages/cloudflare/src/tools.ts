@@ -11,8 +11,8 @@ export const DSL_PRIMER = `Scribex syntax (one statement per line):
   group backend: Backend [compute] {   // dashed boundary, nestable
     api
   }
-Comments: a # followed by a space ("# note"), or // and %% outside quotes. A # glued to text is kept
-(issue #42, #tag, C#).
+Comments: a # followed by a space ("# note"), or // and %% outside quotes. A # glued to text is kept inside a label
+(issue #42, #tag, C#). A #word at the start of a line, after an endpoint, or after attributes is read as a comment, and a warning says so.
 Annotate and emphasise:
   note on api: 600 req/min per key        // sticky note pinned beside its target(s): note on a, b: ...
   api [highlight]   api -> db [highlight]   group g: G [compute, highlight] {   // emphasis
@@ -37,7 +37,7 @@ as owned files, change=existing as read. Then call diagram_plan with the spec's 
 For weighted hierarchies use type: pack, treemap or sunburst and one positive [value=42] per leaf.
 For a matrix use type: heatmap with nodes like a: Row name [column=Q1, value=42].
 Use type: heatgraph for flows shaded by degree or [value=42]. Layout is automatic.
-Limits: 5,000 nodes, 12,000 edges, 2,000 groups, nesting depth 32. A dense flowchart is rejected.`;
+Limits: 5,000 nodes, 12,000 edges, 2,000 groups, nesting depth 32. A dense flowchart is rejected at any size (about 6 edges per node, and tighter as it grows).`;
 
 export const PATCH_PRIMER = `Patch syntax (same DSL, prefixed):
   @base <version>             // optional guard; rejected if the diagram moved on

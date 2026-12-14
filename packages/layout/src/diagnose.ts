@@ -1,5 +1,5 @@
 // Chart data, group cycles and size limits as diagnostics (with source lines) instead of thrown exceptions.
-import { groupIssues, groupShape, lineOf, type Diagnostic, type Doc } from '@scribex/core';
+import { codingIssues, groupIssues, groupShape, lineOf, type Diagnostic, type Doc } from '@scribex/core';
 
 /** Bounds for a diagram laid out synchronously (the CLI, and a Durable Object request). */
 export const LIMITS = {
@@ -44,16 +44,25 @@ export function diagnose(doc: Doc): Diagnostic[] {
     err(1, `Group nesting is ${shape.depth} levels deep; the limit is ${LIMITS.depth}.`, 'flatten the groups — deep nesting is slow and then overflows the stack');
   out.push(...groupIssues(doc));
 
-  if (layered && doc.nodes.size >= 1500 && doc.edges.size >= doc.nodes.size * 2)
-    err(1, `This flowchart has ${doc.nodes.size} nodes and ${doc.edges.size} edges, which is too dense to lay out.`, 'keep under about 2 edges per node above 1,500 nodes, or split the diagram');
-  else if (layered && doc.nodes.size >= 800 && doc.edges.size >= doc.nodes.size * 3)
-    err(1, `This flowchart has ${doc.nodes.size} nodes and ${doc.edges.size} edges, which is too dense to lay out.`, 'keep under about 3 edges per node above 800 nodes, or split the diagram');
+  // Density is bounded at every size: a few dozen nodes with a near-complete edge set still takes minutes.
+  if (layered && doc.nodes.size >= 2 && doc.edges.size >= 80) {
+    const n = doc.nodes.size;
+    const cap = n < 200 ? 6 : n < 800 ? 4 : n < 1500 ? 2.5 : 2;
+    if (doc.edges.size >= n * cap)
+      err(1, `This flowchart has ${n} nodes and ${doc.edges.size} edges, which is too dense to lay out.`, `keep under about ${cap} edges per node, or split the diagram`);
+  }
+  const notes = [...doc.nodes.values()].filter(node => node.shape === 'note').length;
+  if (notes > 400) err(1, `This diagram has ${notes} notes; the limit is 400.`, 'split the notes across diagrams — placing every one is slow');
+  for (const issue of codingIssues(doc)) err(issue.line, issue.message);
+  const byLine = () => out.sort((a, b) => a.line - b.line || (a.message < b.message ? -1 : a.message > b.message ? 1 : 0));
 
-  if (!type || !CHARTS.has(type)) return out;
+  if (!type || !CHARTS.has(type)) return byLine();
 
   const flat = ['force', 'sankey', 'voronoi', 'density'].includes(type);
-  if (doc.edges.size && !['force', 'sankey', 'heatgraph'].includes(type))
-    err(1, 'Use heatgraph for connected nodes', 'pack, treemap, sunburst, heatmap, bubbles, density and voronoi do not draw edges');
+  if (doc.edges.size && !['force', 'sankey', 'heatgraph'].includes(type)) {
+    const edge = [...doc.edges.values()].sort((a, b) => lineOf(a) - lineOf(b))[0];
+    err(lineOf(edge), `Use heatgraph for connected nodes (${edge.id})`, 'pack, treemap, sunburst, heatmap, bubbles, density and voronoi do not draw edges');
+  }
   if (doc.groups.size && flat) err(1, `${type} requires flat input`, 'remove groups');
   if (type === 'heatmap' && doc.groups.size) err(1, 'Heatmaps use row labels and columns instead of groups');
   if (type === 'bubbles') for (const g of doc.groups.values()) if (g.parent) err(at(g), 'Bubble groups must be flat', 'remove parent=');
@@ -125,7 +134,14 @@ export function diagnose(doc: Doc): Diagnostic[] {
       }
     }
     if (seen.size !== doc.nodes.size && doc.nodes.size) err(1, 'Sankey requires an acyclic graph');
-    for (const n of doc.nodes.values()) if (!((outw.get(n.id) ?? 0) > 0 || (inw.get(n.id) ?? 0) > 0)) err(at(n), 'Connect every Sankey node');
+    const touched = new Set<string>();
+    for (const e of doc.edges.values()) { touched.add(e.from); touched.add(e.to); }
+    for (const n of doc.nodes.values()) {
+      if ((outw.get(n.id) ?? 0) > 0 || (inw.get(n.id) ?? 0) > 0) continue;
+      // a node whose only links were rejected above already has a value error; don't repeat it
+      if (touched.has(n.id)) continue;
+      err(at(n), `Connect ${n.id}: every Sankey node needs a link`);
+    }
     let peak = 0;
     for (const n of outw.values()) peak += n;
     if (!Number.isFinite(peak)) err(1, 'Total flow exceeds numeric range');
@@ -148,7 +164,7 @@ export function diagnose(doc: Doc): Diagnostic[] {
       }
     }
   }
-  return out;
+  return byLine();
 }
 
 export function formatDiagnostic(d: Diagnostic): string {

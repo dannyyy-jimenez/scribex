@@ -220,7 +220,9 @@ export async function callScribexTool(name: string, a: Json, ctx: ToolContext): 
           return out(`${planText(plan)}\n\nplan map (diagram_create this source to share it):\n${planSource(plan)}`);
         } catch (e) {
           if (!(e instanceof PlanError)) throw e;
-          return out(`this split is not safe to hand to parallel agents yet (${e.problems.length} problem${e.problems.length === 1 ? '' : 's'}):\n${e.problems.map(p => '- ' + p).join('\n')}`, true);
+          const shown = e.problems.slice(0, 40);
+          const more = e.problems.length - shown.length;
+          return out(`this split is not safe to hand to parallel agents yet (${e.problems.length} problem${e.problems.length === 1 ? '' : 's'}):\n${shown.map(p => '- ' + p).join('\n')}${more ? `\n- and ${more} more` : ''}`, true);
         }
       }
       case 'diagram_share': {

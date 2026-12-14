@@ -75,6 +75,18 @@ describe('CLI flags and mermaid (B-12, B-14)', () => {
     }
   });
 
+  it('rejects a negative scale, a valueless direction, and --json before the file (B-29)', () => {
+    const scale = run(['render', file, '--scale', '-1', '-o', join(dir, 's.svg')]);
+    expect(scale.code).not.toBe(0);
+    expect(scale.err).toMatch(/--scale/);
+    const direction = run(['render', file, '--direction']);
+    expect(direction.code).not.toBe(0);
+    expect(direction.err).toMatch(/--direction needs a value/);
+    const lint = run(['lint', '--json', file]);
+    expect(lint.code).toBe(0);
+    expect(JSON.parse(lint.out).quality.score).toBeGreaterThan(0);
+  });
+
   it('lint prints the hint and the title band in the size', () => {
     writeFileSync(file, 'db: Postgres [cylindr]\n');
     const r = run(['lint', file]);
@@ -98,6 +110,11 @@ describe('scribex plan', () => {
     expect(r.code, r.err).toBe(0);
     expect(r.out).toContain('3 tasks in 2 waves; up to 2 agents at once\nwave 1: gift, promo\nwave 2: receipt\nready now: gift\ndone: promo');
     expect(parse(readFileSync(join(dir, 'map.dgm'), 'utf8')).diagnostics).toEqual([]);
+  });
+  it('rejects --done with no value (B-40)', () => {
+    const r = run(['plan', intent, '--done']);
+    expect(r.code).not.toBe(0);
+    expect(r.err).toMatch(/--done needs/);
   });
   it('exits 2 and lists the problems when agents could collide', () => {
     const dir = mkdtempSync(join(tmpdir(), 'scribex-plan-'));

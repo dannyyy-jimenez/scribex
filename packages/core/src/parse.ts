@@ -117,6 +117,32 @@ function stripComment(line: string): string {
   return line;
 }
 
+/**
+ * `#word` with no space is text inside a label (`issue #42`, `#hot`). At the start of a line, after an endpoint,
+ * or after attributes it is a comment, and the caller is told so: those positions used to be comments.
+ */
+function bareHash(line: string, warn: (message: string, hint: string) => void): string {
+  const whole = /^\s*(#\S.*?)\s*$/.exec(line);
+  if (whole) {
+    warn(`'${whole[1]}' is read as a comment`, "write '# note' with a space, or quote it if it is a node");
+    return '';
+  }
+  let s = line;
+  const afterAttr = /^(.*\])\s*(#\S+)\s*$/.exec(s);
+  if (afterAttr) {
+    warn(`'${afterAttr[2]}' after the attributes is read as a comment`, "write '# note' with a space, or move the text into the label");
+    s = afterAttr[1];
+  }
+  if (!s.includes(':')) {
+    const trail = /^(.*\S)\s+(#\S+)\s*$/.exec(s);
+    if (trail && /->|<-/.test(trail[1])) {
+      warn(`'${trail[2]}' after the endpoint is read as a comment`, "write '# note' with a space; '#42' inside a label is kept");
+      s = trail[1];
+    }
+  }
+  return s;
+}
+
 /** Splits `text [a, b=c]` into text and attr list; only when '[' is preceded by whitespace. */
 function splitAttrs(text: string): { text: string; attrs?: string } {
   const t = text.trimEnd();
@@ -245,6 +271,12 @@ export function parseOps(text: string, mode: Mode = 'doc', known?: Doc): ParseRe
   let sequence = known?.meta.type === 'sequence';
   // planning keys are settings only once the diagram names an intent (in a patch: the diagram it edits, or the patch)
   let intent = !!known?.meta.intent;
+  let sawPlanBeforeIntent = false;
+  if (known) for (const id of known.edges.keys()) {
+    const m = /^(.*)#(\d+)$/.exec(id);
+    const key = m?.[1] ?? id;
+    edgeCount.set(key, Math.max(edgeCount.get(key) ?? 0, m ? +m[2] : 1));
+  }
   let lastEdge = known ? [...known.edges.keys()].pop() : undefined;
   const fresh = (prefix: string) => { let k = 1; while (used.has(prefix + k)) k++; used.add(prefix + k); return prefix + k; };
   const nodeGroup = () => { for (let i = stack.length - 1; i >= 0; i--) if (!frames.has(stack[i])) return stack[i]; return undefined; };
@@ -272,6 +304,7 @@ export function parseOps(text: string, mode: Mode = 'doc', known?: Doc): ParseRe
     const err = (message: string, hint?: string, severity: Diagnostic['severity'] = 'error') =>
       diagnostics.push({ line: lineNo, col: 1, severity, message, hint });
     let s = stripComment(lines[ln]).trim();
+    if (s) s = bareHash(s, (message, hint) => diagnostics.push({ line: lineNo, col: 1, severity: 'warning', message, hint })).trim();
     if (!s) continue;
 
     // --- headers and structure ---
@@ -308,11 +341,12 @@ export function parseOps(text: string, mode: Mode = 'doc', known?: Doc): ParseRe
       continue;
     }
 
-    let del = false;
+    let del = false, adding = false;
     if (s.startsWith('- ')) {
       if (mode === 'doc') { err("'-' (delete) is only valid in patches"); continue; }
       del = true; s = s.slice(2).trim();
-    } else if (s.startsWith('+ ') || s.startsWith('~ ')) s = s.slice(2).trim();
+    } else if (s.startsWith('+ ')) { adding = true; s = s.slice(2).trim(); }
+    else if (s.startsWith('~ ')) s = s.slice(2).trim();
     s = s.replace(/;$/, '').replace(/→/g, '->').replace(/←/g, '<-').replace(/↔/g, '<->');
 
     // --- sticky notes: note [id] on|over|left of|right of|above|below <targets>: text [attrs] ---
@@ -351,7 +385,7 @@ export function parseOps(text: string, mode: Mode = 'doc', known?: Doc): ParseRe
       if (ci > 0) { id = gt.slice(0, ci).trim(); label = unquote(gt.slice(ci + 1)); }
       else { const e = parseEndpoint(gt); id = e.id; label = e.label; }
       if (!ID_RE.test(id)) { err(`invalid group id '${id}'`, `use something like '${slug(id)}'`); continue; }
-      if (del) { push({ op: 'del_group', id }); continue; }
+      if (del) { push({ op: 'del_group', id }); nodeIds.delete(id); groupIds.delete(id); continue; }
       if (nodeIds.has(id)) { err(`'${id}' is already a node`, 'node and group ids must differ'); continue; }
       used.add(id);
       groupIds.add(id);
@@ -381,8 +415,15 @@ export function parseOps(text: string, mode: Mode = 'doc', known?: Doc): ParseRe
     // --- meta ---
     // `key: value`, or bare `direction LR`; `title -> x` stays an edge to a node named title
     const mm = /^([A-Za-z]+)\s*(?:(?::|=(?![=>]))\s*(.*)|\s+(\w+)|)$/.exec(s);
-    if (mm && (META_KEYS as readonly string[]).includes(mm[1].toLowerCase()) && (mm[2] !== undefined || mm[3] !== undefined || del)
-      && (!PLAN_KEYS.includes(mm[1].toLowerCase()) || (intent && (mm[2] !== undefined || del)))) {
+    const metaKey = mm?.[1].toLowerCase();
+    const metaRaw = mm ? (mm[2] ?? mm[3] ?? '') : '';
+    // `intent: Classify [compute]` is a node whose id is a meta word. A real setting has no role and no description.
+    const shapedLikeNode = /\[[^\]]*\]/.test(metaRaw) || /\s\|\s/.test(metaRaw);
+    const softMeta = metaKey === 'intent' || metaKey === 'goal' || metaKey === 'consumers';
+    if (mm && PLAN_KEYS.includes(metaKey!) && !intent && !del) sawPlanBeforeIntent = true;
+    if (mm && (META_KEYS as readonly string[]).includes(metaKey!) && (mm[2] !== undefined || mm[3] !== undefined || del)
+      && (!PLAN_KEYS.includes(metaKey!) || (intent && (mm[2] !== undefined || del)))
+      && !(softMeta && shapedLikeNode && !del)) {
       const key = mm[1].toLowerCase(), val = mm[2] ?? mm[3] ?? '';
       if (del) { push({ op: 'set_meta', key, value: null }); continue; }
       const value = unquote(val);
@@ -394,7 +435,10 @@ export function parseOps(text: string, mode: Mode = 'doc', known?: Doc): ParseRe
         push({ op: 'set_meta', key, value });
       }
       if (key === 'type') sequence = value === 'sequence';
-      if (key === 'intent') intent = !del && !!value;
+      if (key === 'intent') {
+        if (sawPlanBeforeIntent && !del) err('intent: must come before task:, check:, needs:, owns:, covers: and repo:', 'move the intent: line above those settings');
+        intent = !del && !!value;
+      }
       continue;
     }
 
@@ -413,7 +457,12 @@ export function parseOps(text: string, mode: Mode = 'doc', known?: Doc): ParseRe
               if (arrows[k].arrow!.reverse) [f, t] = [t, f];
               push({ op: 'del_edge', id: `${f}->${t}` });
             }
-      } else for (const part of splitTop(s, ',')) push({ op: 'del_node', id: resolve(parseEndpoint(part)).id });
+      } else for (const part of splitTop(s, ',')) {
+        const id = resolve(parseEndpoint(part)).id;
+        push({ op: 'del_node', id });
+        nodeIds.delete(id);
+        groupIds.delete(id);
+      }
       continue;
     }
 
@@ -433,7 +482,8 @@ export function parseOps(text: string, mode: Mode = 'doc', known?: Doc): ParseRe
         label = unquote(sp.text);
         const e = parseEndpoint(idPart);
         id = e.id; shape = e.shape;
-        if (!ID_RE.test(idPart) && !e.explicit) err(`'${idPart}' is not a valid id`, `ids use letters, digits, _ . - ; try '${slug(idPart)}'`, 'warning');
+        const quotedId = idPart.startsWith('"') && ID_RE.test(id);
+        if (!ID_RE.test(idPart) && !e.explicit && !quotedId) err(`'${idPart}' is not a valid id`, `ids use letters, digits, _ . - ; try '${slug(idPart)}'`, 'warning');
       } else {
         const sp = splitAttrs(s);
         attrs = sp.attrs;
@@ -492,7 +542,7 @@ export function parseOps(text: string, mode: Mode = 'doc', known?: Doc): ParseRe
         const guess = closest(e.id, [...known.nodes.keys(), ...known.groups.keys()]);
         if (guess) err(`'${e.id}' is not in the diagram; a new node was created`, `did you mean '${guess}'?`, 'warning');
       }
-      if (groupIds.has(e.id)) { err(`'${e.id}' is already a group`, 'node and group ids must differ'); continue; }
+      if (groupIds.has(e.id)) { err(`'${e.id}' is a group; edges connect nodes`, 'draw the edge to a node inside the group'); continue; }
       const op: Extract<Op, { op: 'put_node' }> = { op: 'put_node', id: e.id };
       if (e.label !== undefined) op.label = e.label;
       if (e.shape) op.shape = e.shape;
@@ -513,10 +563,11 @@ export function parseOps(text: string, mode: Mode = 'doc', known?: Doc): ParseRe
         const key = `${from}->${to}`;
         let id = key;
         if (nth && last && nth !== '1') { id = `${key}#${nth}`; edgeCount.set(key, Math.max(edgeCount.get(key) ?? 0, +nth)); }
-        else if (mode === 'doc') {
+        else if (mode === 'doc' || (sequence && adding && last && (edgeCount.get(key) ?? 0) > 0 && !nth)) {
           const n = (edgeCount.get(key) ?? 0) + 1;
           edgeCount.set(key, n);
           if (n > 1) id = `${key}#${n}`;
+          if (adding && n > 1) err(`'${key}' already exists; added ${id} instead of changing it`, `write '${from} -> ${to}#${n}' to add another message, or '~ ${from} -> ${to}' to change the existing one`, 'warning');
         }
         const op: Extract<Op, { op: 'put_edge' }> = { op: 'put_edge', id, from, to, line: a.line, arrow: a.arrow };
         const lbl = a.label ?? (last ? edgeLabel : undefined);

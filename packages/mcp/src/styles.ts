@@ -112,7 +112,7 @@ tbody tr:nth-child(2){color:var(--accent)}
 .endpoint code{overflow-wrap:anywhere;line-height:1.5}
 .endpoint button{flex-shrink:0}
 #access{border-left:2px solid #c5756c;padding-left:14px;color:#ebc5ad}
-footer{padding:36px 0;gap:28px;color:var(--muted);font-size:14px}
+footer{padding:36px 0;gap:12px 28px;color:var(--muted);font-size:14px;flex-wrap:wrap}
 footer .repo{display:grid;place-items:center;width:44px;height:44px;color:var(--ink)}
 footer .repo:hover{color:var(--accent)}
 footer .repo svg{width:22px;height:22px}
@@ -202,6 +202,9 @@ button,.btn,.connect,.q,.link{transition:background .2s,color .2s,border-color .
   .field{position:relative;width:min(114%,510px);right:auto;margin:-3% auto -4%;align-self:center;margin-inline:0}
   .story p,.lead{font-size:16px}
 }
+@media(max-width:640px){
+  footer a:last-child{margin-left:0}
+}
 @media(max-width:430px){
   .toolbar b{gap:5px;font-size:13px}
   #zoom{width:28px}.toolbar .player small{font-size:10px;margin-right:0}.preview .toolbar{padding:0 7px}.preview .toolbar b svg{display:none}
@@ -249,7 +252,7 @@ button,.btn,.connect,.q,.link{transition:background .2s,color .2s,border-color .
  .sizes{gap:5px}
 }
 
-.lesson{border:1px solid #353544;border-radius:16px;background:#0e0e17;overflow:hidden}
+.lesson{border:1px solid #353544;border-radius:16px;background:#0e0e17;overflow:hidden;max-width:100%;min-width:0}
 .brief{padding:22px 26px}
 .brief h3{font-size:clamp(20px,2vw,26px);letter-spacing:-.035em}
 .brief code{display:block;color:#d4caff;margin-top:12px}
@@ -269,7 +272,7 @@ button,.btn,.connect,.q,.link{transition:background .2s,color .2s,border-color .
 .key span:before{content:"";display:inline-block;background:var(--swatch);height:9px;width:9px;border-radius:3px;margin-right:6px}
 .lesson.gray :is(.replay,.key){filter:grayscale(1)}
 .coded>.toolbar{height:54px;border-bottom:1px solid var(--rule)}
-.coded .board{display:block;place-items:normal;overflow-x:auto;padding:16px 20px}.coded .board>svg{max-height:none;min-width:760px}
+.coded .board{display:block;place-items:normal;overflow-x:auto;padding:16px 20px;max-width:100%;min-width:0}.coded .board>svg{max-height:none;min-width:760px}
 .inputs.one{grid-template-columns:minmax(0,1fr)}
 .inputs.three{grid-template-columns:repeat(3,minmax(0,1fr))}
 .planned .states{display:flex;gap:6px;flex-wrap:wrap}

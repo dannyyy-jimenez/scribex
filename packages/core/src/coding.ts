@@ -6,6 +6,7 @@
 //   file=… change=new|edited|existing method=… vars=…   where it is implemented
 // and the document can name `goal:` (one sentence of intent) and `consumers:` (who starts the interaction).
 import type { Doc, Edge, Style } from './types.ts';
+import { lineOf, metaLine } from './loc.ts';
 
 export interface CodeFile { path: string; change: 'new' | 'edited' | 'existing' }
 export interface CodeStep {
@@ -28,13 +29,45 @@ export interface Coding {
 const CHANGES = new Set(['new', 'edited', 'existing']);
 const bound = (s: Style | undefined) => !!s && !!(s.ref || s.signature || s.types || s.tests || s.file);
 
+/** Binding problems with the source line of the message or the consumers: line. Empty when there are no bindings. */
+export function codingIssues(doc: Doc): { line: number; message: string }[] {
+  const edges = [...doc.edges.values()];
+  const consumers = doc.meta.consumers?.split(',').map(s => s.trim()).filter(Boolean) ?? [];
+  const boundEdges = edges.filter(e => bound(e.style));
+  if (!boundEdges.length && !consumers.length) return [];
+  const out: { line: number; message: string }[] = [];
+  if (doc.meta.type !== 'sequence') {
+    out.push({ line: lineOf(boundEdges[0]) || metaLine(doc, 'consumers'), message: 'Code bindings and consumers need type: sequence' });
+    return out;
+  }
+  for (const id of consumers) if (!doc.nodes.has(id)) out.push({ line: metaLine(doc, 'consumers'), message: 'Unknown consumer: ' + id });
+  const used = new Set<string>();
+  const files = new Map<string, string>();
+  for (const e of boundEdges) {
+    const s = e.style!;
+    if (s.ref && (!/^[A-Za-z][\w.-]{0,11}$/.test(s.ref) || used.has(s.ref)))
+      out.push({ line: lineOf(e), message: `Invalid or duplicate ref ${s.ref} on ${e.id}` });
+    if (s.ref) used.add(s.ref);
+    if (s.file) {
+      const path = s.file, change = s.change ?? 'existing';
+      if (path.split('/').some(p => !p || p === '.' || p === '..') || /[:\\]/.test(path))
+        out.push({ line: lineOf(e), message: `Expected a relative file path on ${e.id}` });
+      if (!CHANGES.has(change)) out.push({ line: lineOf(e), message: `Expected change=new, edited or existing for ${path}` });
+      const seen = files.get(path);
+      if (seen && seen !== change) out.push({ line: lineOf(e), message: `Conflicting change for ${path}` });
+      files.set(path, change);
+    }
+  }
+  return out;
+}
+
 /** The code bindings of a sequence diagram, or undefined when it has none. Throws a readable Error on bad bindings. */
 export function coding(doc: Doc): Coding | undefined {
+  const issues = codingIssues(doc);
+  if (issues.length) throw Error(issues.map(i => `line ${i.line}: ${i.message}`).join('\n'));
   const edges = [...doc.edges.values()];
   const consumers = doc.meta.consumers?.split(',').map(s => s.trim()).filter(Boolean) ?? [];
   if (!edges.some(e => bound(e.style)) && !consumers.length) return undefined;
-  if (doc.meta.type !== 'sequence') throw Error('Code bindings and consumers need type: sequence');
-  for (const id of consumers) if (!doc.nodes.has(id)) throw Error('Unknown consumer: ' + id);
   const files = new Map<string, CodeFile>();
   const refs = new Map<string, string>(), used = new Set<string>();
   const steps: CodeStep[] = [];
@@ -42,14 +75,9 @@ export function coding(doc: Doc): Coding | undefined {
     const s = e.style;
     if (!bound(s)) continue;
     const ref = s!.ref;
-    if (ref && (!/^[A-Za-z][\w.-]{0,11}$/.test(ref) || used.has(ref))) throw Error(`Invalid or duplicate ref ${ref} on ${e.id}`);
     if (ref) used.add(ref);
     if (s!.file) {
       const path = s!.file, change = s!.change ?? 'existing';
-      if (path.split('/').some(p => !p || p === '.' || p === '..') || /[:\\]/.test(path)) throw Error(`Expected a relative file path on ${e.id}`);
-      if (!CHANGES.has(change)) throw Error(`Expected change=new, edited or existing for ${path}`);
-      const seen = files.get(path);
-      if (seen && seen.change !== change) throw Error(`Conflicting change for ${path}`);
       files.set(path, { path, change: change as CodeFile['change'] });
     }
   }
