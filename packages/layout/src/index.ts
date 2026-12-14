@@ -7,4 +7,4 @@ export { chart, heatGraph } from './charts.ts';
 export { quality, displacement, membershipOf, type Quality } from './quality.ts';
 export { FONT, splitLabel, textWidth, wrap } from './measure.ts';
 export { readingHints, caption } from './reading.ts';
-export { directionHint } from './hints.ts';
+export { directionHint, layoutNotes } from './hints.ts';

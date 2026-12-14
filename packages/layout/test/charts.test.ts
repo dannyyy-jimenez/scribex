@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { parse, print } from '@scribex/core';
-import { layout, quality } from '@scribex/layout';
+import { layout, layoutNotes, quality } from '@scribex/layout';
 import { renderSvg } from '@scribex/render-svg';
 
 const draw = (source: string) => layout(parse(source).doc);
@@ -110,7 +110,9 @@ it('finds a wide obstacle even when narrower boxes end before the edge', () => {
   box('c', 0, 400);
   box('d', 10, 20);
   s.edges[0].points = [300, -20, 300, 80];
-  expect(quality(s).edgeThroughNode).toBe(1);
+  const q = quality(s);
+  expect(q.edgeThroughNode).toBe(1);
+  expect(layoutNotes(q)).toEqual(['1 edge passes through a node']);
 });
 
 it('renders contiguous heat cells with a matching scale and readable ink in both themes', () => {

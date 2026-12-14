@@ -173,7 +173,9 @@ export function quality(input: Scene, membership?: Map<string, string[]>): Quali
     5 * sat(Math.max(0, Math.log2(areaRatio) - 1.5) / 2) +
     5 * sat(Math.max(0, aspect - 2.5) / 3);
   const score = Math.max(0, Math.round((100 - penalty) * 10) / 10);
-  return { nodes: nodes.length, edges: edges.length, nodeOverlaps, crossings, edgeThroughNode, labelOverlaps, groupViolations, bends, edgeLength: +edgeLength.toFixed(3), areaRatio: +areaRatio.toFixed(2), aspect: +aspect.toFixed(2), score };
+  // Notes are commentary, like heatmap row titles: report the components (or the cells), not the captions.
+  const counted = nodes.filter(n => n.shape !== 'note').length;
+  return { nodes: counted, edges: edges.length, nodeOverlaps, crossings, edgeThroughNode, labelOverlaps, groupViolations, bends, edgeLength: +edgeLength.toFixed(3), areaRatio: +areaRatio.toFixed(2), aspect: +aspect.toFixed(2), score };
 }
 
 /** Mean displacement of surviving nodes between two scenes (layout stability across an edit). */

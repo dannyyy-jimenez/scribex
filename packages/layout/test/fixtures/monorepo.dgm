@@ -1,0 +1,24 @@
+type: force
+title: Monorepo packages that import each other
+core: core [compute]
+ui: ui [api]
+web: web app [api]
+admin: admin app [api]
+api: api server [compute]
+db: db client [storage]
+auth: auth [infra]
+config: config [infra]
+logger: logger [infra]
+sdk: public sdk [external]
+web -- ui
+admin -- ui
+web -- sdk
+admin -- auth
+ui -- core
+api -- core
+api -- db
+api -- auth
+auth -- config
+db -- config
+api -- logger
+sdk -- core

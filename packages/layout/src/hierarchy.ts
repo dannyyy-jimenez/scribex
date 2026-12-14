@@ -155,12 +155,8 @@ export function hierarchy(doc: Doc, scene: Scene) {
       const r = a.r * unit;
       const n = mark(a, x - r, y - r, 2 * r, 2 * r);
       n.shape = 'circle';
-      if (a.children.length) label(n, a, r * 0.68, r * 0.186, r, r * 0.105);
-      else {
-        const chord = (halfHeight: number) => 2 * Math.sqrt(Math.max(0, r * r - halfHeight ** 2));
-        const full = chord(20) >= Math.max(widthOf(a), textWidth(String(a.value), 12) + 6);
-        label(n, a, full ? chord(20) : chord(10), full ? 40 : 18, r, r);
-      }
+      if (a.children.length) labelGroup(n, a, r, unit);
+      else labelLeaf(n, a, r);
       for (const b of a.children) draw(b, x + b.x * unit, y + b.y * unit);
     }
     for (const a of root.children) draw(a, 352 + a.x * unit, 352 + a.y * unit);
@@ -205,14 +201,15 @@ export function hierarchy(doc: Doc, scene: Scene) {
     }
     sectors(root, -Math.PI / 2, 1.5 * Math.PI, 64);
   }
-  // Marks too small for even a shortened name are listed below the chart, largest first, so nothing is silently unlabelled.
-  const leaves = scene.nodes.filter(n => !n.mark!.branch);
-  const unnamed = leaves.filter(n => !n.lines.length);
+  // Marks too small for even a shortened name are listed below the chart, largest first.
+  // Groups are included: a circle that cannot carry its caption must still be named.
+  const marks = scene.nodes.filter(n => n.mark);
+  const unnamed = marks.filter(n => !n.lines.length);
   if (unnamed.length) {
-    const ids = new Set(unnamed.map(n => n.id));
-    const list = [...doc.nodes.values()].filter(n => ids.has(n.id)).sort((a, b) => Number(b.style!.value) - Number(a.style!.value));
+    const list = unnamed.map(n => ({ title: listedTitle(n.mark!.title), value: listedValue(n.mark!.title) }))
+      .sort((a, b) => b.value - a.value || (a.title < b.title ? -1 : a.title > b.title ? 1 : 0));
     const shown = list.slice(0, MAX_LISTED);
-    const summary = [`Too small to label (${list.length} of ${leaves.length})`, ...shown.map(n => splitLabel(n.label).title + ' · ' + n.style!.value)];
+    const summary = [`Too small to label (${list.length} of ${marks.length})`, ...shown.map(n => n.title + ' · ' + n.value)];
     if (list.length > shown.length) summary.push(`and ${list.length - shown.length} more`);
     for (const line of summary) scene.width = Math.max(scene.width, textWidth(line, 14, true) + 64);
     scene.nodes.push({ id: 'summary:top', x: 32, y: scene.height, w: scene.width - 64, h: summary.length * 20,
@@ -239,3 +236,75 @@ function fit(text: string, width: number, height: number): string[] | undefined 
 }
 
 function widthOf(a: Item) { return textWidth(a.label, 14, true) + 8; }
+
+/** Chord length `dy` px from the centre of a circle of radius `r`. */
+function chord(r: number, dy: number) { return 2 * Math.sqrt(Math.max(0, r * r - dy * dy)); }
+
+function listedTitle(title: string): string {
+  const i = title.lastIndexOf(' · ');
+  return splitLabel(i < 0 ? title : title.slice(0, i)).title;
+}
+function listedValue(title: string): number {
+  const i = title.lastIndexOf(' · ');
+  const v = i < 0 ? NaN : Number(title.slice(i + 3));
+  return Number.isFinite(v) ? v : 0;
+}
+
+/**
+ * Group caption in the free cap above the child disks. The old slot was a fixed
+ * fraction of the radius, so a circle with a clear gap (the small group at the
+ * top of a pack) still dropped a short name. Anything that cannot fit is left
+ * blank for the footer.
+ */
+function labelGroup(n: SceneNode, a: Item, r: number, unit: number) {
+  let cap = r * 2;
+  for (const b of a.children) cap = Math.min(cap, r + (b.y - b.r) * unit);
+  if (cap < 24) return;
+  const cy = Math.min(Math.max(12, cap / 2), cap - 12);
+  const width = chord(r, Math.abs(r - cy)) - 6;
+  const lines = fit(a.label, Math.max(0, width), cap >= 44 ? 44 : 20);
+  if (!lines) return;
+  n.lines = lines;
+  n.mark!.label = [r, cy];
+}
+
+/** Break one word so both pieces fit `width`. A hyphen marks the break when it fits. */
+function splitWord(word: string, width: number): [string, string] | undefined {
+  let best: [string, string] | undefined, imbalance = Infinity;
+  const consider = (left: string, right: string, delta: number) => {
+    if (textWidth(left, 14, true) > width || textWidth(right, 14, true) > width || delta >= imbalance) return;
+    imbalance = delta;
+    best = [left, right];
+  };
+  for (let i = 2; i <= word.length - 2; i++) consider(word.slice(0, i) + '-', word.slice(i), Math.abs(i + 1 - (word.length - i)));
+  if (!best) for (let i = 2; i <= word.length - 2; i++) consider(word.slice(0, i), word.slice(i), Math.abs(i - (word.length - i)));
+  return best;
+}
+
+/**
+ * Leaf label inside a circle. Use the chord at the text, not a narrower band
+ * reserved for a value that may not fit, and wrap a long single word onto two
+ * lines when the diameter can hold them.
+ */
+function labelLeaf(n: SceneNode, a: Item, r: number) {
+  const name = a.label, value = String(a.value), pad = 4;
+  const fits = (text: string, width: number, size = 14, bold = true) => width >= 8 && textWidth(text, size, bold) <= width;
+  const put = (lines: string[], sub?: string[]) => {
+    n.lines = lines;
+    if (sub) n.sub = sub;
+    n.mark!.label = [r, r];
+  };
+  // The renderer lifts the title 9px and drops the value 10px, so both must fit those chords.
+  if (fits(name, chord(r, 16) - pad) && fits(value, chord(r, 18) - pad, 12, false)) { put([name], [value]); return; }
+  // A single line uses nearly the full diameter. Glyphs sit inside the stroke.
+  if (fits(name, chord(r, 7) - 2)) { put([name]); return; }
+  const two = chord(r, 12) - pad;
+  if (r >= 22 && two >= 16) {
+    const wrapped = wrap(name, two, 14, true);
+    let lines = wrapped.length >= 2 ? wrapped.slice(0, 2) : undefined;
+    if (!lines || lines.some(l => !fits(l, two))) lines = name.includes(' ') ? undefined : splitWord(name, two);
+    if (lines && lines.length === 2 && lines.every(l => fits(l, two))) { put(lines); return; }
+  }
+  const cut = fit(name, Math.max(0, chord(r, 8) - pad), 18);
+  if (cut) put(cut);
+}

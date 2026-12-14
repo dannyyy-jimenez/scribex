@@ -7,7 +7,7 @@ import {
   planIntent, planSource, planText, PlanError,
   type Commit, type Doc,
 } from '@scribex/core';
-import { DiagramError, diagnose, directionHint, layout, membershipOf, quality, readingHints, type Direction, type Scene } from '@scribex/layout';
+import { DiagramError, diagnose, directionHint, layout, layoutNotes, membershipOf, quality, readingHints, type Direction, type Scene } from '@scribex/layout';
 import { headingHeight, renderSvg } from '@scribex/render-svg';
 import { toMermaid } from './mermaid.ts';
 
@@ -177,9 +177,11 @@ async function main() {
       const q = quality(scene, membershipOf(doc));
       const height = scene.height + headingHeight(scene);
       const advice = dir ? undefined : directionHint(doc, scene, d => layout(d, { reading: !flags.plain }));
-      if (flags.json) { process.stdout.write(JSON.stringify({ diagnostics, readingHints: readingHints(doc, scene), ...(advice ? { directionHint: advice } : {}), quality: q, width: scene.width, height, layoutMs: scene.stats.ms }, null, 2) + '\n'); break; }
+      const notes = layoutNotes(q);
+      if (flags.json) { process.stdout.write(JSON.stringify({ diagnostics, readingHints: readingHints(doc, scene), ...(notes.length ? { layoutNotes: notes } : {}), ...(advice ? { directionHint: advice } : {}), quality: q, width: scene.width, height, layoutMs: scene.stats.ms }, null, 2) + '\n'); break; }
       for (const d of diagnostics) console.log(`${file}:${d.line}: ${d.severity}: ${d.message}${d.hint ? ` (${d.hint})` : ''}`);
       for (const hint of readingHints(doc, scene)) console.log('reading: ' + hint);
+      for (const note of notes) console.log('layout: ' + note);
       if (advice) console.log('layout: try ' + advice);
       console.log(`score ${q.score}/100  nodes ${q.nodes}  edges ${q.edges}  crossings ${q.crossings}  bends ${q.bends}  overlaps ${q.nodeOverlaps + q.labelOverlaps + q.edgeThroughNode + q.groupViolations}  ${scene.width}x${height}  ${scene.stats.ms}ms`);
       break;

@@ -1,0 +1,23 @@
+type: pack
+title: Warehouse storage by domain (GB, example data)
+group sales: Sales [api] {
+  orders: Orders [value=420]
+  lines: Lines [value=910]
+  quotes: Quotes [value=160]
+}
+group product: Product [compute] {
+  events: Events [value=1480]
+  sessions: Sessions [value=530]
+  flags: Flags [value=260]
+}
+group finance: Finance [storage] {
+  ledger: Ledger [value=340]
+  invoices: Invoices [value=230]
+  payouts: Payouts [value=150]
+}
+group ops: Ops [infra] {
+  logs: Audit logs [value=760]
+  tickets: Tickets [value=190]
+  shipments: Shipping [value=260]
+  stock: Stock [value=170]
+}
