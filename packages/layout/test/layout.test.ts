@@ -62,6 +62,25 @@ describe('layout', () => {
     }), { numRuns: 300 });
   }, 60_000);
 
+  it('keeps two groups with the same mean position on the same sides on every row', () => {
+    // found by the property above: g0 and g2 tied, so each row kept its own order and their boxes overlapped
+    const node = (id: string, label: string, shape: string, group?: string) => [id, { id, label, shape, ...(group ? { group } : {}) }] as const;
+    const edge = (from: string, to: string) => [`${from}->${to}`, { id: `${from}->${to}`, from, to, line: 'solid', arrow: 'end' }] as const;
+    const doc = {
+      meta: { direction: 'down' },
+      nodes: new Map([node('n0', 'A longer label for node 0', 'box', 'g0'), node('n1', 'Node 1', 'round'), node('n2', 'Node 2', 'diamond', 'g2'),
+        node('n3', 'A longer label for node 3', 'circle'), node('n4', 'Node 4', 'cylinder', 'g1'), node('n5', 'Node 5', 'box'),
+        node('n6', 'A longer label for node 6', 'round', 'g0'), node('n7', 'Node 7', 'diamond'), node('n8', 'Node 8', 'circle', 'g2'),
+        node('n9', 'A longer label for node 9', 'cylinder'), node('n10', 'Node 10', 'box', 'g1')]),
+      edges: new Map([edge('n3', 'n0'), edge('n5', 'n2'), edge('n3', 'n6'), edge('n2', 'n1'), edge('n3', 'n5')]),
+      groups: new Map([['g0', { id: 'g0', label: 'g0' }], ['g1', { id: 'g1', label: 'g1', parent: 'g0' }], ['g2', { id: 'g2', label: 'g2' }]]),
+    } as unknown as Parameters<typeof layout>[0];
+    for (const placement of ['blocks', 'qp'] as const) {
+      const q = quality(layout(doc, { placement }), membershipOf(doc));
+      expect([q.nodeOverlaps, q.groupViolations, q.edgeThroughNode]).toEqual([0, 0, 0]);
+    }
+  });
+
   it('edges are orthogonal', () => {
     const s = layout(parse('a -> b, c, d\nb -> e\nc -> e\nd -> a').doc);
     for (const e of s.edges) for (let i = 0; i + 3 < e.points.length; i += 2) {

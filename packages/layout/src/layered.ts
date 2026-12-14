@@ -629,7 +629,10 @@ function layoutOnce(doc: Doc, opts: LayoutOptions, shared: Shared = {}): Scene {
       for (const g of gpath[v]) { const a = acc.get(g) ?? [0, 0]; a[0] += pos[v] / Math.max(1, ly.length - 1); a[1]++; acc.set(g, a); }
     });
     gkey = new Map();
-    for (const g of gspan.keys()) { const a = acc.get(g); gkey.set(g, a ? a[0] / a[1] : 0.5); }
+    // ties keep declaration order: a stable sort alone would keep each row's own order, and two groups with the
+    // same mean position could then swap sides from one row to the next and overlap
+    let gi = 0;
+    for (const g of gspan.keys()) { const a = acc.get(g); gkey.set(g, (a ? a[0] / a[1] : 0.5) + gi++ * 1e-9); }
     for (let r = 0; r <= maxRank; r++) {
       for (const v of layers[r]) key[v] = pos[v];
       layers[r] = clusterSort([...layers[r]], 0);
