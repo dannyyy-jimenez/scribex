@@ -28,6 +28,26 @@ describe('measure', () => {
 });
 
 describe('layout', () => {
+  it('keeps a one-line card at its own height beside a card with a description, and snaps near sizes', () => {
+    const s = layout(parse('group ui: UI {\n  feed: Feed | renders posts from the timeline endpoint, paginated by cursor\n  like: Like (modified)\n  share: Share\n}\nfeed -> api\nlike -> api\nshare -> api').doc);
+    const h = Object.fromEntries(s.nodes.map(n => [n.id, n]));
+    expect(h.like.h).toBe(48);
+    expect(h.like.h).toBeLessThan(h.feed.h);
+    // top-aligned in the row
+    expect(h.like.y).toBe(h.feed.y);
+  });
+
+  it('puts unconnected nodes after the connected ones in their row, packed at the normal gap', () => {
+    const s = layout(parse('group ui: UI {\n  feed: Feed\n  like: Like\n  err: Error message shown\n  share: Share\n}\nfeed -> api\nshare -> api').doc);
+    const n = Object.fromEntries(s.nodes.map(v => [v.id, v]));
+    const row = ['feed', 'like', 'err', 'share'].map(id => n[id]).sort((a, b) => a.x - b.x).map(v => v.id);
+    expect(row.slice(2).sort()).toEqual(['err', 'like']);
+    const [, , a, b] = row.map(id => n[id]);
+    expect(b.x - (a.x + a.w)).toBe(48);
+    const g = s.groups[0];
+    expect(g.x + g.w - (b.x + b.w)).toBeLessThanOrEqual(24);
+  });
+
   it('never overlaps nodes, edges never pass through nodes, deterministic', () => {
     fc.assert(fc.property(graphArb, doc => {
       for (const placement of ['blocks', 'qp'] as const) {

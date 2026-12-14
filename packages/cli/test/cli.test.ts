@@ -1,16 +1,21 @@
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { fileURLToPath } from 'node:url';
 import { parse } from '@scribex/core';
 import { toMermaid } from '../src/mermaid.ts';
 
-const cli = fileURLToPath(new URL('../src/main.ts', import.meta.url));
+// The CLI under test: the source by default, or a built file (SCRIBEX_CLI=dist-npm/scribex/dist/cli.js).
+// It runs on Node (with tsx preloaded for the source: about a third of `npx tsx` per launch), or on Bun with
+// SCRIBEX_CLI_RUNTIME=bun, which CI also does so that `bunx --bun scribex` keeps working.
+const cli = process.env.SCRIBEX_CLI ? resolve(process.env.SCRIBEX_CLI) : fileURLToPath(new URL('../src/main.ts', import.meta.url));
+const bun = process.env.SCRIBEX_CLI_RUNTIME === 'bun';
+const launch: [string, string[]] = bun ? ['bun', [cli]] : [process.execPath, cli.endsWith('.ts') ? ['--import', 'tsx', cli] : [cli]];
 const run = (args: string[], input?: string) => {
   try {
-    return { code: 0, out: execFileSync('npx', ['tsx', cli, ...args], { encoding: 'utf8', input, stdio: ['pipe', 'pipe', 'pipe'] }) };
+    return { code: 0, out: execFileSync(launch[0], [...launch[1], ...args], { encoding: 'utf8', input, stdio: ['pipe', 'pipe', 'pipe'] }) };
   } catch (e) {
     const err = e as { status?: number; stdout?: string; stderr?: string };
     return { code: err.status ?? 1, out: String(err.stdout ?? ''), err: String(err.stderr ?? '') };
@@ -39,6 +44,35 @@ describe('CLI flags and mermaid (B-12, B-14)', () => {
     const titled = parse('title: "has: colon\\nline"\na: A\n').doc;
     expect(toMermaid(titled)).toContain('title: "has: colon\\nline"');
     expect(toMermaid(parse('type: sunburst\na: A [value=1]\nb: B [value=2]\n').doc)).toMatch(/%% Scribex type sunburst/);
+  });
+
+  it('runs every command', () => {
+    const a = join(dir, 'a.dgm'), b = join(dir, 'b.dgm'), log = join(dir, 'log.jsonl');
+    writeFileSync(a, 'title: Checkout\napi: API [api]\ndb: Postgres | orders [storage]\napi -> db: reads\n');
+    writeFileSync(b, 'title: Checkout\napi: API [api]\ndb: Postgres | orders, users [storage]\nq: Queue [infra]\napi -> db: reads\napi -> q\n');
+    const ok = (args: string[], input?: string) => { const r = run(args, input); expect(r.code, args.join(' ') + '\n' + (r.err ?? '')).toBe(0); return r.out; };
+    expect(ok(['render', b])).toMatch(/^<svg /);
+    expect(ok(['render', '-'], readFileSync(b, 'utf8'))).toMatch(/^<svg /);
+    expect(ok(['render', b, '--compare', a])).toContain('class="mk added"');
+    expect(ok(['render', b, '--mermaid'])).toMatch(/^---\ntitle: "Checkout"\n---\nflowchart/);
+    expect(JSON.parse(ok(['lint', b, '--json'])).quality.score).toBeGreaterThan(0);
+    expect(ok(['fmt', b])).toContain('q: Queue [infra]');
+    expect(ok(['outline', b])).toContain('Queue');
+    expect(ok(['query', b, 'impact', 'db'])).toContain('api');
+    expect(ok(['query', b, 'path', 'api', 'db'])).toContain('db');
+    expect(ok(['query', b, 'cycles'])).toBeTruthy();
+    const patch = ok(['diff', a, b]);
+    expect(ok(['patch', a, '-'], patch)).toContain('orders, users');
+    ok(['commit', log, '-', '--actor', 't', '-m', 'one'], '+ api: API [api]\n');
+    ok(['commit', log, '-', '--actor', 't', '-m', 'two'], '+ db: Postgres [storage]\n+ api -> db\n');
+    expect(ok(['history', log])).toContain('two');
+    expect(ok(['replay', log, '--step', '1'])).toContain('api');
+    // PNG needs the optional @resvg/resvg-js, installed for the source CLI in this repo
+    if (!process.env.SCRIBEX_CLI) {
+      const png = join(dir, 'b.png');
+      ok(['render', b, '-o', png]);
+      expect([...readFileSync(png).subarray(1, 4)].map(c => String.fromCharCode(c)).join('')).toBe('PNG');
+    }
   });
 
   it('lint prints the hint and the title band in the size', () => {

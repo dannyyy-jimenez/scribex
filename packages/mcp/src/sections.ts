@@ -46,7 +46,7 @@ export function interop() {
   return `<section class="block" id="interop"><div class="eyebrow">07 / Interop</div>
 <h2>Works with <em>what you have</em></h2>
 <div class="igrid">${items.map(([t, d]) => `<div><h3>${t}</h3><p>${d}</p></div>`).join('')}</div>
-<p class="caption">Mermaid export and PNG come from the CLI: <code>bunx scribex render diagram.dgm --mermaid</code> (or <code>npx</code>). Everything else works through the MCP server.</p></section>`;
+<p class="caption">Mermaid export and PNG come from the CLI: <code>bunx --bun scribex render diagram.dgm --mermaid</code> (or <code>npx</code>). Everything else works through the MCP server.</p></section>`;
 }
 
 // docs/bench.md: 11 layered cases, identical node sizes for every engine, scored by the same quality() code.

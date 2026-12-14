@@ -328,13 +328,23 @@ function layoutOnce(doc: Doc, opts: LayoutOptions, shared: Shared = {}): Scene {
     }
   }
 
-  // consistent dimensions: box-like nodes in the same layer share their extent along the flow
+  // consistent dimensions: box-like nodes in the same layer share their extent along the flow. In a column
+  // (left-right flows) that is width, and equal widths always read well. In a row it is height, shared only
+  // within about one line: a one-line card beside a card with a description keeps its own height (top-aligned
+  // in the row, see cy below), rather than becoming a tall, mostly empty tile.
   {
-    const maxAlong = new Map<number, number>();
-    for (let i = 0; i < N; i++) if (BOXY.has(nodes[i].shape)) maxAlong.set(layer[i], Math.max(maxAlong.get(layer[i]) ?? 0, horiz ? sizes[i].w : sizes[i].h));
-    for (let i = 0; i < N; i++) if (BOXY.has(nodes[i].shape)) {
-      const m = maxAlong.get(layer[i])!;
-      if (horiz) sizes[i].w = m; else sizes[i].h = m;
+    const SNAP = horiz ? Infinity : 20;
+    const along = (i: number) => (horiz ? sizes[i].w : sizes[i].h);
+    const byLayer = new Map<number, number[]>();
+    for (let i = 0; i < N; i++) if (BOXY.has(nodes[i].shape)) { const l = byLayer.get(layer[i]) ?? []; l.push(i); byLayer.set(layer[i], l); }
+    for (const ids of byLayer.values()) {
+      ids.sort((a, b) => along(b) - along(a) || a - b);
+      for (let k = 0; k < ids.length;) {
+        const top = along(ids[k]);
+        let j = k;
+        while (j < ids.length && top - along(ids[j]) <= SNAP) { if (horiz) sizes[ids[j]].w = top; else sizes[ids[j]].h = top; j++; }
+        k = j;
+      }
     }
   }
 
@@ -616,6 +626,29 @@ function layoutOnce(doc: Doc, opts: LayoutOptions, shared: Shared = {}): Scene {
     setPos(layers);
   }
 
+  // Nodes with no edges carry no ordering information, so they can land between connected neighbours and push
+  // them apart. Within each group's row, move them after the connected nodes (same slots, so groups stay
+  // contiguous); keep the move only if it adds no crossing.
+  {
+    const before = crossings(layers);
+    const saved = layers.map(l => [...l]);
+    let moved = false;
+    for (const ly of layers) {
+      const slots = new Map<string, number[]>();
+      ly.forEach((v, i) => { if (kind[v] === 0) { const k = gpath[v].join('/'); const sl = slots.get(k) ?? []; sl.push(i); slots.set(k, sl); } });
+      for (const sl of slots.values()) {
+        const vs = sl.map(i => ly[i]);
+        const lone = (v: number) => !up[v].length && !down[v].length;
+        const next = [...vs.filter(v => !lone(v)), ...vs.filter(lone)];
+        if (next.some((v, i) => v !== vs[i])) { moved = true; sl.forEach((i, j) => (ly[i] = next[j])); }
+      }
+    }
+    if (moved) {
+      setPos(layers);
+      if (crossings(layers) > before) { layers.forEach((l, r) => l.splice(0, l.length, ...saved[r])); setPos(layers); }
+    }
+  }
+
   // ---------- 5. coordinates across ranks: per-layer exact QP via isotonic regression ----------
   const x = new Float64Array(L);
   const gapBetween = (a: number, b: number): number => {
@@ -877,6 +910,29 @@ function layoutOnce(doc: Doc, opts: LayoutOptions, shared: Shared = {}): Scene {
   squareGroups();
   if (hasGroups) for (let k = 0; k < 3; k++) { runQP(8); squareGroups(); }
   const useBlocks = opts.placement !== 'qp' && blockPlace(L > 3000 ? 6 : 8);
+  // Pack nodes with no edges against their left neighbour (nothing pulls them, so the solver can leave them far
+  // out), then close each group's right edge onto its contents, innermost groups first. Only moves left, into
+  // space that the row's own separation rules leave free, so nothing can overlap.
+  {
+    const lone = (v: number) => kind[v] === 0 && !up[v].length && !down[v].length;
+    const minAfter = (ly: number[], i: number) => x[ly[i - 1]] + (acr[ly[i - 1]] + acr[ly[i]]) / 2 + gapBetween(ly[i - 1], ly[i]);
+    let packed = false;
+    for (const ly of layers) for (let i = 1; i < ly.length; i++) {
+      const v = ly[i];
+      if (lone(v) && x[v] > minAfter(ly, i) + 0.5) { x[v] = minAfter(ly, i); packed = true; }
+    }
+    if (packed && hasGroups) {
+      const where = new Map<number, [number, number]>();
+      layers.forEach((ly, r) => ly.forEach((v, i) => where.set(v, [r, i])));
+      const depth = (g: string) => groupPath(g).length;
+      for (const g of [...borders.keys()].sort((a, b) => depth(b) - depth(a))) {
+        const rights = [...borders.get(g)!.values()].map(([, rb]) => rb);
+        let need = -Infinity;
+        for (const rb of rights) { const [r, i] = where.get(rb)!; if (i > 0) need = Math.max(need, minAfter(layers[r], i)); }
+        if (need > -Infinity && need < x[rights[0]] - 0.5) for (const rb of rights) x[rb] = need;
+      }
+    }
+  }
   let minX = Infinity;
   for (let i = 0; i < L; i++) minX = Math.min(minX, x[i] - acr[i] / 2);
   for (let i = 0; i < L; i++) x[i] = Math.round(x[i] - minX);
@@ -1247,7 +1303,10 @@ function layoutOnce(doc: Doc, opts: LayoutOptions, shared: Shared = {}): Scene {
     cursor += chH[r];
   }
   const alongExtent = cursor;
-  const cy = (v: number) => bandTop[rnk[v]] + bandH[rnk[v]] / 2;
+  // In a row (vertical flows), nodes line up on the edge that faces the previous rank: the top in a top-down
+  // diagram, so cards of different heights share a top edge and incoming arrows end level. Columns in left-right
+  // flows stay centred.
+  const cy = (v: number) => bandTop[rnk[v]] + (!horiz && kind[v] === 0 ? alg[v] : bandH[rnk[v]]) / 2;
   const boundary = (v: number, px: number, side: 1 | -1) => {
     const c = cy(v);
     if (kind[v] !== 0) return c + side * bandH[rnk[v]] / 2;

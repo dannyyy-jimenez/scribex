@@ -39,3 +39,12 @@ jobs:
         run: |
           pnpm build:npm
           git diff --exit-code -- packages/mcp/public
+      # the CLI as published (Node), and on Bun from source and as published, which `bunx --bun scribex` uses
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.x
+      - name: CLI as published, on Node and Bun
+        run: |
+          SCRIBEX_CLI=dist-npm/scribex/dist/cli.js pnpm vitest run packages/cli
+          SCRIBEX_CLI_RUNTIME=bun pnpm vitest run packages/cli
+          SCRIBEX_CLI_RUNTIME=bun SCRIBEX_CLI=dist-npm/scribex/dist/cli.js pnpm vitest run packages/cli

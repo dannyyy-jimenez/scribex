@@ -120,3 +120,12 @@ it('treats type: state like a flowchart, with the same reading aids', () => {
   expect(typed.guide).toEqual(plain.guide);
   expect(renderSvg(typed)).toBe(renderSvg(plain));
 });
+
+it('says when most boxes have no role, and stays quiet when they do', () => {
+  const hint = (src: string) => readingHints(parse(src).doc, layout(parse(src).doc)).find(h => h.includes('no role'));
+  expect(hint('a -> b\nb -> c\nc -> d')).toBe('4 of 4 boxes have no role, so they draw grey. Tag what each one is (api, compute, storage, infra, external, error), e.g. ~ a [compute]');
+  expect(hint('a: A [api]\nb: B [compute]\nc: C [storage]\nd: D\na -> b\nb -> c\nc -> d')).toBeUndefined();
+  // decisions, cylinders and notes are not counted: they read without a role
+  expect(hint('ok: OK? [diamond]\ndb: DB [cylinder]\nx: X [api]\nok -> db\nok -> x')).toBeUndefined();
+});
+

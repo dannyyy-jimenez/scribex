@@ -48,7 +48,7 @@ Every claim below links to a benchmark you can rerun. Anything without one was r
 ## Install
 
 ```sh
-bun add scribex              # engine + the `scribex` CLI (bunx scribex render x.dgm -o x.svg)
+bun add scribex              # engine + the `scribex` CLI (bunx --bun scribex render x.dgm -o x.svg)
 bun add scribex-web          # <scribex-diagram> for any page
 bun add scribex-react        # React and Next.js
 # npm, pnpm and yarn work too: npm install scribex, npx scribex …

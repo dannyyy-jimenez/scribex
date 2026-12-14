@@ -128,6 +128,14 @@ export function readingHints(doc: Doc, scene: Scene): string[] {
   if (hidden) hints.push(`${hidden} ${hidden === 1 ? 'label' : 'labels'} hidden at this scale. Split the view for print.`);
   if (!doc.meta.title && doc.nodes.size >= 5) hints.push('Give the diagram a title that states the main takeaway or question.');
   if (doc.meta.type && !['flowchart', 'flow', 'state', 'heatgraph'].includes(doc.meta.type)) return hints;
+  // colour is the role, and a box without one draws neutral grey. Scribex never guesses a role from a name, so
+  // when most boxes have none, say so: the author (often an agent) knows what each one is.
+  if (doc.meta.type !== 'heatgraph') {
+    const boxes = [...doc.nodes.values()].filter(n => !['text', 'note', 'diamond', 'circle', 'initial', 'final', 'cylinder'].includes(n.shape ?? '') && !n.style?.pin);
+    const bare = boxes.filter(n => !n.style?.role);
+    if (bare.length >= 3 && bare.length * 3 >= boxes.length * 2)
+      hints.push(`${bare.length} of ${boxes.length} boxes have no role, so they draw grey. Tag what each one is (api, compute, storage, infra, external, error), e.g. ~ ${bare[0].id} [compute]`);
+  }
   const choices = new Map<string, Edge[]>();
   for (const e of doc.edges.values()) {
     if (!choices.has(e.from)) choices.set(e.from, []);
