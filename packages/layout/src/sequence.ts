@@ -12,7 +12,7 @@
 // - lifeline edges (style.lifeline) and message edges;
 // - groups for participant boxes and frames (style.frame).
 import type { Doc, Edge, Node } from '@scribex/core';
-import { nodeSize } from './layered.ts';
+import { nodeSize, noteSize as noteBoxSize } from './layered.ts';
 import { splitGroupLabel, textWidth, wrap } from './measure.ts';
 import type { LayoutOptions, Scene, SceneEdge, SceneGroup, SceneNode } from './types.ts';
 
@@ -40,7 +40,7 @@ export function layoutSequence(doc: Doc, opts: LayoutOptions = {}): Scene {
   const msgs = [...doc.edges.values()].filter(e => col.has(e.from) && col.has(e.to));
   const labels = msgs.map(e => (e.label ? labelBox(e.label) : null));
   const notes = [...doc.nodes.values()].filter(n => isNote(n) && n.style!.pin!.split(',').some(t => col.has(t.trim())));
-  const noteSize = new Map(notes.map(n => [n.id, nodeSize(n, 200)]));
+  const noteSize = new Map(notes.map(n => [n.id, noteBoxSize(n.label)]));
   const targetsOf = (n: Node) => n.style!.pin!.split(',').map(t => col.get(t.trim())).filter((i): i is number => i !== undefined);
 
   // ---- rows: messages in order, each followed by the notes placed after it ----
@@ -200,7 +200,7 @@ export function layoutSequence(doc: Doc, opts: LayoutOptions = {}): Scene {
   rows.forEach((r, i) => {
     if (r.kind === 'note') {
       const b = noteBox.get(r.n.id)!, s = noteSize.get(r.n.id)!;
-      noteNodes.push({ id: r.n.id, ...b, shape: 'note', lines: s.lines, ...(s.sub ? { sub: s.sub } : {}), style: { ...r.n.style } });
+      noteNodes.push({ id: r.n.id, ...b, shape: 'note', lines: s.lines, style: { ...r.n.style } });
       return;
     }
     const e = r.e, l = labels[r.k], a = col.get(e.from)!, b = col.get(e.to)!, yy = rowY[i];

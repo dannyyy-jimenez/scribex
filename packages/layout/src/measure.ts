@@ -1,5 +1,7 @@
 import { BOLD, REGULAR } from './metrics.ts';
 
+/** Pinned sticky notes: regular weight, smaller than node titles, so they read as commentary, not components. */
+export const NOTE = { size: 12.5, lineHeight: 17, padX: 12, padY: 8, accent: 3 };
 export const FONT = {
   size: 14,
   lineHeight: 20,

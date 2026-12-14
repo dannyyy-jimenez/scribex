@@ -92,12 +92,16 @@ orders -> dlq: on failure [error]
 
 | element | look | DSL |
 |---|---|---|
-| sticky note | flat paper `#FEF7DA` / `#D4B24C` (dark `#29240F` / `#B8993F`), folded corner, regular weight, dotted connector to its target | `note on api: text` · `note on a, b: text` |
+| sticky note | pale card `#FFF9E6` (dark `#1E1B10`) with a 3px `#D4B24C` / `#B8993F` accent bar, 12.5px regular left-aligned text in body ink, hairline connector 16px from its target | `note on api: text` · `note on a, b: text` |
 | highlight | node: 2.5px stroke and a soft halo; edge: 2.5px in the text colour; group: solid 1.75px border | `api [highlight]` · `a -> b [highlight]` · `group g: G [compute, highlight] {` |
 | focus | everything outside the named items drawn at 28% opacity | `focus: api, db` |
 | sequence frame | thin neutral box (`#A1A1AA`), tab with the kind, `[condition]` beside it; `else`/`and` as a dashed divider | `loop id: cond { … }` · `alt ok: valid { … } else bad: invalid { … }` |
 | activation bar | 10px bar in the participant's role colours, nested bars offset 4px | automatic: a call answered by a `-.->` reply |
 
+- Notes explain; they are not components, so they are drawn quieter than any component: smaller regular
+  text, no border, no folded corner. Placing the explanation right beside what it explains follows the
+  split-attention and spatial-contiguity findings (Chandler & Sweller 1991; Ginns 2006); keeping it visually
+  secondary leaves the first look for the architecture and any highlight.
 - Notes explain; they are not components. Keep them to one short sentence. Use at most a few per
   diagram, and never use notes to carry structure that belongs in nodes or edges.
 - Notes are placed automatically beside their target, in free space: they never cover nodes, labels or
