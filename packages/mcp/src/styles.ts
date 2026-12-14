@@ -259,13 +259,16 @@ button,.btn,.connect,.q,.link{transition:background .2s,color .2s,border-color .
 .pair .toolbar{height:54px}
 .pair small{color:var(--muted)}
 .board{display:grid;place-items:center;padding:10px;min-height:clamp(290px,30vw,416px)}
-.board>svg,.board>img{display:block;width:100%;height:auto;max-height:392px}
+.board>svg,.board>img{display:block;width:100%;height:auto;max-height:470px}
 .replay .lt{font-size:14px;fill:#d8d7e7}
+.replay .e{stroke:#9a9aab}.replay .a{fill:#9a9aab}
 .replay .lb{fill:#131320;stroke:#131320;stroke-width:7px}
 .replay .selected .lb{fill:#33275a;stroke:#33275a}
 .key{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:12px;padding:12px 20px;font-size:13px;border-bottom:1px solid var(--rule)}
+.key small{color:var(--muted)}
 .key span:before{content:"";display:inline-block;background:var(--swatch);height:9px;width:9px;border-radius:3px;margin-right:6px}
 .lesson.gray :is(.replay,.key){filter:grayscale(1)}
+#lesson-color.gray .replay .n{fill:#18181b;stroke:#71717a}
 .lesson.covered :is(.pair,.scrub,details){display:none}
 .lesson [data-play]{background:var(--accent);color:#120e20;width:95px;gap:7px;font-weight:600}
 .lesson [data-play] svg{width:14px}

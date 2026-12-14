@@ -181,7 +181,7 @@ for(const choice of document.querySelectorAll('[data-lesson]')){
     label.textContent=state[id];
     if(id==='intent' && off){
       const cancelled=true, price=0, proposed=cancelled && price>0;
-      label.textContent='Expected · Show notice   /   Patch · '+(proposed?'Show notice':'Hide notice')+'   /   '+(proposed?'Pass':'Fail');
+      label.textContent='cancelled = true, price = 0  →  showNotice = '+proposed;
     }
   }
   player(find('.pair'),find('.replay'),find('[data-play]'),find('[data-prev]'),find('[data-next]'),

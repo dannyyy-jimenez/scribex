@@ -29,3 +29,13 @@ it('renders the Markdown the docs use and escapes HTML', () => {
   expect(html).toContain('<td class="r">2</td>');
   expect(html).toContain('<ul><li>one</li><li>two</li></ul>');
 });
+
+it('draws each benchmark table as a chart and keeps the table one click away', async () => {
+  for (const [route, charts] of [['/benchmarks/layout', 4], ['/benchmarks/tokens', 2], ['/benchmarks/structure', 8], ['/benchmarks/structure/run-2026-12-12', 2]] as const) {
+    const html = await benchmarkDoc(new Request('https://scribex.dev' + route), route)!.text();
+    expect(html.match(/<figure class="chart">/g), route).toHaveLength(charts);
+    expect(html).toContain('<details class="data"><summary>Show the table</summary>');
+    expect(html).not.toMatch(/NaN|Infinity/);
+  }
+  expect(markdown('| a | b |\n|---|---:|\n| 1 | 2 |', 'tokens.md')).not.toContain('figure');
+});

@@ -194,3 +194,10 @@ describe('notes, frames, highlight and focus', () => {
     expect(s.groups.find(g => g.id === 'g')!.style?.highlight).toBe('true');
   });
 });
+
+it('keeps a message label off the lifeline of a participant the message skips', () => {
+  const scene = layout(parse('type: sequence\na: Browser\nb: Upload API\nc: File store\na -> b: Request URL\na -> c: Upload bytes').doc);
+  const mid = scene.nodes.find(n => n.id === 'b')!, skip = scene.edges.find(e => e.label?.lines[0] === 'Upload bytes')!;
+  const x = mid.x + mid.w / 2, l = skip.label!;
+  expect(x < l.x || x > l.x + l.w).toBe(true);
+});
