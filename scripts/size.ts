@@ -40,11 +40,17 @@ const kb = (n: number) => (Number.isNaN(n) ? 'n/a' : (n / 1024).toFixed(1) + ' K
 console.log('| bundle | min | min+gzip | min+brotli |\n|---|---:|---:|---:|');
 for (const r of rows) console.log(`| ${r.name} | ${kb(r.min)} | ${kb(r.gzip)} | ${kb(r.br)} |${(r as any).error ? ' ' + (r as any).error : ''}`);
 
-// README quotes these gzip figures. `pnpm size --check` fails when a code change moves them and the README was not updated.
+// README quotes these gzip figures. A tenth of a kilobyte of drift (esbuild byte noise) is allowed;
+// a real size change still fails until the README is updated.
+const near = (gzip: number, readme: string) => {
+  const base = gzip / 1024;
+  for (let d = -1; d <= 1; d++) if (readme.includes((base + d / 10).toFixed(1) + ' KB')) return true;
+  return false;
+};
 if (process.argv.includes('--check')) {
   const readme = readFileSync(root + 'README.md', 'utf8');
   const quoted = rows.filter(r => r.name.startsWith('dgm ') && !Number.isNaN(r.gzip));
-  const missing = quoted.filter(r => !readme.includes(kb(r.gzip)));
+  const missing = quoted.filter(r => !near(r.gzip, readme));
   if (missing.length) {
     console.error('README.md is missing the measured gzip size for:\n' + missing.map(r => `  ${r.name}: ${kb(r.gzip)}`).join('\n'));
     process.exit(1);

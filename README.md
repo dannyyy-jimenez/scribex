@@ -67,7 +67,7 @@ The workspace packages below are bundled into the three npm packages above.
 
 | package | what | size (min+gz) |
 |---|---|---:|
-| `@scribex/core` | parser (DSL + common Mermaid flowchart syntax), ops, diff/patch, HLC op log, replay, outline and graph queries | 15.3 KB (21.6 KB with queries) |
+| `@scribex/core` | parser (DSL + common Mermaid flowchart syntax), ops, diff/patch, HLC op log, replay, outline and graph queries | 15.3 KB (21.7 KB with queries) |
 | `@scribex/layout` | layered + sequence layout with font metrics, orthogonal routing, groups, stable re-layout, quality metrics | (in full engine) |
 | `@scribex/render-svg` | scene → SVG string (no DOM; Workers-safe) | 6.4 KB |
 | `@scribex/web` | browser renderer: mounts a pre-laid-out scene, keyed minimal updates, animated transitions | 6.8 KB |
@@ -78,8 +78,8 @@ The workspace packages below are bundled into the three npm packages above.
 | `@scribex/excalidraw` | scene → native Excalidraw file (bound elbow arrows, editable labels, notes, frames, highlight) | — |
 | `@scribex/bench` | layout benchmark vs ELK and dagre; token, structure and live agent benchmarks vs prose, Mermaid and Excalidraw | — |
 
-Flowchart engine (`parseDoc` + `layoutFlowchart` + SVG): **104.6 KB min / 41.0 KB gzip / 36.1 KB brotli**. Every diagram
-kind (`parse` + `layout` + SVG): 128.0 KB min / 50.1 KB gzip / 44.1 KB brotli. elkjs alone is 441 KB gzip. Zero
+Flowchart engine (`parseDoc` + `layoutFlowchart` + SVG): **104.8 KB min / 41.1 KB gzip / 36.2 KB brotli**. Every diagram
+kind (`parse` + `layout` + SVG): 128.2 KB min / 50.1 KB gzip / 44.2 KB brotli. elkjs alone is 441 KB gzip. Zero
 dependencies, no WASM, no DOM. Run `pnpm size` to measure.
 
 Everything tree-shakes, so a bundle only pays for what it imports. `layoutFlowchart` handles flowcharts and state
