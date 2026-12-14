@@ -202,8 +202,8 @@ const svg = renderSvg(layout(after), { theme: 'dark' });
 console.log(diffText(before, after)); // the patch from one to the other`;
 
 const tools: [string, string][] = [
-  ['diagram_create', 'Create a diagram from source. Returns its id, a version, a layout report and view links.'],
-  ['diagram_patch', 'Add, change or remove lines. Pass @base to fail cleanly if someone else changed it first.'],
+  ['diagram_create', 'Create a diagram from source. Returns its id, a version, a layout report and a view link that expires in 1 hour unless ttl is set (seconds, up to 30 days).'],
+  ['diagram_patch', 'Add, change or remove lines. The view link expires in 1 hour unless ttl is set. Pass @base to fail cleanly if someone else changed it first.'],
   ['diagram_read', 'Read the source, or a compact outline of a large diagram, optionally around some nodes.'],
   ['diagram_query', 'Ask about impact, dependencies, routes between two nodes and loops.'],
   ['diagram_history', 'List versions with their messages.'],
@@ -239,7 +239,7 @@ ${player('/demo/checkout', 'Checkout service · 5 versions')}
 <p>Agents get this page as the first view link from <code>diagram_create</code> and <code>diagram_share</code>: <code>${site}/d/ID.html?k=KEY</code>. Open the <a href="/demo/checkout.html">demo on its own page</a>.</p>
 
 <h2 id="links">3. Share links</h2>
-<p>A link is read-only and carries its own credential: <code>?k=KEY</code> (permanent until rotated) or <code>?exp=…&amp;sig=…</code> (expires). Add <code>&amp;at=KEY</code> for a past version and <code>&amp;theme=dark</code> for the dark theme. Links are not indexed and are never sent on as a referrer.</p>
+<p><code>diagram_create</code> and <code>diagram_patch</code> return a view link that expires in 1 hour. Pass <code>ttl</code> (seconds, up to 30 days) for a longer one. <code>diagram_share</code> issues a permanent link, or one with its own <code>ttl</code>. A link is read-only and carries its own credential: <code>?k=KEY</code> (permanent until rotated) or <code>?exp=…&amp;sig=…</code> (expires). Add <code>&amp;at=KEY</code> for a past version and <code>&amp;theme=dark</code> for the dark theme. Links are not indexed and are never sent on as a referrer.</p>
 <table><thead><tr><th>Path</th><th>What you get</th></tr></thead><tbody>${links.map(([p, d]) => `<tr><td><code>${p}</code></td><td>${esc(d)}</td></tr>`).join('')}</tbody></table>
 <p>Use <code>diagram_share</code> with <code>action=rotate</code> to revoke every earlier link.</p>
 

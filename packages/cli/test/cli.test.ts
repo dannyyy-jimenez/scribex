@@ -87,6 +87,18 @@ describe('CLI flags and mermaid (B-12, B-14)', () => {
     expect(JSON.parse(lint.out).quality.score).toBeGreaterThan(0);
   }, 20_000);
 
+  it('lint prints a patch for missing roles and a bad aspect (E-39)', () => {
+    let src = 'direction: right\n';
+    for (let i = 0; i < 6; i++) src += `n${i}: Step ${i}\n`;
+    for (let i = 0; i < 5; i++) src += `n${i} -> n${i + 1}\n`;
+    writeFileSync(file, src);
+    const r = run(['lint', file]);
+    expect(r.code).toBe(0);
+    expect(r.out).toContain('~ n0 [role=compute]');
+    expect(r.out).toContain('# and 3 more');
+    expect(r.out).toMatch(/^direction: down$/m);
+  }, 20_000);
+
   it('lint prints the hint and the title band in the size', () => {
     writeFileSync(file, 'db: Postgres [cylindr]\n');
     const r = run(['lint', file]);

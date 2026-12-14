@@ -61,21 +61,49 @@ const stub = (ns: DiagramNamespace, id: string): DiagramApi => ns.get(ns.idFromN
 /** a diagram the caller does not own answers exactly like one that does not exist */
 const missing = (id: unknown) => text(`no diagram '${String(id).slice(0, 64)}'`, true);
 
-/** The share links of a diagram, as the tools print them. */
-export function shareLinks(baseUrl: string, id: string, s: Share): string {
+const MAX_LINK_TTL = 30 * 86400;
+
+/** How long a view link lasts, in words: 3600 → "1 hour", 2592000 → "30 days". */
+function plainDuration(seconds: number): string {
+  const s = Math.max(1, Math.round(seconds));
+  const unit = (n: number, one: string, many: string) => n === 1 ? `1 ${one}` : `${n} ${many}`;
+  if (s % 86400 === 0) return unit(s / 86400, 'day', 'days');
+  if (s % 3600 === 0) return unit(s / 3600, 'hour', 'hours');
+  if (s % 60 === 0) return unit(s / 60, 'minute', 'minutes');
+  return unit(s, 'second', 'seconds');
+}
+
+/** ttl for diagram_create and diagram_patch: default 1 hour, same cap as diagram_share. */
+function linkTtl(v: unknown, fallback = 3600): number {
+  if (v === undefined) return fallback;
+  if (typeof v !== 'number' || !Number.isFinite(v) || v <= 0) throw new TypeError('ttl must be a positive number of seconds');
+  const n = Math.min(Math.floor(v), MAX_LINK_TTL);
+  if (n <= 0) throw new TypeError('ttl must be a positive number of seconds');
+  return n;
+}
+
+function expiryLine(s: Share, ttl?: number): string {
+  if (!s.exp) return '';
+  const when = new Date(s.exp * 1000).toISOString();
+  const plain = ttl !== undefined ? ` (${plainDuration(ttl)}). For a permanent link, or a longer one (up to 30 days), call diagram_share.` : '';
+  return `expires: ${when}${plain}\n`;
+}
+
+/** The share links of a diagram, as the tools print them. `ttl` is the lifetime just issued, so create and patch can say when it ends. */
+export function shareLinks(baseUrl: string, id: string, s: Share, ttl?: number): string {
   if (s.revoked) return 'view links: revoked (diagram_share action=rotate to issue new ones)';
   const q = s.key ? `k=${s.key}` : `exp=${s.exp}&sig=${s.sig}`;
   const d = `${baseUrl.replace(/\/+$/, '')}/d/${id}`;
-  return `${s.exp ? `expires: ${new Date(s.exp * 1000).toISOString()}\n` : ''}view and replay (anyone with this link): ${d}.html?${q}\n` +
+  return `${expiryLine(s, ttl)}view and replay (anyone with this link): ${d}.html?${q}\n` +
     `svg: ${d}.svg?${q}\nscene (for <scribex-diagram>, docs at https://scribex.dev/docs#embed): ${d}.scene.json?${q}\nexcalidraw: ${d}.excalidraw?${q}`;
 }
 
 /** Links to the version a patch made, with its changes highlighted; none once the owner has revoked view links. */
-function changeLinks(baseUrl: string, id: string, s: Share): string {
+function changeLinks(baseUrl: string, id: string, s: Share, ttl?: number): string {
   if (s.revoked) return '';
   const q = s.key ? `k=${s.key}` : `exp=${s.exp}&sig=${s.sig}`;
   const d = `${baseUrl.replace(/\/+$/, '')}/d/${id}`;
-  return `\nview and replay (anyone with this link${s.exp ? `, until ${new Date(s.exp * 1000).toISOString()}` : ''}): ${d}.html?${q}\n` +
+  return `\n${expiryLine(s, ttl)}view and replay (anyone with this link${s.exp ? `, until ${new Date(s.exp * 1000).toISOString()}` : ''}): ${d}.html?${q}\n` +
     `svg (this change highlighted): ${d}.svg?${q}&compare=1`;
 }
 
@@ -143,23 +171,23 @@ export async function callScribexTool(name: string, a: Json, ctx: ToolContext): 
       case 'diagram_create': {
         const source = needString(a.source, 'source');
         const title = optString(a.title, 'title');
+        const ttl = linkTtl(a.ttl);
         const id = secret(); // 128 random bits
         const r = await stub(ns, id).create(source, who, title);
         if ('error' in r) return out([r.error, ...(r.diagnostics ?? []).map(diagLine)].filter(Boolean).join('\n'), true);
         const diag = r.diagnostics.map(diagLine);
-        // a view link that expires in an hour; diagram_share issues longer-lived ones
-        const sh = await stub(ns, id).share('link', 3600);
-        return out(`id: ${id}\nversion: ${r.version}\n${shareLinks(ctx.baseUrl, id, sh)}\n${r.report}${diag.length ? '\n' + diag.join('\n') : ''}`);
+        const sh = await stub(ns, id).share('link', ttl);
+        return out(`id: ${id}\nversion: ${r.version}\n${shareLinks(ctx.baseUrl, id, sh, ttl)}\n${r.report}${diag.length ? '\n' + diag.join('\n') : ''}`);
       }
       case 'diagram_patch': {
         const s = await owned(a.id);
         if (!s) return missing(a.id);
         const patch = needString(a.patch, 'patch');
         const message = optString(a.message, 'message');
+        const ttl = linkTtl(a.ttl);
         const r = await s.patch(patch, message);
         if (!r.ok || r.applied === undefined) return out(r.error ?? (Array.isArray(r.diagnostics) ? (r.diagnostics as { line: number; severity: string; message: string; hint?: string }[]).map(diagLine).join('\n') : fmt(r.diagnostics)), true);
-        // a short-lived link, as diagram_create gives, so each edit can be shown (diagram_share for longer ones)
-        const links = r.applied ? changeLinks(ctx.baseUrl, String(a.id), await s.share('link', 3600)) : '';
+        const links = r.applied ? changeLinks(ctx.baseUrl, String(a.id), await s.share('link', ttl), ttl) : '';
         return out(`version: ${r.version}\napplied:${appliedNote(patch, r.applied)}\n${r.report ?? ''}${r.problems?.length ? '\nproblems: ' + r.problems.join('; ') : ''}${links}`);
       }
       case 'diagram_read': {
@@ -230,8 +258,7 @@ export async function callScribexTool(name: string, a: Json, ctx: ToolContext): 
         if (!s) return missing(a.id);
         const action = optString(a.action, 'action') ?? 'link';
         if (!['link', 'rotate', 'revoke'].includes(action)) return out('action must be link, rotate or revoke', true);
-        const ttl = optNumber(a.ttl, 'ttl');
-        if (ttl !== undefined && ttl <= 0) throw new TypeError('ttl must be a positive number of seconds');
+        const ttl = a.ttl === undefined ? undefined : linkTtl(a.ttl);
         return out(shareLinks(ctx.baseUrl, a.id as string, await s.share(action, ttl)));
       }
     }
@@ -241,13 +268,32 @@ export async function callScribexTool(name: string, a: Json, ctx: ToolContext): 
   return text(`unknown tool '${name}'`, true);
 }
 
-export const PROTOCOL = '2025-06-18';
+/** Newest first. initialize echoes the client's version when it is in this list, and otherwise answers with the latest. */
+export const PROTOCOLS = ['2025-11-25', '2025-06-18', '2025-03-26'] as const;
+export const PROTOCOL = PROTOCOLS[0];
 const INSTRUCTIONS = 'Diagrams as text with automatic layout. Create once, then edit with small patches (diagram_patch). Use diagram_query for impact, dependencies, routes and loops instead of tracing edges yourself, and diagram_read view=outline for an overview. To split work across parallel agents, write one diagram per task under a shared intent: key and check the split with diagram_plan.';
 
-/** what initialize reports; override to name your own server */
+/** what initialize reports; override to name your own server. icons replace the defaults when set. */
 export interface ServerInfo { name: string; title?: string; version: string; websiteUrl?: string; icons?: { src: string; mimeType?: string; sizes?: string[] }[] }
 declare const __SCRIBEX_VERSION__: string | undefined;
-const defaultInfo: ServerInfo = { name: 'scribex', title: 'Scribex', version: typeof __SCRIBEX_VERSION__ === 'string' ? __SCRIBEX_VERSION__ : '0.0.0', websiteUrl: 'https://scribex.dev' };
+const DEFAULT_ICONS: NonNullable<ServerInfo['icons']> = [
+  { src: 'https://scribex.dev/icon-512.png', mimeType: 'image/png', sizes: ['512x512'] },
+  { src: 'https://scribex.dev/icon.svg', mimeType: 'image/svg+xml', sizes: ['any'] },
+];
+const defaultInfo: ServerInfo = {
+  name: 'scribex', title: 'Scribex', version: typeof __SCRIBEX_VERSION__ === 'string' ? __SCRIBEX_VERSION__ : '0.0.0',
+  websiteUrl: 'https://scribex.dev', icons: DEFAULT_ICONS,
+};
+
+function serverInfo(info?: ServerInfo): ServerInfo {
+  if (!info) return defaultInfo;
+  return { ...defaultInfo, ...info, icons: info.icons ?? DEFAULT_ICONS };
+}
+
+function protocolOf(params: unknown): string {
+  const requested = params && typeof params === 'object' && !Array.isArray(params) ? (params as Json).protocolVersion : undefined;
+  return typeof requested === 'string' && (PROTOCOLS as readonly string[]).includes(requested) ? requested : PROTOCOL;
+}
 
 /** One MCP JSON-RPC message (stateless streamable HTTP). Returns the response, or null for notifications. */
 export async function scribexRpc(msg: Json | null, ctx: ToolContext, info: ServerInfo = defaultInfo): Promise<Json | null> {
@@ -257,7 +303,7 @@ export async function scribexRpc(msg: Json | null, ctx: ToolContext, info: Serve
   const ok = (result: unknown) => ({ jsonrpc: '2.0', id, result });
   switch (msg.method) {
     case 'initialize':
-      return ok({ protocolVersion: PROTOCOL, capabilities: { tools: {} }, serverInfo: info, instructions: renamed(INSTRUCTIONS, ctx.prefix ?? '') });
+      return ok({ protocolVersion: protocolOf(msg.params), capabilities: { tools: {} }, serverInfo: serverInfo(info), instructions: renamed(INSTRUCTIONS, ctx.prefix ?? '') });
     case 'ping': return ok({});
     case 'tools/list': return ok({ tools: scribexTools({ prefix: ctx.prefix, anonymous: ctx.anonymous }) });
     case 'tools/call': {

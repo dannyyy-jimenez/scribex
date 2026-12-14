@@ -232,8 +232,8 @@ export default { fetch: async (req, env) => (await scribex.fetch(req, env)) ?? n
   diagram answers exactly like a missing one, so ids cannot be probed.
 - **Ids** are 128 random bits. With tokens on, knowing an id grants nothing without the owner's token. With authentication off, the id is the only gate.
 - **View links** are separate, read-only capabilities: `/d/:id.{svg,scene.json,excalidraw}?k=<key>`, with a 128-bit key per
-  diagram. `diagram_create` returns only a link that expires in an hour (HMAC-signed `exp`/`sig`). `diagram_share` issues the
-  permanent link or one with a chosen `ttl`; `rotate` invalidates every earlier link, and `revoke` turns links off. The owner
+  diagram. `diagram_create` and `diagram_patch` return a link that expires in 1 hour unless `ttl` is set (seconds, up to 30 days; HMAC-signed `exp`/`sig`). `diagram_share` issues a
+  permanent link or a longer one; `rotate` invalidates every earlier link, and `revoke` turns links off. The owner
   can also read with their bearer token. A wrong key, an expired link, a revoked link and a missing diagram all return the same 404.
 - **Responses** for views send `no-referrer`, `noindex`, `nosniff`, a locked-down CSP and `private` caching, so links do
   not leak through referrers, search engines or shared caches.

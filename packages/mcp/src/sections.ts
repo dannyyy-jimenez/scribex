@@ -31,7 +31,7 @@ export function humanLoop() {
 <p class="lead">Every patch is a commit, so a person can follow along live, share a read-only view with the team, and rewind to any version to see what an agent changed and when.</p>
 <div class="hgrid">
 ${card('Embed a live diagram', 'Drop <code>&lt;scribex-diagram&gt;</code> into any page. The server does the layout, the page only draws, and with <code>live</code> each new patch animates in.', embed, 'Embed snippet')}
-${card('Share without handing over edits', 'View links are read-only. Make one permanent or set it to expire, rotate keys to cut off every earlier link, or revoke them all.', share, 'Share actions')}
+${card('Share without handing over edits', 'View links are read-only. diagram_create and diagram_patch links expire in 1 hour unless ttl is set. diagram_share makes one permanent or sets a longer expiry, rotate keys to cut off every earlier link, or revoke them all.', share, 'Share actions')}
 ${card('Replay any version', 'History lists every commit with its message. Read the source at any commit, with the diff to now, or pin an embed to that version.', replay, 'History and replay')}
 </div></section>`;
 }

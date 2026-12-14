@@ -1,4 +1,5 @@
 import { diff, type Doc, type Edge } from '@scribex/core';
+import { capPatch } from './hints.ts';
 import { splitLabel, textWidth, wrap } from './measure.ts';
 import type { Scene } from './types.ts';
 
@@ -224,8 +225,11 @@ export function readingHints(doc: Doc, scene: Scene): string[] {
   if (doc.meta.type !== 'heatgraph' && doc.meta.type !== 'state') {
     const boxes = [...doc.nodes.values()].filter(n => !['text', 'note', 'diamond', 'circle', 'initial', 'final', 'cylinder'].includes(n.shape ?? '') && !n.style?.pin);
     const bare = boxes.filter(n => !n.style?.role);
-    if (bare.length >= 3 && bare.length * 3 >= boxes.length * 2)
-      hints.push(`${bare.length} of ${boxes.length} boxes have no role, so they draw grey. Tag what each one is (api, compute, storage, infra, external, error), e.g. ~ ${bare[0].id} [compute]`);
+    if (bare.length >= 3 && bare.length * 3 >= boxes.length * 2) {
+      // compute is a valid stand-in so the lines apply as-is; the agent can swap the role before sending
+      const lines = bare.map(n => `~ ${n.id} [role=compute]`);
+      hints.push(`${bare.length} of ${boxes.length} boxes have no role, so they draw grey. Roles: api, compute, storage, infra, external, error.\n${capPatch(lines)}`);
+    }
   }
   const choices = new Map<string, Edge[]>();
   for (const e of doc.edges.values()) {
