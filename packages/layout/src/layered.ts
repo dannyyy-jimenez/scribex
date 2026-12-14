@@ -38,7 +38,7 @@ const now = () => (typeof performance !== 'undefined' ? performance.now() : Date
 /** Set from layoutWith. A diagram that passes the density cap can still not run for minutes. */
 let layoutDeadline = Number.POSITIVE_INFINITY;
 function checkBudget() {
-  if (now() > layoutDeadline) throw new DiagramError('Layout stopped: this diagram exceeded the time budget. Split it or remove edges.', []);
+  if (now() >= layoutDeadline) throw new DiagramError('Layout stopped: this diagram exceeded the time budget. Split it or remove edges.', []);
 }
 
 /** Size of a pinned sticky note: one block of regular text, left-aligned, behind an accent bar. */
@@ -129,7 +129,7 @@ export function layoutWith(kinds: Kinds, doc: Doc, opts: LayoutOptions = {}): Sc
   assertDiagram(doc);
   const started = now();
   const previousDeadline = layoutDeadline;
-  layoutDeadline = started + 12_000;
+  layoutDeadline = started + (opts.budgetMs ?? 12_000);
   try {
   const flow = !doc.meta.type || ['flowchart', 'flow', 'state', 'heatgraph'].includes(doc.meta.type);
   const reading = flow && opts.reading !== false;
@@ -319,11 +319,12 @@ function layoutOnce(doc: Doc, opts: LayoutOptions, shared: Shared = {}): Scene {
         if (i === undefined) { pm.set(k, ps.length); ps.push(du[e]); pd.push(dv[e]); pw.push(1); } else pw[i]++;
       }
       checkBudget();
-      networkSimplex(N, Int32Array.from(ps), Int32Array.from(pd), new Int32Array(ps.length).fill(1), Float64Array.from(pw), layer, N > 2000 ? 2000 : 10_000);
+      networkSimplex(N, Int32Array.from(ps), Int32Array.from(pd), new Int32Array(ps.length).fill(1), Float64Array.from(pw), layer, N > 2000 ? 2000 : 10_000, checkBudget);
       checkBudget();
     }
     const order = [...topo].reverse().concat(topo);
     for (let pass = 0; pass < 30; pass++) {
+      checkBudget();
       let changed = false;
       for (const v of order) {
         const inD = preds[v].length, outD = succs[v].length;
@@ -568,6 +569,7 @@ function layoutOnce(doc: Doc, opts: LayoutOptions, shared: Shared = {}): Scene {
 
   const meanPos = (nb: number[]) => { let s = 0; for (const u of nb) s += pos[u]; return s / nb.length; };
   const sweep = (layers: number[][], downward: boolean, local: boolean) => {
+    checkBudget();
     const rs = downward ? [...Array(maxRank).keys()].map(i => i + 1) : [...Array(maxRank).keys()].reverse();
     for (const r of rs) {
       const ly = layers[r];
@@ -605,6 +607,7 @@ function layoutOnce(doc: Doc, opts: LayoutOptions, shared: Shared = {}): Scene {
   };
   const transposeLayer = (ly: number[]) => { for (let pass = 0; pass < 4 && swapPass(ly); pass++); };
   const transpose = (layers: number[][]) => {
+    checkBudget();
     for (let pass = 0; pass < 4; pass++) {
       let improved = false;
       for (const ly of layers) if (swapPass(ly)) improved = true;
@@ -618,6 +621,7 @@ function layoutOnce(doc: Doc, opts: LayoutOptions, shared: Shared = {}): Scene {
     setPos(layers);
     let best = layers.map(l => [...l]), bestC = crossings(layers), stale = 0;
     for (let i = 0; i < maxIter && bestC > 0; i++) {
+      checkBudget();
       sweep(layers, i % 2 === 0, local);
       if (!local) transpose(layers);
       const c = crossings(layers);
@@ -721,6 +725,7 @@ function layoutOnce(doc: Doc, opts: LayoutOptions, shared: Shared = {}): Scene {
   /** delta(u→v) = desired x[v] - x[u] (port offsets); absent = 0 (centre alignment) */
   const runQP = (iters: number, delta?: Map<number, number>) => {
     for (let itr = 0; itr < iters; itr++) {
+      checkBudget();
       const mode = itr % 3; // 0: from above, 1: from below, 2: both
       const downward = mode === 0 || (mode === 2 && itr % 2 === 0);
       for (let k = 0; k <= maxRank; k++) {
@@ -1312,7 +1317,7 @@ function layoutOnce(doc: Doc, opts: LayoutOptions, shared: Shared = {}): Scene {
       return a.x1 - b.x1;
     });
     // the pairwise rule is not transitive: sift each jog to the slot with the fewest crossings in the channel
-    if (list.length > 2) sift(list, crossCost, (a, b) => a.lo <= b.hi && b.lo <= a.hi);
+    if (list.length > 2) sift(list, crossCost, (a, b) => a.lo <= b.hi && b.lo <= a.hi, 4, checkBudget);
     let T = 0;
     for (let i = 0; i < list.length; i++) {
       let t = 0;

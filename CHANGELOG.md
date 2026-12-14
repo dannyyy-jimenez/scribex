@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.3
+
+Layout stops when a diagram exceeds the 12 second budget, including ordering and coordinates, instead of only around network simplex. Mermaid export aliases reserved ids (`graph`, `end`, and the other words Mermaid treats as syntax) and writes a space for an empty label, so the export parses in Mermaid 11. A sequence note whose target does not exist is left out of that export. A diff that turns a group into a node and gives it edges applies. Quoted ids that would slug to the same id stay distinct, with a warning, and do not become a self-loop. `%%` starts a comment only after whitespace, as `//` does. Plan keys that start with `_` are rejected with a message that says a key must start with a letter or digit. Anchor errors name the patch line, and a patch of a stored node keeps that node's source line. On a narrow screen the plan section shows the whole spec, and the history player's button says Pause while it is playing.
+
 ## 0.2.2
 
 `@scribex/web` and `scribex-react` are 0.1.5. `@scribex/web`'s source changed in the unreleased #16 fixes, and the React package bundles that renderer together with layout and SVG, so both published bundles move. The MCP `serverInfo.version` is read from `packages/scribex/package.json`, so it reports 0.2.2.

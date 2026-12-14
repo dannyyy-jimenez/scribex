@@ -36,7 +36,11 @@ it('serves docs, the viewer and the sample with scripts from this origin only', 
   expect(await get('/demo/nope.html')).toBeUndefined();
   expect((await get('/demo/checkout.log.json'))!.headers.get('access-control-allow-origin')).toBe('*');
   expect((await get('/docs', 'POST'))!.status).toBe(405);
-  expect((await get('/replay.js'))!.headers.get('content-type')).toContain('javascript');
+  const replay = (await get('/replay.js'))!;
+  expect(replay.headers.get('content-type')).toContain('javascript');
+  const replayJs = await replay.text();
+  expect(replayJs).toContain("setAttribute('aria-label', 'Play history')");
+  expect(replayJs).toContain("setAttribute('aria-label', 'Pause history')");
 
   const sample = (await get('/docs/sample.html'))!;
   const body = await sample.text();

@@ -110,7 +110,8 @@ function stripComment(line: string): string {
       // `label  # note` and a line `# note` are comments. `//` and `%%` are comments after whitespace too.
       if (c === '#' && (i === 0 || /\s/.test(line[i - 1])) && (line[i + 1] === undefined || /\s/.test(line[i + 1])))
         return line.slice(0, i);
-      if ((c === '%' && line[i + 1] === '%') || (c === '/' && line[i + 1] === '/' && (i === 0 || /\s/.test(line[i - 1]))))
+      // `//` and `%%` start a comment only at the beginning of the line or after whitespace, so `100%%` stays text.
+      if (((c === '%' && line[i + 1] === '%') || (c === '/' && line[i + 1] === '/')) && (i === 0 || /\s/.test(line[i - 1])))
         return line.slice(0, i);
     }
   }
@@ -266,6 +267,39 @@ export function parseOps(text: string, mode: Mode = 'doc', known?: Doc): ParseRe
     const id = byLabel.get(e.label.toLowerCase());
     return id ? { id, explicit: false } : e;
   };
+  // Quoted text that is not itself an id is slugged. Two different sources must not become one id (and a self-loop).
+  const assigned = new Map<string, string>();
+  const owner = new Map<string, string>();
+  const showKey = (k: string) => k.slice(k.indexOf(':') + 1);
+  const adopt = (raw: string, warn?: (message: string, hint?: string) => void): Endpoint => {
+    const e0 = parseEndpoint(raw);
+    const e = resolve(e0);
+    if (e.id !== e0.id) return e;
+    const t = raw.trim();
+    const quoted = t.startsWith('"');
+    const inner = quoted ? unquote(t) : t;
+    const slugged = (quoted && !ID_RE.test(inner)) || (!quoted && !e.shape && !ID_RE.test(t));
+    const key = slugged ? 's:' + inner : 'id:' + e.id;
+    const prev = assigned.get(key);
+    if (prev) return { ...e, id: prev };
+    let id = e.id;
+    const held = owner.get(id);
+    if (held && held !== key) {
+      const base = id || 'n';
+      let n = 2;
+      while (owner.has(base + '_' + n) || nodeIds.has(base + '_' + n) || groupIds.has(base + '_' + n)) n++;
+      const next = base + '_' + n;
+      warn?.(`'${showKey(key)}' and '${showKey(held)}' would share the id '${id}'; '${showKey(key)}' is '${next}'`, 'rename one of them so each source id stays distinct');
+      id = next;
+    }
+    assigned.set(key, id);
+    owner.set(id, key);
+    return { ...e, id };
+  };
+  if (known) {
+    for (const id of known.nodes.keys()) { owner.set(id, 'id:' + id); assigned.set('id:' + id, id); }
+    for (const id of known.groups.keys()) if (!owner.has(id)) { owner.set(id, 'id:' + id); assigned.set('id:' + id, id); }
+  }
   const remember = (op: Op) => { if (op.op === 'put_node' && op.label !== undefined && !op.implicit) byLabel.set(op.label.toLowerCase(), op.id); };
   const diagnostics: Diagnostic[] = [];
   const nodeIds = new Set<string>(known ? known.nodes.keys() : []);
@@ -361,7 +395,7 @@ export function parseOps(text: string, mode: Mode = 'doc', known?: Doc): ParseRe
     // --- sticky notes: note [id] on|over|left of|right of|above|below <targets>: text [attrs] ---
     const mn = NOTE_RE.exec(s);
     if (mn) {
-      const targets = splitTop(mn[3], ',').map(t => resolve(parseEndpoint(t)).id);
+      const targets = splitTop(mn[3], ',').map(t => adopt(t, (m, h) => err(m, h, 'warning')).id);
       if (del) { if (mn[1]) push({ op: 'del_node', id: mn[1] }); else err('delete a note by its id', "write '- <note id>'"); continue; }
       const sp = splitAttrs(mn[4]);
       const id = mn[1] ?? fresh('note');
@@ -391,8 +425,10 @@ export function parseOps(text: string, mode: Mode = 'doc', known?: Doc): ParseRe
       const { text: gt, attrs } = splitAttrs(body);
       let id: string, label: string | undefined;
       const ci = gt.indexOf(':');
-      if (ci > 0) { id = gt.slice(0, ci).trim(); label = unquote(gt.slice(ci + 1)); }
-      else { const e = parseEndpoint(gt); id = e.id; label = e.label; }
+      if (ci > 0) {
+        id = gt.slice(0, ci).trim(); label = unquote(gt.slice(ci + 1));
+        if (!ID_RE.test(id)) id = adopt(id, (m, h) => err(m, h, 'warning')).id;
+      } else { const e = adopt(gt, (m, h) => err(m, h, 'warning')); id = e.id; label = e.label; }
       if (!ID_RE.test(id)) { err(`invalid group id '${id}'`, `use something like '${slug(id)}'`); continue; }
       if (del) { push({ op: 'del_group', id }); nodeIds.delete(id); groupIds.delete(id); continue; }
       if (nodeIds.has(id)) { err(`'${id}' is already a node`, 'node and group ids must differ'); continue; }
@@ -463,12 +499,12 @@ export function parseOps(text: string, mode: Mode = 'doc', known?: Doc): ParseRe
         for (let k = 0; k < arrows.length; k++)
           for (const a of splitTop(ends[k].text, ','))
             for (const b of splitTop(ends[k + 1]?.text ?? '', ',')) {
-              let f = resolve(parseEndpoint(a)).id, t = resolve(parseEndpoint(b)).id;
+              let f = adopt(a, (m, h) => err(m, h, 'warning')).id, t = adopt(b, (m, h) => err(m, h, 'warning')).id;
               if (arrows[k].arrow!.reverse) [f, t] = [t, f];
               push({ op: 'del_edge', id: `${f}->${t}` });
             }
       } else for (const part of splitTop(s, ',')) {
-        const id = resolve(parseEndpoint(part)).id;
+        const id = adopt(part, (m, h) => err(m, h, 'warning')).id;
         push({ op: 'del_node', id });
         nodeIds.delete(id);
         groupIds.delete(id);
@@ -490,14 +526,14 @@ export function parseOps(text: string, mode: Mode = 'doc', known?: Doc): ParseRe
         const sp = splitAttrs(colon.text);
         attrs = sp.attrs;
         label = unquote(sp.text);
-        const e = parseEndpoint(idPart);
+        const e = adopt(idPart, (m, h) => err(m, h, 'warning'));
         id = e.id; shape = e.shape;
         const quotedId = idPart.startsWith('"') && ID_RE.test(id);
         if (!ID_RE.test(idPart) && !e.explicit && !quotedId) err(`'${idPart}' is not a valid id`, `ids use letters, digits, _ . - ; try '${slug(idPart)}'`, 'warning');
       } else {
         const sp = splitAttrs(s);
         attrs = sp.attrs;
-        const e = parseEndpoint(sp.text);
+        const e = adopt(sp.text, (m, h) => err(m, h, 'warning'));
         id = e.id; label = e.label; shape = e.shape;
         if (label !== undefined && !e.explicit && byLabel.has(label.toLowerCase())) { id = byLabel.get(label.toLowerCase())!; label = undefined; }
       }
@@ -546,7 +582,7 @@ export function parseOps(text: string, mode: Mode = 'doc', known?: Doc): ParseRe
     const lastEnd = ends[ends.length - 1];
     const mnth = /^(.*?)#(\d+)\s*$/.exec(lastEnd.text);
     if (mnth && !mnth[1].includes(',')) { nth = mnth[2]; ends[ends.length - 1] = { ...lastEnd, text: mnth[1] }; }
-    const groups = ends.map(e => splitTop(e.text, ',').map(x => resolve(parseEndpoint(x))));
+    const groups = ends.map(e => splitTop(e.text, ',').map(x => adopt(x, (m, h) => err(m, h, 'warning'))));
     for (const g of groups) for (const e of g) {
       if (!e.explicit && !nodeIds.has(e.id) && !groupIds.has(e.id) && known && !known.nodes.has(e.id) && !known.groups.has(e.id)) {
         const guess = closest(e.id, [...known.nodes.keys(), ...known.groups.keys()]);
@@ -554,9 +590,11 @@ export function parseOps(text: string, mode: Mode = 'doc', known?: Doc): ParseRe
       }
       if (groupIds.has(e.id)) { err(`'${e.id}' is a group; edges connect nodes`, 'draw the edge to a node inside the group'); continue; }
       const op: Extract<Op, { op: 'put_node' }> = { op: 'put_node', id: e.id };
-      if (e.label !== undefined) op.label = e.label;
+      // A quoted id used again on an edge is a reference. It must not replace the declared label with the source text.
+      const reference = declared.has(e.id) && !e.shape;
+      if (e.label !== undefined && !reference) op.label = e.label;
       if (e.shape) op.shape = e.shape;
-      if (!e.explicit) op.implicit = true;
+      if (!e.explicit || reference) op.implicit = true;
       if (group) op.group = group;
       push(op);
       used.add(e.id);
@@ -651,7 +689,10 @@ const FRAME_DRAW = new Set(['loop', 'alt', 'opt', 'par', 'critical', 'break']);
 export function parse(text: string): { doc: Doc; diagnostics: Diagnostic[] } {
   const { ops, diagnostics } = parseOps(text, 'doc');
   const doc = emptyDoc();
-  for (const p of apply(doc, ops)) diagnostics.push({ line: 1, col: 1, severity: 'error', message: p });
+  for (const p of apply(doc, ops)) {
+    const at = /^line (\d+): ([\s\S]*)$/.exec(p);
+    diagnostics.push({ line: at ? Number(at[1]) : 1, col: 1, severity: 'error', message: at ? at[2] : p });
+  }
   for (const n of doc.nodes.values()) {
     if (n.shape !== 'note' || !n.style?.pin) continue;
     const missing = n.style.pin.split(',').map(t => t.trim()).filter(id => id && !doc.nodes.has(id));

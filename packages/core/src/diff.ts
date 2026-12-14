@@ -77,28 +77,82 @@ export function diff(a: Doc, b: Doc): Op[] {
   const first: Op[] = [];
   for (const g of b.groups.values()) if (a.nodes.has(g.id)) first.push({ op: 'del_node', id: g.id });
   for (const n of b.nodes.values()) if (a.groups.has(n.id)) first.push({ op: 'del_group', id: n.id });
-  return dropFlowchartOrder(a, b, placeNodes(a, b, placeEdges(a, b, [...first, ...ops])));
+  return dropFlowchartOrder(a, b, placeNodes(a, b, placeGroups(a, b, placeEdges(a, b, [...first, ...ops]))));
 }
 
-/** Flowchart edge order does not change the drawing. A patch that only moves edges is noise; sequence order stays. */
+/** Group order is part of the printed document. Move groups that would otherwise stay where `a` left them. */
+function placeGroups(a: Doc, b: Doc, ops: Op[]): Op[] {
+  const deleted = new Set(ops.filter(o => o.op === 'del_group').map(o => o.id));
+  let order = [...a.groups.keys()].filter(id => !deleted.has(id) && b.groups.has(id));
+  const puts = new Map<string, Extract<Op, { op: 'put_group' }>>();
+  for (const o of ops) if (o.op === 'put_group') puts.set(o.id, { ...o, style: o.style ? { ...o.style } : undefined });
+  const emitted: Extract<Op, { op: 'put_group' }>[] = [];
+  const emittedIds = new Set<string>();
+  const take = (id: string) => {
+    const op = puts.get(id);
+    if (op && !emittedIds.has(id)) { emitted.push(op); emittedIds.add(id); }
+  };
+  let pred: string | undefined;
+  let moved = false;
+  for (const id of b.groups.keys()) {
+    const cur = order.indexOf(id);
+    const want = pred === undefined ? 0 : order.indexOf(pred) + 1;
+    const naturalAppend = cur < 0 && (pred === undefined ? order.length === 0 : order[order.length - 1] === pred);
+    if (cur === want || naturalAppend) {
+      take(id);
+      if (cur < 0) order.push(id);
+      pred = id;
+      continue;
+    }
+    const op = puts.get(id) ?? { op: 'put_group' as const, id };
+    const style: Record<string, string | null> = { ...(op.style ?? {}) };
+    if (pred === undefined) {
+      const anchor = order.find(x => x !== id);
+      if (anchor) style.before = anchor;
+    } else style.after = pred;
+    op.style = style;
+    puts.set(id, op);
+    if (!emittedIds.has(id)) { emitted.push(op); emittedIds.add(id); }
+    if (cur >= 0) order.splice(cur, 1);
+    order.splice(pred === undefined ? 0 : order.indexOf(pred) + 1, 0, id);
+    pred = id;
+    moved = true;
+  }
+  if (!moved) return ops;
+  const out: Op[] = [];
+  let inserted = false;
+  for (const o of ops) {
+    if (o.op === 'put_group') {
+      if (!inserted) { out.push(...emitted); inserted = true; }
+      continue;
+    }
+    out.push(o);
+  }
+  if (!inserted) out.unshift(...emitted);
+  return out;
+}
+
+/** A flowchart patch that only moves edges is noise. When the patch changes anything else, edge order is kept. */
 function dropFlowchartOrder(a: Doc, b: Doc, ops: Op[]): Op[] {
   if (a.meta.type === 'sequence' || b.meta.type === 'sequence') return ops;
-  return ops.filter(o => {
-    if (o.op !== 'put_edge') return true;
+  const orderOnly = (o: Op) => {
+    if (o.op !== 'put_edge') return false;
     const prev = a.edges.get(o.id);
-    if (!prev || o.from !== prev.from || o.to !== prev.to) return true;
-    if (o.label !== undefined && o.label !== prev.label) return true;
-    if (o.line && o.line !== prev.line) return true;
-    if (o.arrow && o.arrow !== prev.arrow) return true;
+    if (!prev || o.from !== prev.from || o.to !== prev.to) return false;
+    if (o.label !== undefined && o.label !== prev.label) return false;
+    if (o.line && o.line !== prev.line) return false;
+    if (o.arrow && o.arrow !== prev.arrow) return false;
     const style = { ...(o.style ?? {}) };
     delete style.after;
     delete style.before;
     for (const k in style) {
       const was = prev.style?.[k];
-      if (style[k] === null ? was !== undefined : style[k] !== was) return true;
+      if (style[k] === null ? was !== undefined : style[k] !== was) return false;
     }
-    return !(o.style && ('after' in o.style || 'before' in o.style));
-  });
+    return !!(o.style && ('after' in o.style || 'before' in o.style));
+  };
+  if (ops.some(o => !orderOnly(o))) return ops;
+  return ops.filter(o => !orderOnly(o));
 }
 
 /**
@@ -108,7 +162,10 @@ function dropFlowchartOrder(a: Doc, b: Doc, ops: Op[]): Op[] {
  * Hints are emitted in `b`'s order so each anchor already exists when the op is applied.
  */
 function placeEdges(a: Doc, b: Doc, ops: Op[]): Op[] {
+  const removedNodes = new Set(ops.filter(o => o.op === 'del_node').map(o => o.id));
   const deleted = new Set(ops.filter(o => o.op === 'del_edge').map(o => o.id));
+  // Deleting a node drops its edges without a del_edge line. Those edges cannot anchor a placement hint.
+  for (const e of a.edges.values()) if (removedNodes.has(e.from) || removedNodes.has(e.to)) deleted.add(e.id);
   let order = [...a.edges.keys()].filter(id => !deleted.has(id));
   const puts = new Map<string, Extract<Op, { op: 'put_edge' }>>();
   for (const o of ops) if (o.op === 'put_edge') puts.set(o.id, { ...o, style: o.style ? { ...o.style } : undefined });
@@ -147,6 +204,9 @@ function placeEdges(a: Doc, b: Doc, ops: Op[]): Op[] {
     pred = id;
   }
   if (!emitted.length) return ops;
+  // A delete that frees an id for the other kind has to stay ahead of the edges that reuse it. Other deletes can
+  // follow the edges: an edge anchor must still be in the diagram when the edge is placed.
+  const kindChange = (o: Op) => (o.op === 'del_group' && b.nodes.has(o.id)) || (o.op === 'del_node' && b.groups.has(o.id));
   const out: Op[] = [];
   let inserted = false;
   for (const o of ops) {
@@ -154,7 +214,9 @@ function placeEdges(a: Doc, b: Doc, ops: Op[]): Op[] {
       if (!inserted) { out.push(...emitted); inserted = true; }
       continue;
     }
-    if (!inserted && (o.op === 'del_node' || o.op === 'del_group')) { out.push(...emitted); inserted = true; }
+    // Place edges before they are deleted, so an [after=] anchor still exists, and after nodes are declared.
+    if (!inserted && o.op === 'del_edge') { out.push(...emitted); inserted = true; }
+    if (!inserted && (o.op === 'del_node' || o.op === 'del_group') && !kindChange(o)) { out.push(...emitted); inserted = true; }
     out.push(o);
   }
   if (!inserted) out.push(...emitted);

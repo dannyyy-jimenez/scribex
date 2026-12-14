@@ -119,11 +119,13 @@ async function setup(box) {
     list.querySelectorAll('button').forEach((b, j) => b.setAttribute('aria-current', String(j === i)));
     $('.rsvg').href = link('svg', { at: log[i].key });
   }
-  function stop() { clearInterval(timer); timer = 0; box.classList.remove('playing'); }
+  const go = $('.rgo');
+  function stop() { clearInterval(timer); timer = 0; box.classList.remove('playing'); go.setAttribute('aria-label', 'Play history'); }
   function play() {
     if (timer) return stop();
     if (i >= log.length - 1) show(0);
     box.classList.add('playing');
+    go.setAttribute('aria-label', 'Pause history');
     timer = setInterval(() => { if (i >= log.length - 1) stop(); else show(i + 1); }, 1600);
   }
   $('.rgo').onclick = play;
