@@ -3,7 +3,7 @@ import { spatial } from './spatial.ts';
 import { hierarchy } from './hierarchy.ts';
 import type { Doc, Node } from '@scribex/core';
 import type { Scene, SceneNode } from './types.ts';
-import { textWidth } from './measure.ts';
+import { splitLabel, textWidth } from './measure.ts';
 
 function metric(n: Node): number {
   const value = n.style?.value;
@@ -125,8 +125,17 @@ function bubbles(doc: Doc, scene: Scene) {
   scene.height = y + 16;
 }
 
-export function chart(doc: Doc, prev?: Scene): Scene {
-  const kind = doc.meta.type;
+/** Chart marks have no room for a description: show the title only, as `Title | description` does on a flowchart node. */
+function titles(doc: Doc): Doc {
+  const title = <T extends { label: string }>(m: Map<string, T>) =>
+    new Map([...m].map(([id, a]) => [id, a.label.includes(' | ') ? { ...a, label: splitLabel(a.label).title } : a]));
+  return { ...doc, nodes: title(doc.nodes), groups: title(doc.groups) };
+}
+
+export function chart(source: Doc, prev?: Scene): Scene {
+  const kind = source.meta.type;
+  // heatmap rows are keyed by their label, and hierarchy marks keep the description for their tooltip
+  const doc = kind === 'heatmap' || ['treemap', 'pack', 'sunburst'].includes(kind) ? source : titles(source);
   if (doc.edges.size && !['force', 'sankey'].includes(kind)) throw Error('Use heatgraph for connected nodes');
   if (doc.groups.size && ['force', 'sankey', 'voronoi', 'density'].includes(kind)) throw Error(kind + ' requires flat input');
   const start = performance.now();

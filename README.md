@@ -43,7 +43,7 @@ Every claim below links to a benchmark you can rerun. Anything without one was r
   line edits (single edge rewires can be smaller in Mermaid) and about 1,600× fewer than the changed Excalidraw elements.
 - **Layout** ([bench](docs/bench.md)). Best score on all 11 layered cases against ELK, tuned ELK and dagre, with 0
   defects, at about a tenth of ELK's time. Large graphs still draw wider than tuned ELK.
-- **Size** (`pnpm size`). Every diagram kind (parse + layout + SVG) is 44.1 KB gzip; elkjs alone is 441 KB gzip.
+- **Size** (`pnpm size`). Every diagram kind (parse + layout + SVG) is 44.4 KB gzip; elkjs alone is 441 KB gzip.
 
 ## Install
 
@@ -74,8 +74,8 @@ The workspace packages below are bundled into the three npm packages above.
 | `@scribex/excalidraw` | scene → native Excalidraw file (bound elbow arrows, editable labels, notes, frames, highlight) | — |
 | `@scribex/bench` | layout benchmark vs ELK and dagre; token, structure and live agent benchmarks vs prose, Mermaid and Excalidraw | — |
 
-Flowchart engine (`parseDoc` + `layoutFlowchart` + SVG): **92.8 KB min / 36.3 KB gzip / 32.0 KB brotli**. Every diagram
-kind (`parse` + `layout` + SVG): 112.8 KB min / 44.1 KB gzip / 38.7 KB brotli. elkjs alone is 441 KB gzip. Zero
+Flowchart engine (`parseDoc` + `layoutFlowchart` + SVG): **93.0 KB min / 36.3 KB gzip / 32.1 KB brotli**. Every diagram
+kind (`parse` + `layout` + SVG): 113.7 KB min / 44.4 KB gzip / 39.2 KB brotli. elkjs alone is 441 KB gzip. Zero
 dependencies, no WASM, no DOM. Run `pnpm size` to measure.
 
 Everything tree-shakes, so a bundle only pays for what it imports. `layoutFlowchart` handles flowcharts and state
@@ -101,7 +101,7 @@ Flowcharts automatically split identifier-like fallback labels, recap one fully 
 Use `pnpm scribex render new.dgm --compare old.dgm -o review.png` for a short change list and visual emphasis. The API accepts `layout(newDoc, { prev: oldScene, compare: oldDoc })`.
 
 Flowcharts and architecture diagrams by default. State diagrams use `[round]` states with `start [initial]` and
-`done [final]`. Add `type: sequence` for a sequence diagram: nodes are participants, edges are messages in order
+`done [final]` (`type: state` is optional and means the same as a flowchart). Add `type: sequence` for a sequence diagram: nodes are participants, edges are messages in order
 (`-.->` for replies, `a -> a` for self calls), and groups box participants. Calls that get a reply draw activation
 bars, and `loop`, `alt`/`else`, `opt`, `par`/`and`, `critical` and `break` blocks draw frames.
 
@@ -178,8 +178,8 @@ Cloudflare Workers Builds is connected to this repository.
 | file | gzip | brotli | what it does |
 |---|---:|---:|---|
 | `scribex-web.js` | 7.6 KB | 6.8 KB | draws scenes laid out by the server |
-| `scribex-web.full.js` | 43.2 KB | 37.7 KB | one file; also parses and lays out inline source, every diagram type |
-| `scribex-web.lazy.js` + `chunks/` | 7.9 KB entry | 7.1 KB | as `full`, but loads sequence (3.0 KB gzip) and charts (5.5 KB gzip) only on pages that use them |
+| `scribex-web.full.js` | 43.5 KB | 38.0 KB | one file; also parses and lays out inline source, every diagram type |
+| `scribex-web.lazy.js` + `chunks/` | 7.9 KB entry | 7.1 KB | as `full`, but loads sequence (3.0 KB gzip) and charts (5.8 KB gzip) only on pages that use them |
 
 For `scribex-web.lazy.js`, serve the whole `dist/` folder, because it imports its chunks by relative path. Every bundle gets a
 second minify pass with terser after esbuild (about 8% smaller); `DGM_TERSER=0 pnpm build:web` skips it. Four ways to show a diagram:
@@ -219,7 +219,7 @@ The command is `scribex`; `dgm` still works as an alias. Diagram files keep the 
 ```
 pnpm scribex render examples/checkout.dgm -o out.png      # or .svg / .json (scene)
 pnpm scribex render examples/checkout.dgm --mermaid       # Mermaid source, same content
-pnpm scribex lint examples/platform.dgm                    # diagnostics + quality score
+pnpm scribex lint examples/platform.dgm                    # diagnostics + quality score (+ a direction hint for large flowcharts)
 pnpm scribex diff a.dgm b.dgm > change.patch
 pnpm scribex patch a.dgm change.patch
 pnpm scribex query examples/platform.dgm impact pg     # what breaks if pg fails

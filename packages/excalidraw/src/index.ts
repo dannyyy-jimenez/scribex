@@ -63,7 +63,8 @@ export function toExcalidraw(input: Scene, opts: { theme?: 'light' | 'dark' } = 
       strokeColor: c.stroke, backgroundColor: c.fill, strokeStyle: hl ? 'solid' : 'dashed', strokeWidth: hl ? 2 : STROKE,
       roundness: { type: 3 }, opacity: hl ? 75 : 60,
     });
-    text(`g:${g.id}:label`, g.label, g.x + 14, g.y + 8, Math.max(40, g.label.length * GROUP_SIZE * 0.6), GROUP_SIZE,
+    const gl = g.desc ? `${g.label}  ${g.desc}` : g.label;
+    text(`g:${g.id}:label`, gl, g.x + 14, g.y + 8, Math.max(40, gl.length * GROUP_SIZE * 0.6), GROUP_SIZE,
       roleOf(g.style) === 'external' ? theme.groupText : c.stroke, { textAlign: 'left', verticalAlign: 'top' });
   }
   fade = 1;

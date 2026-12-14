@@ -31,7 +31,7 @@
   - Per-user tokens, owner checks on every tool, and 128-bit ids. Read-only view links are separate 128-bit capabilities
     that can be permanent, expiring (HMAC-signed), rotated or revoked. 24 end-to-end access checks pass.
   - Deployed to production on Workers. Auth is off for benchmarking (`DGM_AUTH=off`): anonymous callers are the shared user `public`, and tool text says so. Turning `DGM_AUTH` back on is a deploy decision (it locks out anonymous callers). The production secret name stays `DGM_TOKENS`; self-hosting uses `SCRIBEX_TOKENS`.
-  - On websites: `<scribex-diagram>` (7.6 KB gzip / 6.8 KB brotli; 43.2 / 37.7 KB with inline layout) with live updates, replay of stored per-commit
+  - On websites: `<scribex-diagram>` (7.6 KB gzip / 6.8 KB brotli; 43.5 / 38.0 KB with inline layout) with live updates, replay of stored per-commit
     scenes, click events, light/dark and screen-reader text. Also a zero-JS SVG link. Verified in Chromium with a sample
     docs page.
 

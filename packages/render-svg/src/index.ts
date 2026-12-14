@@ -62,7 +62,7 @@ export function css(t: Theme): string {
     `.mk.changed{fill:${t.roles.infra.fill};stroke:${t.roles.infra.stroke}}.md.changed{fill:${t.roles.infra.stroke}}` +
     `.e{fill:none;stroke:${t.edge};stroke-width:1.25}.e.d{stroke-dasharray:5 4}.e.h{stroke-width:2}.a{fill:${t.edge}}` +
     `.lb{fill:${t.labelBg}}.lt{fill:${t.labelText};font-size:${LFS}px}` +
-    `.g{fill-opacity:.45;stroke-width:1;stroke-dasharray:5 4}.gt{font-size:12px;font-weight:600}` +
+    `.g{fill-opacity:.45;stroke-width:1;stroke-dasharray:5 4}.gt{font-size:12px;font-weight:600}.gd{font-weight:400;fill-opacity:.75}` +
     `.ti{fill:${t.text};font-size:16px;font-weight:600}.e.ll{stroke:${t.sub};stroke-width:1;stroke-dasharray:3 4;opacity:.6}.e.pn{stroke:${t.note.stroke};stroke-width:1.25;stroke-dasharray:2 3}.nt{font-weight:400}.n.st{fill:${t.note.fill};stroke:${t.note.stroke}}.n.ac{stroke-width:1}.hl{stroke-width:2.5}.halo{fill:none;stroke-width:3;stroke-opacity:.28}.e.hl{stroke-width:2.5;stroke:${t.text}}.a.hl{fill:${t.text}}.g.hl{stroke-dasharray:none;stroke-width:1.75;fill-opacity:.75}.fr{fill:none;stroke:${t.frame.stroke};stroke-width:1}.ft{fill:${t.frame.fill};stroke:${t.frame.stroke};stroke-width:1}.fk{fill:${t.text};font-size:11px;font-weight:600}.fl{fill:${t.labelText};font-size:11px;stroke:${t.bg};stroke-width:4px;paint-order:stroke;stroke-linejoin:round}.fs{stroke:${t.frame.stroke};stroke-width:1;stroke-dasharray:5 4}.dim{opacity:.28}.dot{fill:${t.text}}.ring{fill:none;stroke:${t.text};stroke-width:1.5}` + r;
 }
 
@@ -251,7 +251,7 @@ export function groupInner(g: SceneGroup): string {
   const role = roleOf(g.style);
   const hl = g.style?.highlight ? ' hl' : '';
   return `<rect class="g r-${role}${hl}" x="${g.x}" y="${g.y}" width="${g.w}" height="${g.h}" rx="12"/>` +
-    `<text class="gt r-${role}" x="${n1(g.x + 14)}" y="${n1(g.y + 19)}">${esc(g.label)}</text>`;
+    `<text class="gt r-${role}" x="${n1(g.x + 14)}" y="${n1(g.y + 19)}">${esc(g.label)}${g.desc ? `<tspan class="gd" dx="8">${esc(g.desc)}</tspan>` : ''}</text>`;
 }
 
 export const TITLE_H = 44;
