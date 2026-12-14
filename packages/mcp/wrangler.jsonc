@@ -15,27 +15,12 @@
     { "pattern": "scribex.dev", "custom_domain": true },
     { "pattern": "www.scribex.dev", "custom_domain": true }
   ],
-  "preview_urls": true,
+  // no public per-version URLs (<version>-dgm-mcp.*.workers.dev): only the domains above serve the Worker
+  "preview_urls": false,
   // Cloudflare rate limits (per Cloudflare location; see src/worker.ts). namespace_id is unique within the account.
   "ratelimits": [
     { "name": "RL_IP", "namespace_id": "7101", "simple": { "limit": 300, "period": 60 } },
     { "name": "RL_AUTH_FAIL", "namespace_id": "7102", "simple": { "limit": 10, "period": 60 } },
     { "name": "RL_USER", "namespace_id": "7103", "simple": { "limit": 600, "period": 60 } }
-  ],
-  // Per-branch Previews (Workers Builds runs `npx wrangler preview` on non-main branches).
-  // Each Preview gets its own DiagramDO namespace and storage, so tests and benchmarks never
-  // touch production diagrams. Previews inherit no bindings or secrets: DGM_TOKENS is set once
-  // with `npx wrangler preview base-config secret put DGM_TOKENS`.
-  // Separate rate-limit namespaces keep benchmark traffic off production's counters; the
-  // per-token budget is higher for benchmark runs, and the failed-login budget stays tight.
-  "previews": {
-    "durable_objects": { "bindings": [{ "name": "DIAGRAM", "class_name": "DiagramDO" }] },
-    "observability": { "enabled": true },
-    "vars": { "DGM_AUTH": "off" },
-    "ratelimits": [
-      { "name": "RL_IP", "namespace_id": "7201", "simple": { "limit": 1200, "period": 60 } },
-      { "name": "RL_AUTH_FAIL", "namespace_id": "7202", "simple": { "limit": 10, "period": 60 } },
-      { "name": "RL_USER", "namespace_id": "7203", "simple": { "limit": 3000, "period": 60 } }
-    ]
-  }
+  ]
 }

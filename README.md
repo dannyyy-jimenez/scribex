@@ -158,13 +158,9 @@ export default { fetch: async (req, env) => (await scribex.fetch(req, env)) ?? n
 Cloudflare Workers Builds is connected to this repository.
 
 - **`main`** deploys production to `https://scribex.dev` and `https://dgm-mcp.dannyyy-jimenez.workers.dev` (`npx wrangler deploy`). The Worker keeps its original name, `dgm-mcp`, because its Durable Object storage is tied to it; secrets keep their `DGM_` names for the same reason.
-- **Every other branch** gets its own Preview at `https://<branch>-dgm-mcp.dannyyy-jimenez.workers.dev` (`npx wrangler
-  preview`; `/` becomes `-`). Each Preview has its own Durable Object storage, so tests and benchmarks never see production
-  diagrams. Previews also have separate rate-limit counters with a larger per-token budget (see the `previews` block in
-  `packages/mcp/wrangler.jsonc`). Deleting the branch deletes its Preview.
+- **Other branches and pull requests do not deploy.** Preview builds are off, and so are per-version preview URLs
+  (`preview_urls: false`), because the repository is public. CI (`.github/workflows/ci.yml`) still tests every pull request.
 - **Skipped changes.** Changes only to `*.md`, `docs/`, `examples/` or `packages/bench/` do not build.
-- **Secrets.** Previews do not inherit production secrets. Run `npx wrangler preview base-config secret put DGM_TOKENS` once,
-  ideally with tokens that differ from production; every new Preview picks them up. Until then a Preview answers 503.
 
 ### On a website
 
