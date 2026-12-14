@@ -299,6 +299,10 @@ const TYPES: Record<string, string> = {
 declare const __SCRIBEX_WEB__: string | undefined;
 declare const __SCRIBEX_WEB_VERSION__: string | undefined;
 const embeddedWeb = typeof __SCRIBEX_WEB__ === 'string' ? __SCRIBEX_WEB__ : undefined;
+// and Geist, the typeface diagrams are measured in (base64 woff2; OFL, license in the package's fonts/ folder)
+declare const __SCRIBEX_FONT__: string | undefined;
+const embeddedFont = typeof __SCRIBEX_FONT__ === 'string' ? __SCRIBEX_FONT__ : undefined;
+let fontBytes: Uint8Array<ArrayBuffer> | undefined;
 const cdnWeb = `https://cdn.jsdelivr.net/npm/scribex-web@${typeof __SCRIBEX_WEB_VERSION__ === 'string' ? __SCRIBEX_WEB_VERSION__ : '0.1'}/dist/scribex-web.js`;
 
 /**
@@ -312,10 +316,10 @@ export function createScribex<E>(opts: ScribexOptions<E>) {
   const base = (opts.basePath ?? '').replace(/\/+$/, '');
   const maxBody = opts.maxBody ?? 512 * 1024;
   const viewer = opts.viewer !== false;
-  const webPath = `${base}/scribex-web.js`, replayPath = `${base}/replay.js`;
+  const webPath = `${base}/scribex-web.js`, replayPath = `${base}/replay.js`, fontPath = `${base}/geist.woff2`;
   const web = opts.webScript ?? (embeddedWeb ? webPath : cdnWeb);
   const webOrigin = /^https?:/.test(web) ? new URL(web).origin : '';
-  const viewerCsp = `default-src 'none'; script-src 'self'${webOrigin ? ' ' + webOrigin : ''}; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors *`;
+  const viewerCsp = `default-src 'none'; script-src 'self'${webOrigin ? ' ' + webOrigin : ''}; style-src 'unsafe-inline'; font-src 'self'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors *`;
   let page: string | undefined;
   const user = async (req: Request, env: E): Promise<string | null | Response> => {
     if (opts.user) return opts.user(req, env);
@@ -372,12 +376,16 @@ export function createScribex<E>(opts: ScribexOptions<E>) {
       if (!viewer) return null;
       const js = { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'public, max-age=300', 'x-content-type-options': 'nosniff' };
       if (/^\/d\/[\w-]{16,64}\.html$/.test(rest)) {
-        return new Response(req.method === 'HEAD' ? null : (page ??= viewerPage(web, replayPath)), {
+        return new Response(req.method === 'HEAD' ? null : (page ??= viewerPage(web, replayPath, embeddedFont ? fontPath : undefined)), {
           headers: { 'content-type': 'text/html; charset=utf-8', 'content-security-policy': viewerCsp, 'cache-control': 'no-cache',
             'referrer-policy': 'no-referrer', 'x-robots-tag': 'noindex, nofollow', 'x-content-type-options': 'nosniff' },
         });
       }
       if (rest === '/replay.js') return new Response(req.method === 'HEAD' ? null : replayScript, { headers: js });
+      if (p === fontPath && embeddedFont) {
+        fontBytes ??= Uint8Array.from(atob(embeddedFont), c => c.charCodeAt(0)) as Uint8Array<ArrayBuffer>;
+        return new Response(req.method === 'HEAD' ? null : fontBytes, { headers: { 'content-type': 'font/woff2', 'cache-control': 'public, max-age=86400', 'x-content-type-options': 'nosniff' } });
+      }
       if (p === webPath && embeddedWeb && !opts.webScript) return new Response(req.method === 'HEAD' ? null : embeddedWeb, { headers: { ...js, 'access-control-allow-origin': '*' } });
       return null;
     },

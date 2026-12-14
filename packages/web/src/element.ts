@@ -26,7 +26,7 @@ export function setLayout(fn: LayoutFn) { layoutSource = fn; }
 
 const STYLE = `:host{display:block;position:relative}svg{display:block;width:100%;height:auto;margin:0 auto}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
-.msg{font:13px/1.4 Helvetica,Arial,sans-serif;color:#71717A;padding:16px;border:1px dashed #D4D4D8;border-radius:8px}
+.msg{font:13px/1.4 Geist,Helvetica,Arial,sans-serif;color:#71717A;padding:16px;border:1px dashed #D4D4D8;border-radius:8px}
 [data-id]{cursor:pointer}`;
 
 /** a plain-text reading of the diagram for screen readers */

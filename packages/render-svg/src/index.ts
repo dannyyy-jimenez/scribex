@@ -1,6 +1,6 @@
 import type { Scene, SceneEdge, SceneGroup, SceneNode } from '@scribex/layout';
 
-const FAMILY = "Helvetica, Arial, 'Liberation Sans', sans-serif";
+const FAMILY = "Geist, Helvetica, Arial, 'Liberation Sans', sans-serif";
 const LH = 20, FS = 14, SFS = 12, SLH = 16, SGAP = 3, LFS = 11, LLH = 14, BASE = 0.35;
 
 export type RoleName = 'external' | 'infra' | 'compute' | 'storage' | 'api' | 'error';
@@ -56,7 +56,7 @@ export function css(t: Theme): string {
   }
   return `.n{stroke-width:1.25}.n.x{fill:none;stroke:none}` +
     `.t{fill:${t.text};font-size:${FS}px;font-weight:600}.s{fill:${t.sub};font-size:${SFS}px}` +
-    `.cp{fill:${t.text};font-size:13px}.cp.mo{fill:${t.sub}}.ar{font-size:16px;fill:${t.sub}}.mk{stroke-width:1}.mg{fill:none;stroke-width:1.5;stroke-linecap:round}` +
+    `.cp{fill:${t.text};font-size:13px}.cp.mo{fill:${t.sub}}.ar{fill:${t.sub}}.mk{stroke-width:1}.mg{fill:none;stroke-width:1.5;stroke-linecap:round}` +
     `.mk.added{fill:${t.roles.compute.fill};stroke:${t.roles.compute.stroke}}.mg.added{stroke:${t.roles.compute.stroke}}` +
     `.mk.removed{fill:${t.roles.error.fill};stroke:${t.roles.error.stroke}}.mg.removed{stroke:${t.roles.error.stroke}}` +
     `.mk.changed{fill:${t.roles.infra.fill};stroke:${t.roles.infra.stroke}}.md.changed{fill:${t.roles.infra.stroke}}` +
@@ -268,8 +268,8 @@ export function headingHeight(s: Scene) {
   return (s.title ? TITLE_H : 14) + lines * CAP.line + Math.max(0, (s.changes?.length ?? 1) - 1) * CAP.gap + 8;
 }
 
-// Helvetica's and Liberation Sans's arrows are small and sit on the baseline: draw them larger, at mid-height
-const arrows = (t: string) => esc(t).replace(/ ?([→↔]) ?/g, ' <tspan class="ar" dy="-1">$1</tspan><tspan dy="1"> </tspan>');
+// arrows in the muted ink, so the names on either side carry the line
+const arrows = (t: string) => esc(t).replace(/[→↔]/g, '<tspan class="ar">$&</tspan>');
 
 function marker(kind: string, y: number) {
   // a 14px rounded square centred on the line's x-height

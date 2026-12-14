@@ -54,15 +54,16 @@ const escAttr = (s: string) => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').
 
 /**
  * The viewer page a self-hosted Worker serves at /d/ID.html: the same player, with no site around it. `web` and
- * `replay` are the URLs of the <scribex-diagram> script and the player script.
+ * `replay` are the URLs of the <scribex-diagram> script and the player script; `font`, if given, of a Geist woff2.
  */
-export function viewerPage(web: string, replay: string) {
+export function viewerPage(web: string, replay: string, font?: string) {
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer">
 <title>Diagram history</title>
 <style>:root{color-scheme:dark;--ink:#f7f7ff;--accent:#bcadff;--muted:#aaaabc;--rule:#282833;--mono:ui-monospace,'SFMono-Regular',Consolas,monospace}
-*{box-sizing:border-box}body{margin:0;font:16px/1.6 system-ui,Arial,sans-serif;color:var(--ink);background:#08090e}
+${font ? `@font-face{font-family:Geist;src:url(${JSON.stringify(font)}) format('woff2');font-weight:100 900;font-display:swap}` : ''}
+*{box-sizing:border-box}body{margin:0;font:16px/1.6 Geist,system-ui,Arial,sans-serif;color:var(--ink);background:#08090e}
 main{max-width:1100px;margin:0 auto;padding:24px 20px 64px}.replay{margin-top:0}
 ${replayStyles}</style></head>
 <body><main>${player()}</main>

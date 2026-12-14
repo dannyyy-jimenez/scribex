@@ -32,7 +32,11 @@ role always wins. So a red box always means failure, in every diagram.
 
 ### Typography
 
-- Family: Helvetica / Arial / Liberation Sans. These are metric-compatible, so layout is deterministic.
+- Family: Geist (Vercel, SIL Open Font License), then Helvetica / Arial / Liberation Sans. Text is measured with Geist's
+  own advance widths, so layout is deterministic. The fallbacks are 2-6% narrower, so a viewer without Geist (an SVG
+  in an `<img>`, a page that doesn't load it) still fits every label, with a little more room. PNG output bundles Geist.
+  scribex.dev and self-hosted viewers serve `geist.woff2`: the variable font (weights 100-900) subset to Latin,
+  punctuation and arrows (34 KB).
 - Component title: 14px, weight 600.
 - Description: 12px, regular, muted (`#52525B`).
 - Edge labels: 11px on a background knockout.
