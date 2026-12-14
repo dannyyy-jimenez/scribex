@@ -20,7 +20,7 @@ it('renders a valid sequence and preserves its exact copyable source', async () 
   const source = html.match(/<pre id="source">([\s\S]*?)<\/pre>/)![1];
   expect(source.replace(/<[^>]+>/g, '')).toBe(example);
   expect(source.match(/<b>/g)).toHaveLength(4);
-  expect(html.split('id="science"')[0].match(/class="lt"/g)).toHaveLength(4);
+  expect(html.split('id="code"')[0].match(/class="lt"/g)).toHaveLength(4);
   expect(html).toContain('201 Created');
   expect(html).not.toContain('shared anonymous access');
   expect(await request('/', 'GET', true).text()).toContain('shared anonymous access');
@@ -115,4 +115,16 @@ it('matches the edit totals to the benchmark report', async () => {
   const html=await request().text();
   expect(html).toContain('Across '+rows.length+' edits');
   expect(html).toContain(sum(3).toLocaleString('en-US')+' Scribex patch tokens versus '+sum(4).toLocaleString('en-US'));
+});
+
+it('shows the code diagram with every message and its contract row on the same step', async () => {
+  const { holdSource } = await import('../src/code.ts');
+  expect(holdSource).toBe(readFileSync(new URL('../../../examples/inventory-hold.dgm', import.meta.url), 'utf8').trimEnd());
+  const html = await request().text();
+  const panel = html.split('id="lesson-code"')[1].split('</article>')[0];
+  expect(panel).toContain('Files, methods and tests');
+  for (let i = 1; i <= 5; i++) {
+    expect(panel).toContain(`data-contract="M${i}" data-step="${i}"`);
+    expect(panel).toContain(`>M${i}</button>`);
+  }
 });

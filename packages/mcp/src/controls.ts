@@ -219,6 +219,11 @@ for(const choice of document.querySelectorAll('[data-lesson]')){
     verdict.textContent=(answer.dataset.answer==='true'?'Correct. ':'Look again. ')+verdict.dataset.why;
   };
 }
+const coded=byId('lesson-code');
+if(coded){
+  const q=sel=>coded.querySelector(sel);
+  player(coded,q('.replay'),q('[data-play]'),q('[data-prev]'),q('[data-next]'),[...coded.querySelectorAll('[data-caption]')],q('.scrub output'));
+}
 document.addEventListener('visibilitychange',()=>{ if(document.hidden) stopActive(); });
 const sizes = document.querySelectorAll('[data-size]');
 for(const size of sizes) size.onclick = () => {

@@ -71,7 +71,7 @@ export const SHAPE_ALIASES: Record<string, Shape> = {
   initial: 'initial', init: 'initial', dot: 'initial',
   final: 'final', stop: 'final', done: 'final',
 };
-export const META_KEYS = ['direction', 'title', 'theme', 'spacing', 'type', 'focus'] as const;
+export const META_KEYS = ['direction', 'title', 'goal', 'theme', 'spacing', 'type', 'consumers', 'focus'] as const;
 export const DIRECTION_ALIASES: Record<string, string> = {
   down: 'down', tb: 'down', td: 'down', vertical: 'down', top: 'down',
   right: 'right', lr: 'right', horizontal: 'right',

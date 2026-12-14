@@ -113,6 +113,18 @@ orders -> dlq: on failure [error]
 - In sequence diagrams, `note over a, b` spans the participants; `note left of` and `note right of`
   sit beside one lifeline. Notes follow the message before them.
 
+## Code diagrams
+
+A sequence diagram becomes a code diagram when its messages carry bindings (`ref`, `signature`, `types`, `tests`,
+`file`, `change`, `method`, `vars`). The sequence stays the main view; a *Files, methods and tests* panel sits to
+its right with the touched files (new, edited, existing) and one row per bound message, keyed by the same ref
+that prefixes the arrow label. Consumers (`consumers:`) are drawn first and marked *Consumer*; `goal:` is a
+bold line under the title.
+
+- One ref per message. Refs without a value are numbered M1, M2, … in source order.
+- Keep signatures exact and tests one line each; the panel is for review, not prose.
+- Mark the change honestly: `new` files are created, `edited` ones change, `existing` ones are only called.
+
 ## QA loop (required before delivering a diagram)
 
 1. Run `pnpm scribex lint file.dgm`. It needs 0 overlaps and no diagnostics, and it reports crossings,
