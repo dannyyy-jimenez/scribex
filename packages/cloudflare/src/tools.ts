@@ -1,53 +1,65 @@
 /** MCP tool definitions. Descriptions are written for the agent: they teach the DSL in a few lines. */
 export const DSL_PRIMER = `Scribex syntax (one statement per line):
-  direction: right            # down|right|up|left; pick the reading direction deliberately
+  direction: right            // down|right|up|left; pick the reading direction deliberately
   title: My diagram
-  api: API Gateway | auth, rate limits [api]   # id: Title | description [shape role]
-  db: Postgres [db]           # db/database=cylinder (storage role by default)
-  # shapes: box round pill cylinder diamond circle hexagon note text
-  # roles: external infra compute storage api error (semantic colour; e.g. [pill compute]); no custom colours
-  api -> db: reads            # edge with label;  -.-> dashed, ==> thick, <-> both, -- none
-  api -> cache, queue         # fan-out;  a -> b -> c chains
-  group backend: Backend [compute] {   # dashed boundary, nestable
+  api: API Gateway | auth, rate limits [api]   // id: Title | description [shape role]
+  db: Postgres [db]           // db/database=cylinder (storage role by default)
+  // shapes: box round pill cylinder diamond circle hexagon note text
+  // roles: external infra compute storage api error (semantic colour; e.g. [pill compute]); no custom colours
+  api -> db: reads            // edge with label;  -.-> dashed, ==> thick, <-> both, -- none
+  api -> cache, queue         // fan-out;  a -> b -> c chains
+  group backend: Backend [compute] {   // dashed boundary, nestable
     api
   }
+Comments: a # followed by a space ("# note"), or // and %% outside quotes. A # glued to text is kept
+(issue #42, #tag, C#).
 Annotate and emphasise:
-  note on api: 600 req/min per key        # sticky note pinned beside its target(s): note on a, b: ...
-  api [highlight]   api -> db [highlight]   group g: G [compute, highlight] {   # emphasis
-  focus: api, db                          # dim everything except these (and their notes/edges)
+  note on api: 600 req/min per key        // sticky note pinned beside its target(s): note on a, b: ...
+  api [highlight]   api -> db [highlight]   group g: G [compute, highlight] {   // emphasis
+  focus: api, db                          // dim everything except these (and their notes/edges)
 State diagrams: [round] states plus  start [initial]  and  done [final].
 Sequence diagrams: add  type: sequence ; nodes are participants (columns, in order), edges are
 messages (rows, in order; -.-> for replies, a -> a for self calls), groups box participants.
 Calls answered by a reply get activation bars automatically.
-  note over web, api: text    note right of api: text    # placed after the previous message
-  loop retry: every 5s {  ...messages...  }              # also opt, par, critical, break
-  alt ok: valid {  ...  } else bad: invalid {  ...  }    # par ... } and label { ... }
+  note over web, api: text    note right of api: text    // placed after the previous message
+  loop retry: every 5s {  ...messages...  }              // also opt, par, critical, break
+  alt ok: valid {  ...  } else bad: invalid {  ...  }    // par ... } and label { ... }
 For a first draft, use the reader’s vocabulary and a specific title. Give each step a short name,
 put its action or units after | and label decision exits with known conditions. Keep IDs stable
 when renaming. The renderer recaps a labelled fork automatically. Avoid guessing missing facts.
 For weighted hierarchies use type: pack, treemap or sunburst and one positive [value=42] per leaf.
 For a matrix use type: heatmap with nodes like a: Row name [column=Q1, value=42].
-Use type: heatgraph for flows shaded by degree or [value=42]. Layout is automatic.`;
+Use type: heatgraph for flows shaded by degree or [value=42]. Layout is automatic.
+Limits: 5,000 nodes, 12,000 edges, 2,000 groups, nesting depth 32. A dense flowchart is rejected.`;
 
 export const PATCH_PRIMER = `Patch syntax (same DSL, prefixed):
-  @base <version>             # optional guard; rejected if the diagram moved on
-  + cache: Redis [db]         # add (or update) a node
-  + api -> cache: lookups     # add an edge
-  ~ db: Postgres 16           # change label (only fields you write change)
-  ~ api [pill]                # change shape
-  ~ api [error]               # change role
-  ~ api -> db:                # clear an edge label
-  - legacy                    # delete node (and its edges)
-  - api -> db                 # delete edge
-  ~ api -> db#2: retry        # parallel edges are addressed as a -> b#2, #3, ...
-  + note on db: p99 12 ms     # add a sticky note
-  ~ api [highlight]           # emphasise;  ~ api [-highlight] removes it
-  direction: down             # change a setting`;
+  @base <version>             // optional guard; rejected if the diagram moved on
+  + cache: Redis [db]         // add (or update) a node
+  + api -> cache: lookups     // add an edge
+  ~ db: Postgres 16           // change label (only fields you write change)
+  ~ api [pill]                // change shape
+  ~ api [error]               // change role
+  ~ api -> db:                // clear an edge label
+  - legacy                    // delete node (and its edges)
+  - api -> db                 // delete edge
+  ~ api -> db#2: retry        // parallel edges are addressed as a -> b#2, #3, ...
+  + s -> s: validate [after=api->db]  // insert a sequence message after another (before= inserts ahead of it)
+  + note on db: p99 12 ms     // add a sticky note
+  ~ api [highlight]           // emphasise;  ~ api [-highlight] removes it
+  direction: down             // change a setting`;
+
+/** `anonymous` is a server with authentication off: every caller shares one user, so "private" would be false. */
+export function createDescription(anonymous = false): string {
+  const privacy = anonymous
+    ? 'On a server with authentication off, every anonymous caller is the shared user public, so anyone who knows the id can read and patch the diagram. Ids are 128 random bits; treat them as secrets.'
+    : 'Diagrams are private to the caller.';
+  return `Create a stored diagram from Scribex source. Returns its id, version, a view link that expires in an hour, and a layout quality report. ${privacy}\n\n${DSL_PRIMER}`;
+}
 
 export const TOOLS = [
   {
     name: 'diagram_create',
-    description: `Create a stored diagram from Scribex source. Returns its id, version, a view link that expires in an hour, and a layout quality report. Diagrams are private to the caller.\n\n${DSL_PRIMER}`,
+    description: createDescription(false),
     inputSchema: { type: 'object', properties: { source: { type: 'string' }, title: { type: 'string' } }, required: ['source'] },
   },
   {

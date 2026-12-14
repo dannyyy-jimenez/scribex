@@ -68,5 +68,5 @@ it('a colour stored before colours became roles can be cleared, and is never dra
   expect(renderSvg(layout(base))).not.toContain('#ff0000');
   const { ops, diagnostics } = parseOps('~ a [fill=]', 'patch', base);
   expect(diagnostics).toEqual([]);
-  expect(ops).toEqual([{ op: 'put_node', id: 'a', style: { fill: null } }]);
+  expect(ops).toEqual([{ op: 'put_node', id: 'a', style: { fill: null }, row: 1 }]);
 });

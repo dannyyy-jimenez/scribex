@@ -23,15 +23,15 @@
   - Block placement (straight chains), with a fallback to a per-layer QP when that scores better.
   - Isotonic port assignment, one-bend L routes and orthogonal channel routing.
   - No node overlaps, edges through nodes or label overlaps on every benchmark case and random property-test graph.
-- **Outputs.** SVG renderer, browser renderer and PNG in Scribex style. PNG uses bundled Geist, so it is identical on
-  every machine. The CLI also exports Mermaid (`--mermaid`): flowcharts with role classes, notes and highlight, and
+- **Outputs.** SVG renderer, browser renderer and PNG in Scribex style. PNG bundles Geist plus DejaVu Sans and Droid Sans
+  Fallback, so Latin, Arabic, emoji and CJK are identical on every machine. The CLI also exports Mermaid (`--mermaid`): flowcharts with role classes, notes and highlight, and
   sequence diagrams with notes and frames; every example parses and renders in Mermaid 12. `@scribex/excalidraw` (used by
   the MCP server and the benchmarks) exports native files with notes, frames, activation bars, highlight and focus.
 - **Delivery.** CLI, and an MCP Worker (one Durable Object plus SQLite per diagram), tested under `wrangler dev`.
   - Per-user tokens, owner checks on every tool, and 128-bit ids. Read-only view links are separate 128-bit capabilities
     that can be permanent, expiring (HMAC-signed), rotated or revoked. 24 end-to-end access checks pass.
-  - Deployed to production on Workers; auth is currently off for benchmarking (`DGM_AUTH=off`).
-  - On websites: `<scribex-diagram>` (6.7 KB gzip / 6.0 KB brotli; 36.8 / 32.4 KB with inline layout, or about 30 KB gzip for a flowchart with the lazy build) with live updates, replay of stored per-commit
+  - Deployed to production on Workers. Auth is off for benchmarking (`DGM_AUTH=off`): anonymous callers are the shared user `public`, and tool text says so. Turning `DGM_AUTH` back on is a deploy decision (it locks out anonymous callers). The production secret name stays `DGM_TOKENS`; self-hosting uses `SCRIBEX_TOKENS`.
+  - On websites: `<scribex-diagram>` (7.6 KB gzip / 6.8 KB brotli; 43.2 / 37.7 KB with inline layout) with live updates, replay of stored per-commit
     scenes, click events, light/dark and screen-reader text. Also a zero-JS SVG link. Verified in Chromium with a sample
     docs page.
 

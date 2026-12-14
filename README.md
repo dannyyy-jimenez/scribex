@@ -20,6 +20,10 @@ api -> orders -> db
 orders -> dlq: on failure [error]
 ```
 
+A `#` followed by a letter or digit is text (`issue #42`, `#tag`). A `#` followed by a space is a comment, as are
+`//` and `%%` outside quotes. Sequence patches insert a message in place with `[after=id]` or `[before=id]`; `diff`
+emits that hint, and it is not stored.
+
 ![checkout](docs/checkout.png)
 
 Output follows a built-in design system (docs/DESIGN.md): semantic role colours (`external`, `infra`,
@@ -39,7 +43,7 @@ Every claim below links to a benchmark you can rerun. Anything without one was r
   line edits (single edge rewires can be smaller in Mermaid) and about 1,600× fewer than the changed Excalidraw elements.
 - **Layout** ([bench](docs/bench.md)). Best score on all 11 layered cases against ELK, tuned ELK and dagre, with 0
   defects, at about a tenth of ELK's time. Large graphs still draw wider than tuned ELK.
-- **Size** (`pnpm size`). Every diagram kind (parse + layout + SVG) is 37.4 KB gzip; elkjs alone is 441 KB gzip.
+- **Size** (`pnpm size`). Every diagram kind (parse + layout + SVG) is 44.1 KB gzip; elkjs alone is 441 KB gzip.
 
 ## Install
 
@@ -59,19 +63,19 @@ The workspace packages below are bundled into the three npm packages above.
 
 | package | what | size (min+gz) |
 |---|---|---:|
-| `@scribex/core` | parser (DSL + common Mermaid flowchart syntax), ops, diff/patch, HLC op log, replay, outline and graph queries | 9.8 KB (11.8 KB with queries) |
+| `@scribex/core` | parser (DSL + common Mermaid flowchart syntax), ops, diff/patch, HLC op log, replay, outline and graph queries | 13.7 KB (15.7 KB with queries) |
 | `@scribex/layout` | layered + sequence layout with font metrics, orthogonal routing, groups, stable re-layout, quality metrics | (in full engine) |
-| `@scribex/render-svg` | scene → SVG string (no DOM; Workers-safe) | 4.5 KB |
-| `@scribex/web` | browser renderer: mounts a pre-laid-out scene, keyed minimal updates, animated transitions | 5.1 KB |
-| `@scribex/react` | React and Next.js: `<ScribexDiagram>` (server-renders a given scene), `useScribexHistory`, `<ScribexReplay>`. Published as `scribex-react` | 8.9 KB |
+| `@scribex/render-svg` | scene → SVG string (no DOM; Workers-safe) | 5.6 KB |
+| `@scribex/web` | browser renderer: mounts a pre-laid-out scene, keyed minimal updates, animated transitions | 5.9 KB |
+| `@scribex/react` | React and Next.js: `<ScribexDiagram>` (server-renders a given scene), `useScribexHistory`, `<ScribexReplay>`. Published as `scribex-react` | 9.2 KB |
 | `@scribex/cli` | `scribex render/fmt/lint/outline/query/diff/patch/commit/replay/history`, PNG via resvg | — |
 | `@scribex/cloudflare` | the server, for any Cloudflare account: `DiagramDO` (one Durable Object per diagram, commits in DO SQLite), MCP tools, share links and the replay viewer. Published as `scribex/cloudflare` | — |
 | `@scribex/mcp` | scribex.dev: `@scribex/cloudflare` plus rate limits and the site | — |
 | `@scribex/excalidraw` | scene → native Excalidraw file (bound elbow arrows, editable labels, notes, frames, highlight) | — |
 | `@scribex/bench` | layout benchmark vs ELK and dagre; token, structure and live agent benchmarks vs prose, Mermaid and Excalidraw | — |
 
-Flowchart engine (`parseDoc` + `layoutFlowchart` + SVG): **75.3 KB min / 29.4 KB gzip / 26.1 KB brotli**. Every diagram
-kind (`parse` + `layout` + SVG): 95.2 KB min / 37.4 KB gzip / 33.2 KB brotli. elkjs alone is 441 KB gzip. Zero
+Flowchart engine (`parseDoc` + `layoutFlowchart` + SVG): **92.8 KB min / 36.3 KB gzip / 32.0 KB brotli**. Every diagram
+kind (`parse` + `layout` + SVG): 112.8 KB min / 44.1 KB gzip / 38.7 KB brotli. elkjs alone is 441 KB gzip. Zero
 dependencies, no WASM, no DOM. Run `pnpm size` to measure.
 
 Everything tree-shakes, so a bundle only pays for what it imports. `layoutFlowchart` handles flowcharts and state
@@ -139,12 +143,17 @@ export default { fetch: async (req, env) => (await scribex.fetch(req, env)) ?? n
 
 ### Access control
 
-- **Users.** `wrangler secret put DGM_TOKENS` with `alice=<token>,bob=<token>` (32+ characters each, e.g.
+- **Self-host.** `wrangler secret put SCRIBEX_TOKENS` with `alice=<token>,bob=<token>` (32+ characters each, e.g.
   `openssl rand -base64 32`). `/mcp` requires `Authorization: Bearer <token>`. With no tokens set, the server answers only on
-  localhost and returns 503 elsewhere.
-- **Ownership.** A diagram belongs to the user who created it. Every tool checks ownership, and someone else's diagram answers
-  exactly like a missing one, so ids cannot be probed.
-- **Ids** are 128 random bits, but they are not the security boundary: knowing an id grants nothing.
+  localhost and returns 503 elsewhere. A diagram belongs to the token name that created it. Every tool checks ownership, and
+  someone else's diagram answers exactly like a missing one, so ids cannot be probed.
+- **scribex.dev.** The production Worker keeps the secret name `DGM_TOKENS` (its Durable Object storage was created under that
+  name). It currently runs with `DGM_AUTH=off`: callers without a token are the shared user `public`, and anyone who knows a
+  diagram id can read and patch it. Ids are 128 random bits. Rate limits still apply. Removing `DGM_AUTH` from `wrangler.jsonc`
+  turns token checks back on; that is a deploy decision because it locks out anonymous callers.
+- **Ownership when tokens are on.** A diagram belongs to the user who created it. Every tool checks ownership, and someone else's
+  diagram answers exactly like a missing one, so ids cannot be probed.
+- **Ids** are 128 random bits. With tokens on, knowing an id grants nothing without the owner's token. With authentication off, the id is the only gate.
 - **View links** are separate, read-only capabilities: `/d/:id.{svg,scene.json,excalidraw}?k=<key>`, with a 128-bit key per
   diagram. `diagram_create` returns only a link that expires in an hour (HMAC-signed `exp`/`sig`). `diagram_share` issues the
   permanent link or one with a chosen `ttl`; `rotate` invalidates every earlier link, and `revoke` turns links off. The owner
@@ -168,9 +177,9 @@ Cloudflare Workers Builds is connected to this repository.
 
 | file | gzip | brotli | what it does |
 |---|---:|---:|---|
-| `scribex-web.js` | 6.7 KB | 6.0 KB | draws scenes laid out by the server |
-| `scribex-web.full.js` | 36.8 KB | 32.4 KB | one file; also parses and lays out inline source, every diagram type |
-| `scribex-web.lazy.js` + `chunks/` | about 30 KB for a flowchart | | as `full`, but loads the sequence (3.0 KB) and chart (5.4 KB) layouts only on pages that use them |
+| `scribex-web.js` | 7.6 KB | 6.8 KB | draws scenes laid out by the server |
+| `scribex-web.full.js` | 43.2 KB | 37.7 KB | one file; also parses and lays out inline source, every diagram type |
+| `scribex-web.lazy.js` + `chunks/` | 7.9 KB entry | 7.1 KB | as `full`, but loads sequence (3.0 KB gzip) and charts (5.5 KB gzip) only on pages that use them |
 
 For `scribex-web.lazy.js`, serve the whole `dist/` folder, because it imports its chunks by relative path. Every bundle gets a
 second minify pass with terser after esbuild (about 8% smaller); `DGM_TERSER=0 pnpm build:web` skips it. Four ways to show a diagram:

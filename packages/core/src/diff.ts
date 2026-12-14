@@ -1,4 +1,4 @@
-import type { Doc, Op, Style } from './types.ts';
+import type { Doc, Edge, Op, Style } from './types.ts';
 import { apply, clone } from './apply.ts';
 import { parseOps } from './parse.ts';
 import { print, printPatch } from './print.ts';
@@ -73,7 +73,67 @@ export function diff(a: Doc, b: Doc): Op[] {
   }
   for (const n of a.nodes.values()) if (!b.nodes.has(n.id)) ops.push({ op: 'del_node', id: n.id });
   for (const g of a.groups.values()) if (!b.groups.has(g.id)) ops.push({ op: 'del_group', id: g.id });
-  return ops;
+  return placeEdges(a, b, ops);
+}
+
+/**
+ * Edge order is part of the document (it is the message order of a sequence diagram).
+ * New edges would otherwise append. When the order would not match `b`, each edge that
+ * is out of place is tagged `[after=]` or `[before=]`; apply uses the hint and does not store it.
+ * Hints are emitted in `b`'s order so each anchor already exists when the op is applied.
+ */
+function placeEdges(a: Doc, b: Doc, ops: Op[]): Op[] {
+  const deleted = new Set(ops.filter(o => o.op === 'del_edge').map(o => o.id));
+  let order = [...a.edges.keys()].filter(id => !deleted.has(id));
+  const puts = new Map<string, Extract<Op, { op: 'put_edge' }>>();
+  for (const o of ops) if (o.op === 'put_edge') puts.set(o.id, { ...o, style: o.style ? { ...o.style } : undefined });
+  const emitted: Extract<Op, { op: 'put_edge' }>[] = [];
+  const emittedIds = new Set<string>();
+  const bare = (e: Edge): Extract<Op, { op: 'put_edge' }> =>
+    ({ op: 'put_edge', id: e.id, from: e.from, to: e.to, line: e.line, arrow: e.arrow });
+  const take = (id: string) => {
+    const op = puts.get(id);
+    if (op && !emittedIds.has(id)) { emitted.push(op); emittedIds.add(id); }
+    return op;
+  };
+  let pred: string | undefined;
+  for (const id of b.edges.keys()) {
+    const cur = order.indexOf(id);
+    const want = pred === undefined ? 0 : order.indexOf(pred) + 1;
+    // a new edge that belongs at the end lands there by itself; no [after=] needed
+    const naturalAppend = cur < 0 && (pred === undefined ? order.length === 0 : order[order.length - 1] === pred);
+    if (cur === want || naturalAppend) {
+      take(id);
+      if (cur < 0) order.push(id);
+      pred = id;
+      continue;
+    }
+    const op = puts.get(id) ?? bare(b.edges.get(id)!);
+    const style: Record<string, string | null> = { ...(op.style ?? {}) };
+    if (pred === undefined) {
+      const anchor = order.find(x => x !== id);
+      if (anchor) style.before = anchor;
+    } else style.after = pred;
+    op.style = style;
+    puts.set(id, op);
+    if (!emittedIds.has(id)) { emitted.push(op); emittedIds.add(id); }
+    if (cur >= 0) order.splice(cur, 1);
+    order.splice(pred === undefined ? 0 : order.indexOf(pred) + 1, 0, id);
+    pred = id;
+  }
+  if (!emitted.length) return ops;
+  const out: Op[] = [];
+  let inserted = false;
+  for (const o of ops) {
+    if (o.op === 'put_edge') {
+      if (!inserted) { out.push(...emitted); inserted = true; }
+      continue;
+    }
+    if (!inserted && (o.op === 'del_node' || o.op === 'del_group')) { out.push(...emitted); inserted = true; }
+    out.push(o);
+  }
+  if (!inserted) out.push(...emitted);
+  return out;
 }
 
 export const versionOf = (doc: Doc): string => hash(print(doc));

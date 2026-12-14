@@ -250,14 +250,14 @@ ${code('HTML', embed)}
 <tr><td><code>live</code></td><td>Seconds between refreshes. Edits animate in</td></tr>
 <tr><td><code>at</code></td><td>A version key from <code>.log.json</code>. Changing it animates to that version</td></tr></tbody></table>
 ${code('JavaScript', events)}
-<p>With a bundler, <code>bun add scribex-web</code> (or <code>npm install scribex-web</code>) and <code>import 'scribex-web'</code> instead of the script tag. The script is 7.5 KB gzip with no dependencies, and is served with open CORS. <code>scribex-web.full.js</code> also lays out inline source in the browser: put the source inside the element instead of <code>src</code>. To show what changed, set the element's <code>previousSource</code> property to the previous version's source.</p>
+<p>With a bundler, <code>bun add scribex-web</code> (or <code>npm install scribex-web</code>) and <code>import 'scribex-web'</code> instead of the script tag. The script is served from this site at <code>/scribex-web.js</code> with open CORS. <code>scribex-web.full.js</code> and <code>scribex-web.lazy.js</code> also lay out inline source; they ship in the npm package (<code>scribex-web/dist</code>) and are not hosted here. Put the source inside the element instead of <code>src</code>. To show what changed, set the element's <code>previousSource</code> property to the previous version's source.</p>
 
 <h2 id="sample">5. Build your own replay</h2>
 <p>A replay is the log plus one attribute. This is the whole <a href="/docs/sample.html">sample page</a>: save it as an HTML file, swap in your link, and open it.</p>
 ${code('sample.html', sampleHtml(site))}
 
 <h2 id="react">6. React and Next.js</h2>
-<p><code>scribex-react</code> wraps the same renderer for React 18 and 19: a diagram component, a history hook and a ready-made player. It is a client component, safe to import from Server Components in the Next.js App Router and from the Pages Router. React is its only dependency (8.9 KB gzip).</p>
+<p><code>scribex-react</code> wraps the same renderer for React 18 and 19: a diagram component, a history hook and a ready-made player. It is a client component, safe to import from Server Components in the Next.js App Router and from the Pages Router. React is its only dependency (9.2 KB gzip).</p>
 ${code('Install', 'bun add scribex-react\n# or: npm install scribex-react')}
 ${code('app/diagram/page.tsx · Server Component', serverExample)}
 <p>Passing <code>scene</code> renders the SVG on the server, so the first paint already shows the diagram and nothing shifts when the client takes over. With <code>src</code> and <code>live</code> it then polls, and edits animate in. With only <code>src</code>, it fetches in the browser. A share link is a read key: pass only <code>scene</code> if the link itself should stay on the server.</p>
@@ -269,7 +269,7 @@ ${code('A custom player · Client Component', hookExample)}
 <tr><td><code>viewUrl(link, kind)</code></td><td>Any view of a share link, e.g. <code>viewUrl(link, 'svg', { at })</code>. Client code only: the package is a client module, so Server Components can render its components but not call its functions</td></tr></tbody></table>
 
 <h2 id="syntax">7. Syntax</h2>
-<p>A node is <code>id: Title | detail [role]</code>. Roles color the node: <code>api</code>, <code>compute</code>, <code>storage</code>, <code>infra</code>, <code>external</code>, <code>error</code>. Colour always comes from the role, so every diagram reads the same way: <code>[fill=…]</code> and Mermaid <code>style</code> or <code>classDef</code> lines become the nearest role, with a warning. <code>-&gt;</code> is a call, <code>-.-&gt;</code> a reply, and <code>a -&gt; b, c</code> fans out. Groups nest, and <code>type:</code> switches to sequence diagrams and charts. See the <a href="/#syntax">walkthrough</a> and the <a href="/#examples">examples</a>.</p>
+<p>A node is <code>id: Title | detail [role]</code>. Roles color the node: <code>api</code>, <code>compute</code>, <code>storage</code>, <code>infra</code>, <code>external</code>, <code>error</code>. Colour always comes from the role, so every diagram reads the same way: <code>[fill=…]</code> and Mermaid <code>style</code> or <code>classDef</code> lines become the nearest role, with a warning. <code>-&gt;</code> is a call, <code>-.-&gt;</code> a reply, and <code>a -&gt; b, c</code> fans out. Groups nest, and <code>type:</code> switches to sequence diagrams and charts. A <code>#</code> followed by a letter or digit is kept (<code>issue #42</code>, <code>#tag</code>). A <code>#</code> followed by a space is a comment, and so is <code>//</code> outside quotes. See the <a href="/#syntax">walkthrough</a> and the <a href="/#examples">examples</a>.</p>
 ${code('checkout.dgm', syntax)}
 <p>A patch is the same syntax with a prefix per line: <code>+</code> adds, <code>~</code> changes, <code>-</code> removes. Anything not mentioned stays where it was. <code>@base</code> makes the patch fail cleanly if the diagram changed since that version.</p>
 ${code('patch', patch)}

@@ -81,12 +81,16 @@ export function layoutSequence(doc: Doc, opts: LayoutOptions = {}): Scene {
 
   // ---- frames: chain of frame ids (outermost first) for each row ----
   const frameOf = (id?: string) => (id && doc.groups.get(id)?.style?.frame ? id : undefined);
-  const chainCache = new Map<string, string[]>();
   const chainOf = (fid?: string): string[] => {
-    if (!fid) return [];
-    let c = chainCache.get(fid);
-    if (!c) { const p = frameOf(doc.groups.get(fid)!.parent); c = [...chainOf(p), fid]; chainCache.set(fid, c); }
-    return c;
+    const out: string[] = [];
+    const seen = new Set<string>();
+    let cur = fid;
+    while (cur && frameOf(cur) && !seen.has(cur)) {
+      seen.add(cur);
+      out.push(cur);
+      cur = frameOf(doc.groups.get(cur)!.parent);
+    }
+    return out.reverse();
   };
   const kindOf = (fid: string) => doc.groups.get(fid)!.style!.frame!;
   const fStart = new Map<string, number>(), fEnd = new Map<string, number>();
@@ -98,17 +102,17 @@ export function layoutSequence(doc: Doc, opts: LayoutOptions = {}): Scene {
   // ---- vertical pass: y of every row ----
   let y = top + headH + 24;
   let open: string[] = [];
-  let prevChain: string[] = [];
   const rowY: number[] = [];
   const rowChain: string[][] = [];
   const noteBox = new Map<string, { x: number; y: number; w: number; h: number }>();
   for (const r of rows) {
-    const chain = r.kind === 'msg' ? chainOf(frameOf(r.e.style?.in)) : prevChain;
+    // a note keeps the frame it was written in, so a note after a closing brace is not pulled inside
+    const chain = r.kind === 'msg' ? chainOf(frameOf(r.e.style?.in)) : chainOf(frameOf(r.n.style?.in));
     let i = 0;
     while (i < open.length && i < chain.length && open[i] === chain[i]) i++;
     for (let j = open.length - 1; j >= i; j--) { fEnd.set(open[j], y); if (!SECTION.has(kindOf(open[j]))) y += FRAME_PAD_B; }
     for (let j = i; j < chain.length; j++) { fStart.set(chain[j], y); y += SECTION.has(kindOf(chain[j])) ? FRAME_DIVIDER : FRAME_HEAD; }
-    open = chain; prevChain = chain; rowChain.push(chain);
+    open = chain; rowChain.push(chain);
     if (r.kind === 'msg') {
       const l = labels[r.k], a = col.get(r.e.from)!, b = col.get(r.e.to)!;
       if (a === b) {

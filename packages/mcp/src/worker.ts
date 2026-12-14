@@ -51,9 +51,10 @@ const scribex = createScribex<Env>({
   diagrams: env => env.DIAGRAM,
   // the site serves its own branded viewer (landing.ts sitePage) and scribex-web.js from static assets
   viewer: false,
-  info: { name: 'scribex', title: 'Scribex', version: '0.0.1', websiteUrl: 'https://scribex.dev',
+  info: { name: 'scribex', title: 'Scribex', version: '0.1.3', websiteUrl: 'https://scribex.dev',
     icons: [{ src: 'https://scribex.dev/icon-512.png', mimeType: 'image/png', sizes: ['512x512'] },
       { src: 'https://scribex.dev/icon.svg', mimeType: 'image/svg+xml', sizes: ['any'] }] },
+  anonymous: env => env.DGM_AUTH === 'off',
   async user(req, env) {
     const ip = req.headers.get('cf-connecting-ip') ?? 'unknown';
     const who = principal(req, env);

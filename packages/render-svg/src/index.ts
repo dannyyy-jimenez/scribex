@@ -119,7 +119,8 @@ export function nodeInner(n: SceneNode, theme = THEMES.light): string {
     let svg = `<title>${esc(m.title)}</title>`;
     if (m.sector) {
       const [r, R, a, b] = m.sector, mid = (a + b) / 2;
-      const point = (radius: number, t: number) => `${w / 2 + radius * Math.cos(t)} ${h / 2 + radius * Math.sin(t)}`;
+      // n1 collapses the last-bit differences Math.sin/cos have across V8 builds (Node vs workerd)
+      const point = (radius: number, t: number) => `${n1(w / 2 + radius * Math.cos(t))} ${n1(h / 2 + radius * Math.sin(t))}`;
       const arc = (radius: number, end: number, dir: number) =>
         [mid, end].map(t => `A${radius} ${radius} 0 0 ${dir} ${point(radius, t)}`).join('');
       svg += `<path ${paint} d="M${point(R, a)}${arc(R, b, 1)}L${point(r, b)}${arc(r, a, 0)}Z"/>`;
@@ -343,11 +344,24 @@ export interface SvgOptions {
   sequenceSteps?: boolean;
 }
 
+function svgIds(scene: Scene): string {
+  let h = 2166136261;
+  const mix = (s: string) => { for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); };
+  mix(scene.title ?? '');
+  mix('\0'); mix(String(scene.width)); mix('\0'); mix(String(scene.height));
+  for (const n of scene.nodes) { mix('\0'); mix(n.id); }
+  return (h >>> 0).toString(36);
+}
+
 export function renderSvg(scene: Scene, opts: SvgOptions = {}): string {
   const theme = typeof opts.theme === 'object' ? opts.theme : THEMES[opts.theme ?? scene.theme ?? 'light'] ?? THEMES.light;
   const top = headingHeight(scene);
   const W = scene.width, H = scene.height + top;
-  let s = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" font-family="${esc(FAMILY)}"><style>${css(theme)}</style>`;
+  const id = svgIds(scene);
+  const title = scene.title || 'Diagram';
+  const names = scene.nodes.filter(n => n.lines.length && !n.style?.activation).slice(0, 12).map(n => n.lines[0]);
+  const desc = names.join(', ');
+  let s = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" font-family="${esc(FAMILY)}" role="img" aria-labelledby="scribex-title-${id} scribex-desc-${id}"><title id="scribex-title-${id}">${esc(title)}</title><desc id="scribex-desc-${id}">${esc(desc)}</desc><style>${css(theme)}</style>`;
   if (opts.background !== false) s += `<rect width="${W}" height="${H}" fill="${theme.bg}"/>`;
   s += heading(scene);
   s += top ? `<g transform="translate(0 ${top})">` : '<g>';

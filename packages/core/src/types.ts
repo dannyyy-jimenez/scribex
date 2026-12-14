@@ -39,13 +39,13 @@ export interface Doc {
  * `put_*` is an upsert that merges only the fields present. `null` unsets.
  */
 export type Op =
-  | { op: 'put_node'; id: string; label?: string; shape?: Shape; group?: string | null; style?: Record<string, string | null>; implicit?: boolean }
-  | { op: 'del_node'; id: string }
-  | { op: 'put_edge'; id: string; from: string; to: string; label?: string | null; line?: Line; arrow?: Arrow; style?: Record<string, string | null> }
-  | { op: 'del_edge'; id: string }
-  | { op: 'put_group'; id: string; label?: string; parent?: string | null; style?: Record<string, string | null> }
-  | { op: 'del_group'; id: string }
-  | { op: 'set_meta'; key: string; value: string | null };
+  | { op: 'put_node'; id: string; label?: string; shape?: Shape; group?: string | null; style?: Record<string, string | null>; implicit?: boolean; /** source line, for diagnostics */ row?: number }
+  | { op: 'del_node'; id: string; row?: number }
+  | { op: 'put_edge'; id: string; from: string; to: string; label?: string | null; line?: Line; arrow?: Arrow; style?: Record<string, string | null>; row?: number }
+  | { op: 'del_edge'; id: string; row?: number }
+  | { op: 'put_group'; id: string; label?: string; parent?: string | null; style?: Record<string, string | null>; row?: number }
+  | { op: 'del_group'; id: string; row?: number }
+  | { op: 'set_meta'; key: string; value: string | null; row?: number };
 
 export interface Diagnostic {
   line: number;

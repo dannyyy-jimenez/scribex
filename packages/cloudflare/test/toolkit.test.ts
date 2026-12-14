@@ -108,6 +108,56 @@ it('createScribex serves MCP, share links and the viewer under a base path on yo
   expect((await get(`${origin}/scribex/replay.js`))!.headers.get('content-type')).toContain('javascript');
 });
 
+it('rejects a bad ttl, a syntax error on create, a no-op patch, bad arguments, and a null JSON-RPC body', async () => {
+  const diagrams = memoryNamespace();
+  const ctx = { diagrams, user: 'alice', baseUrl: 'https://diagrams.example.com' };
+  const made = textOf(await callScribexTool('diagram_create', { source: 'a: A\nb: B\na -> b' }, ctx));
+  const id = /id: (\S+)/.exec(made)![1];
+  for (const ttl of [-5, 'abc', '1h', 0]) {
+    const r = await callScribexTool('diagram_share', { id, ttl }, ctx);
+    expect(r.isError, String(ttl)).toBe(true);
+    expect(textOf(r)).toMatch(/ttl/);
+    expect(textOf(r)).not.toMatch(/\?k=/);
+  }
+  const broken = await callScribexTool('diagram_create', { source: 'a ->\n}\ngroup g {\nfoo [bar' }, ctx);
+  expect(broken.isError).toBe(true);
+  expect(textOf(broken)).toMatch(/line \d+:/);
+  const checked = await callScribexTool('diagram_check', { source: 'a ->\n' }, ctx);
+  expect(checked.isError).toBe(true);
+  const historyBefore = textOf(await callScribexTool('diagram_history', { id }, ctx));
+  const noop = textOf(await callScribexTool('diagram_patch', { id, patch: '' }, ctx));
+  expect(noop).toMatch(/no change/);
+  expect(textOf(await callScribexTool('diagram_history', { id }, ctx))).toBe(historyBefore);
+  const ghost = await callScribexTool('diagram_patch', { id, patch: '- ghost' }, ctx);
+  expect(textOf(ghost)).toMatch(/no change|no node/);
+  expect(textOf(await callScribexTool('diagram_history', { id }, ctx))).toBe(historyBefore);
+  expect((await callScribexTool('diagram_create', {}, ctx)).isError).toBe(true);
+  expect((await callScribexTool('diagram_create', { source: { a: 1 } }, ctx)).isError).toBe(true);
+  expect(textOf(await callScribexTool('diagram_create', { source: { a: 1 } }, ctx))).not.toContain('[object Object]');
+  expect((await callScribexTool('diagram_patch', { id }, ctx)).isError).toBe(true);
+  expect((await callScribexTool('diagram_at', { id, key: 'no-such-key' }, ctx)).isError).toBe(true);
+  expect((await callScribexTool('diagram_history', { id, limit: 'abc' }, ctx)).isError).toBe(true);
+  expect(textOf(await callScribexTool('diagram_history', { id, limit: 'abc' }, ctx))).not.toMatch(/SQLITE/);
+  expect((await callScribexTool('diagram_history', { id, limit: -1 }, ctx)).isError).toBe(true);
+  expect((await callScribexTool('diagram_read', { id, view: 'banana' }, ctx)).isError).toBe(true);
+  const emptyNear = await callScribexTool('diagram_read', { id, view: 'neighborhood' }, ctx);
+  expect(emptyNear.isError).toBe(true);
+  expect((await callScribexTool('diagram_read', { id, view: 'neighborhood', around: ['missing'] }, ctx)).isError).toBe(true);
+
+  const env = { DIAGRAMS: diagrams, SCRIBEX_TOKENS: `alice=${TOKEN_A}` };
+  const scribex = createScribex<typeof env>({ diagrams: e => e.DIAGRAMS });
+  const post = (body: string) => scribex.fetch(new Request('https://diagrams.example.com/mcp', {
+    method: 'POST', body, headers: { 'content-type': 'application/json', authorization: `Bearer ${TOKEN_A}` },
+  }), env);
+  for (const body of ['null', '[null]']) {
+    const res = await post(body);
+    expect(res!.status, body).not.toBe(500);
+    const json = await res!.json() as { error?: { code: number }; [k: number]: { error?: { code: number } } } | { error?: { code: number } }[];
+    const code = Array.isArray(json) ? json[0].error?.code : json.error?.code;
+    expect(code, body).toBe(-32600);
+  }
+});
+
 it('without tokens, createScribex only answers on localhost', async () => {
   const env = { DIAGRAMS: memoryNamespace() };
   const scribex = createScribex<typeof env>({ diagrams: e => e.DIAGRAMS });

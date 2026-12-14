@@ -6,7 +6,13 @@ import { define, setLayout } from './element.ts';
 // Every diagram kind.
 const KINDS = { sequence: layoutSequence, chart, heatGraph };
 const layout = (doc: Doc, opts?: LayoutOptions) => layoutWith(KINDS, doc, opts);
-setLayout((source, before) => layout(parseDoc(source).doc, before ? { compare: parseDoc(before).doc } : {}));
+setLayout((source, before) => {
+  const parsed = parseDoc(source);
+  const errors = parsed.diagnostics.filter(d => d.severity === 'error');
+  if (errors.length) throw new Error(errors.map(d => `line ${d.line}: ${d.message}`).join('\n'));
+  const prior = before ? parseDoc(before) : undefined;
+  return layout(parsed.doc, prior && !prior.diagnostics.some(d => d.severity === 'error') ? { compare: prior.doc } : {});
+});
 define();
 export { ScribexDiagram, define } from './element.ts';
 export { mount, hit } from './index.ts';

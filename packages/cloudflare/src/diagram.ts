@@ -2,11 +2,11 @@
 // DiagramDO (do.ts) runs this inside a Durable Object, one per diagram; anything that offers `exec` over a SQLite
 // database of its own (Durable Object storage, node:sqlite, bun:sqlite) can run it too.
 import {
-  HLC, commit, diffText, parseOps, print, replay, versionOf,
+  HLC, apply, clone, commit, diffText, emptyDoc, parseOps, print, replay, versionOf,
   type Commit, type Doc, type Op,
 } from '@scribex/core';
-import { caption, layout, membershipOf, quality, readingHints, type Scene } from '@scribex/layout';
-import { renderSvg } from '@scribex/render-svg';
+import { caption, diagnose, layout, membershipOf, quality, readingHints, type Scene } from '@scribex/layout';
+import { headingHeight, renderSvg } from '@scribex/render-svg';
 import { toExcalidraw } from '@scribex/excalidraw';
 import { readDiagram, queryDiagram } from './read.ts';
 
@@ -48,7 +48,8 @@ export function report(doc: Doc, scene: Scene): string {
   if (q.groupViolations) issues.push(`${q.groupViolations} group overlaps`);
   if (q.crossings > q.edges / 4) issues.push(`${q.crossings} crossings: consider direction: right, or splitting the diagram`);
   if (q.aspect > 4) issues.push(`aspect ${q.aspect}: very ${scene.width > scene.height ? 'wide' : 'tall'}; try direction: ${scene.width > scene.height ? 'down' : 'right'}`);
-  return `quality ${q.score}/100 · ${q.nodes} nodes · ${q.edges} edges · ${q.crossings} crossings · ${scene.width}×${scene.height}px${issues.length ? '\nissues: ' + issues.join('; ') : ''}`;
+  const height = scene.height + headingHeight(scene);
+  return `quality ${q.score}/100 · ${q.nodes} nodes · ${q.edges} edges · ${q.crossings} crossings · ${scene.width}×${height}px${issues.length ? '\nissues: ' + issues.join('; ') : ''}`;
 }
 
 /**
@@ -119,7 +120,8 @@ export class Diagram {
     if (action === 'revoke') { this.sql.exec(`DELETE FROM kv WHERE k IN ('readkey', 'signkey')`); return { revoked: true }; }
     const key = this.kv('readkey'), sk = this.kv('signkey');
     if (!key || !sk) return { revoked: true };
-    if (ttl && ttl > 0) {
+    if (ttl !== undefined) {
+      if (typeof ttl !== 'number' || !Number.isFinite(ttl) || ttl <= 0) throw new Error('ttl must be a positive number of seconds');
       const exp = Math.floor(Date.now() / 1000) + Math.min(Math.floor(ttl), 30 * 86400);
       return { exp, sig: await hmac(sk, `${this.id}|${exp}`) };
     }
@@ -150,12 +152,17 @@ export class Diagram {
 
   create(source: string, owner: string, title?: string) {
     if (this.exists()) return { error: 'diagram already exists' };
-    this.setKv('owner', owner);
-    this.newKeys();
     const p = parseOps(source, 'doc');
     if (title) p.ops.unshift({ op: 'set_meta', key: 'title', value: title });
+    const draft = emptyDoc();
+    apply(draft, p.ops);
+    const diagnostics = [...p.diagnostics, ...diagnose(draft).filter(d => !p.diagnostics.some(p0 => p0.line === d.line && p0.message === d.message))];
+    const errors = diagnostics.filter(d => d.severity === 'error');
+    if (errors.length) return { error: 'diagram has errors', diagnostics };
+    this.setKv('owner', owner);
+    this.newKeys();
     const r = this.write(p.ops, 'create');
-    return { version: r.commit.version, key: r.commit.key, diagnostics: p.diagnostics, report: report(r.doc, this.scene!) };
+    return { version: r.commit.version, key: r.commit.key, diagnostics, report: report(r.doc, this.scene!) };
   }
 
   patch(text: string, message?: string) {
@@ -167,13 +174,27 @@ export class Diagram {
     }
     const errors = p.diagnostics.filter(d => d.severity === 'error');
     if (errors.length) return { ok: false, version: current, diagnostics: p.diagnostics };
+    const next = clone(doc);
+    const problems = apply(next, p.ops);
+    const chart = diagnose(next).filter(d => d.severity === 'error' && !p.diagnostics.some(p0 => p0.message === d.message));
+    if (chart.length) return { ok: false, version: current, diagnostics: [...p.diagnostics, ...chart], problems };
+    if (versionOf(next) === current) {
+      return { ok: true, version: current, applied: '', problems, diagnostics: p.diagnostics, report: this.scene ? report(doc, this.scene) : '' };
+    }
     const before = doc;
     const r = this.write(p.ops, message);
     return { ok: true, version: r.commit.version, key: r.commit.key, applied: diffText(before, r.doc).split('\n').slice(1).join('\n').trim(), problems: r.problems, diagnostics: p.diagnostics, report: report(r.doc, this.scene!) };
   }
 
   read(view: string, around?: string[], depth?: number) {
-    return readDiagram(this.load(), view, around, depth);
+    if (view !== 'outline' && view !== 'full' && view !== 'neighborhood') throw new Error(`unknown view '${view}' (use outline, full or neighborhood)`);
+    const doc = this.load();
+    if (view === 'neighborhood') {
+      if (!around?.length) throw new Error('view=neighborhood needs around');
+      const missing = around.filter(id => !doc.nodes.has(id) && !doc.groups.has(id));
+      if (missing.length) throw new Error(`unknown id: ${missing.join(', ')}`);
+    }
+    return readDiagram(doc, view, around, depth);
   }
 
   query(args: Record<string, unknown>) {
@@ -182,11 +203,14 @@ export class Diagram {
   }
 
   history(limit = 50) {
+    if (typeof limit !== 'number' || !Number.isInteger(limit) || limit < 1 || limit > 500) throw new Error('limit must be an integer from 1 to 500');
     return this.sql.exec(`SELECT key, version, ops, msg FROM commits ORDER BY key DESC LIMIT ?`, limit).toArray()
       .map(r => ({ key: r.key, version: r.version, ops: JSON.parse(r.ops as string).length, msg: r.msg }));
   }
 
   at(key: string) {
+    const row = this.sql.exec(`SELECT 1 FROM commits WHERE key = ?`, key).toArray()[0];
+    if (!row) return { error: `no commit '${key}'` };
     const past = replay(this.commits(key));
     return { version: versionOf(past), source: print(past), diffToHead: diffText(past, this.load()) };
   }
