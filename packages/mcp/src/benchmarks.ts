@@ -8,7 +8,7 @@ const arms = ['Scribex tools','Prose','Mermaid','Scribex source'];
 
 export function structureBenchmark() {
   return `<div class="structure">
-<div class="eyebrow">09 / Benchmarks · Architecture questions</div>
+<div class="eyebrow">10 / Benchmarks · Architecture questions</div>
 <h2>What breaks if a <em>service fails?</em></h2>
 <p class="lead">An agent can read the whole system or ask Scribex for the affected components. We timed eight questions about dependencies, outages, routes and loops, including one after 15 changes.</p>
 <div class="sizes" role="group" aria-label="System size">${runs.map(r=>`<button data-size="${r.size}" aria-pressed="${r.size===300}">${r.size} services</button>`).join('')}</div>

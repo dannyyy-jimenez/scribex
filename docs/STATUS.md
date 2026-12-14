@@ -1,6 +1,11 @@
 # Status
 
 ## Works
+- **Epics for parallel agents.** `diagram_plan` / `scribex plan` / `planEpic()`: one diagram per task under an `epic:`
+  key; rejects cycles, unknown needs, missing checks, files two tasks could change at once and reads of a file another
+  task changes without `needs:`; returns dependency waves, ready tasks and a plan diagram. Tested in core, over MCP
+  (in-memory and a running worker, `packages/mcp/test/plan.e2e.mjs`) and in the CLI. Not measured: whether agents
+  deliver faster with it.
 - **Graph queries.** `diagram_query` / `scribex query`: impact, depends, path (with avoid), between, cycles. Property-tested
   against a brute-force transitive closure.
 - **Core.** DSL plus patch parser (also accepts common Mermaid flowchart syntax), canonical printer, diff and patch with an

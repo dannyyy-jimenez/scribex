@@ -1,5 +1,5 @@
 import type { Doc, Edge, Group, Node, Op, Style } from './types.ts';
-import { META_KEYS } from './types.ts';
+import { META_KEYS, PLAN_KEYS } from './types.ts';
 import { cyclicGroupIds } from './groups.ts';
 
 const ID_RE = /^[A-Za-z0-9_][\w.-]*$/;
@@ -30,7 +30,11 @@ export function arrowToken(e: Pick<Edge, 'line' | 'arrow'>): string {
 }
 
 /** ids that collide with reserved words are quoted so they parse as nodes */
-const fmtId = (id: string) => ((META_KEYS as readonly string[]).includes(id.toLowerCase()) ? JSON.stringify(id) : id);
+let inEpic = false;
+const fmtId = (id: string) => {
+  const k = id.toLowerCase();
+  return (META_KEYS as readonly string[]).includes(k) && (inEpic || !PLAN_KEYS.includes(k)) ? JSON.stringify(id) : id;
+};
 
 const KEYWORD_IDS = new Set(['end', 'group', 'subgraph']);
 
@@ -197,6 +201,7 @@ function edgeLines(edges: Edge[]): string[] {
 
 /** Canonical text form. print(parse(print(d))) === print(d). Notes and sequence frames use their sugar when exact. */
 export function print(doc: Doc): string {
+  inEpic = !!doc.meta.epic;
   const out: string[] = [];
   const metaKeys = [...META_KEYS.filter(k => k in doc.meta), ...Object.keys(doc.meta).filter(k => !(META_KEYS as readonly string[]).includes(k)).sort()];
   for (const k of metaKeys) out.push(`${k}: ${quote(doc.meta[k])}`);
@@ -272,6 +277,10 @@ export function print(doc: Doc): string {
 export function printPatch(ops: readonly Op[], opts: { base?: Doc; baseHash?: string } = {}): string {
   const out: string[] = [];
   if (opts.baseHash) out.push(`@base ${opts.baseHash}`);
+  // planning keys read as settings only while an epic is named: set the epic before them, remove it after them
+  const epicOp = (o: Op) => o.op === 'set_meta' && o.key === 'epic';
+  ops = [...ops.filter(o => epicOp(o) && o.op === 'set_meta' && o.value !== null), ...ops.filter(o => !epicOp(o)), ...ops.filter(o => epicOp(o) && o.op === 'set_meta' && o.value === null)];
+  inEpic = !!opts.base?.meta.epic || ops.some(o => o.op === 'set_meta' && o.key === 'epic' && o.value !== null);
   for (const o of ops) {
     switch (o.op) {
       case 'set_meta':

@@ -1,6 +1,6 @@
 import {
   type Arrow, type Diagnostic, type Doc, type Line, type Op, type Shape,
-  DIRECTION_ALIASES, META_KEYS, ROLE_ALIASES, SHAPE_ALIASES, emptyDoc,
+  DIRECTION_ALIASES, META_KEYS, PLAN_KEYS, ROLE_ALIASES, SHAPE_ALIASES, emptyDoc,
 } from './types.ts';
 import { apply } from './apply.ts';
 import { closest, slug } from './util.ts';
@@ -243,6 +243,8 @@ export function parseOps(text: string, mode: Mode = 'doc', known?: Doc): ParseRe
   const frameKind = new Map<string, string>(), frameParent = new Map<string, string | undefined>();
   const used = new Set<string>(known ? [...known.nodes.keys(), ...known.groups.keys()] : []);
   let sequence = known?.meta.type === 'sequence';
+  // planning keys are settings only once the diagram names an epic (in a patch: the diagram it edits, or the patch)
+  let epic = !!known?.meta.epic;
   let lastEdge = known ? [...known.edges.keys()].pop() : undefined;
   const fresh = (prefix: string) => { let k = 1; while (used.has(prefix + k)) k++; used.add(prefix + k); return prefix + k; };
   const nodeGroup = () => { for (let i = stack.length - 1; i >= 0; i--) if (!frames.has(stack[i])) return stack[i]; return undefined; };
@@ -379,7 +381,8 @@ export function parseOps(text: string, mode: Mode = 'doc', known?: Doc): ParseRe
     // --- meta ---
     // `key: value`, or bare `direction LR`; `title -> x` stays an edge to a node named title
     const mm = /^([A-Za-z]+)\s*(?:(?::|=(?![=>]))\s*(.*)|\s+(\w+)|)$/.exec(s);
-    if (mm && (META_KEYS as readonly string[]).includes(mm[1].toLowerCase()) && (mm[2] !== undefined || mm[3] !== undefined || del)) {
+    if (mm && (META_KEYS as readonly string[]).includes(mm[1].toLowerCase()) && (mm[2] !== undefined || mm[3] !== undefined || del)
+      && (!PLAN_KEYS.includes(mm[1].toLowerCase()) || (epic && (mm[2] !== undefined || del)))) {
       const key = mm[1].toLowerCase(), val = mm[2] ?? mm[3] ?? '';
       if (del) { push({ op: 'set_meta', key, value: null }); continue; }
       const value = unquote(val);
@@ -391,6 +394,7 @@ export function parseOps(text: string, mode: Mode = 'doc', known?: Doc): ParseRe
         push({ op: 'set_meta', key, value });
       }
       if (key === 'type') sequence = value === 'sequence';
+      if (key === 'epic') epic = !del && !!value;
       continue;
     }
 

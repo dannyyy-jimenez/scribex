@@ -125,6 +125,19 @@ bold line under the title.
 - Keep signatures exact and tests one line each; the panel is for review, not prose.
 - Mark the change honestly: `new` files are created, `edited` ones change, `existing` ones are only called.
 
+## Epics
+
+Split work for parallel agents into one diagram per task, each starting with `epic:` and `task:`. A diagram is one
+agent's assignment, so make it the smallest piece with a check of its own.
+
+- Widen the first wave: a task needs another only when it uses what that task delivers. Never drop a real need to
+  gain parallelism; the planner catches a code diagram that calls a file another task changes.
+- Give each file one owner. When two tasks must change the same file, move that change into its own task they both
+  need, or order them.
+- Name a check a person or a CI job can run, not a description of one.
+- The plan diagram (`diagram_plan`, `scribex plan -o`) draws one dashed group per wave and highlights the tasks that
+  are ready; done tasks use the compute colour.
+
 ## QA loop (required before delivering a diagram)
 
 1. Run `pnpm scribex lint file.dgm`. It needs 0 overlaps and no diagnostics, and it reports crossings,

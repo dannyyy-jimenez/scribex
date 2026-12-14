@@ -2,6 +2,10 @@
 
 **[scribex.dev](https://scribex.dev)** · **[Docs](https://scribex.dev/docs)** · *scriba* (writer) + *ex*ecute: written intent that agents can run queries and edits against.
 
+**Built for parallel agents.** Split an epic into one diagram per task, with no cycles between them and a check for
+each, and `diagram_plan` hands back the waves: every task in a wave can go to its own agent at the same time. A split
+where agents could collide is refused before anyone starts. See [Epics](#epics-work-for-parallel-agents).
+
 **Human in the loop.** A diffing engine for diagrams: agents send small patches against the version they read,
 people see exactly what changed with a stable layout, and any version can be replayed or handed to the next agent by
 id. Semantic DSL in, deterministic orthogonal layout out, the same engine in Cloudflare Workers, the CLI and the
@@ -123,10 +127,55 @@ See [`examples/inventory-hold.dgm`](examples/inventory-hold.dgm).
 
 ![code diagram](docs/inventory-hold.png)
 
+### Epics: work for parallel agents
+
+Scribex aims to put as many agents to work at once as a plan allows. Split one goal (an epic, or a feature across
+several repositories) into one diagram per task, and start each with the epic's key:
+
+```
+epic: CHK-42                 # the parent key every task shares
+task: receipt                # this task's key in the epic
+needs: promo, gift           # tasks that must be delivered first (none: start now)
+repo: api                    # optional, when the epic spans repositories
+owns: test/receipt.test.ts   # files and folders (ending in /) only this task changes
+check: pnpm test receipt     # the test that proves this task works on its own
+```
+
+`task`, `needs`, `repo`, `owns` and `check` are read as settings only after `epic:`, so a flowchart with a
+`check: Check stock` step is unaffected. In a code diagram, files bound with `change=new` or `edited` count as owned and
+files bound with `change=existing` as read.
+
+`diagram_plan` (MCP), `scribex plan` (CLI) and `planEpic()` (`@scribex/core`) accept the epic only when each task can
+go to its own agent:
+
+- no cycle of `needs` (the loop is named), no unknown need, one epic key, unique task keys;
+- a `check:` on every task, so each one is testable on its own;
+- no file or folder that two tasks could change at the same time (the same path in another `repo:` is another file);
+- no file a task reads while another task changes it, unless it `needs:` that task, so a dependency the diagrams show
+  but `needs:` leaves out is caught.
+
+Every problem is listed at once. Otherwise the plan groups the tasks into waves, lists what is ready given the tasks
+already `done`, gives each task's contract (needs, owned files, reads, check), and draws itself as a Scribex diagram.
+The three-task example in [`examples/epic`](examples/epic) runs two agents in its first wave:
+
+```
+$ scribex plan examples/epic
+epic: CHK-42
+3 tasks in 2 waves; up to 2 agents at once
+wave 1: gift, promo
+wave 2: receipt
+ready now: gift, promo
+```
+
+![epic plan](docs/epic-plan.png)
+
+The planner checks what the diagrams declare. It cannot see a dependency or a file that no diagram mentions, and it
+does not run the checks.
+
 ## Agent workflow (MCP)
 
 Tools: `diagram_create`, `diagram_patch`, `diagram_read` (`outline` | `full` | `neighborhood`), `diagram_query`, `diagram_history`, `diagram_at`,
-`diagram_share`, `diagram_check`. `diagram_query` answers structural questions exactly, so an agent does not have to read a large
+`diagram_share`, `diagram_check`, `diagram_plan` (see [Epics](#epics-work-for-parallel-agents)). `diagram_query` answers structural questions exactly, so an agent does not have to read a large
 diagram and trace edges in its head: `impact` (what breaks if these fail), `depends` (what these rely on), `path` (a shortest
 route, optionally avoiding nodes, or none), `between` and `cycles`. Ids can be groups. The same queries run from the CLI as
 `scribex query file.dgm impact orders_db`. See the [structure benchmark](docs/structure-bench.md). Each write returns the new version, what changed, and a quality report with concrete issues
@@ -234,6 +283,7 @@ pnpm scribex lint examples/platform.dgm                    # diagnostics + quali
 pnpm scribex diff a.dgm b.dgm > change.patch
 pnpm scribex patch a.dgm change.patch
 pnpm scribex query examples/platform.dgm impact pg     # what breaks if pg fails
+pnpm scribex plan examples/epic --done promo -o plan.png   # check an epic's split; waves, ready tasks and a plan map
 pnpm scribex commit log.jsonl change.patch --actor alice
 pnpm scribex replay log.jsonl --frames out/frames          # one SVG per commit, stable layout
 ```

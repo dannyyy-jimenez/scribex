@@ -128,3 +128,22 @@ it('shows the code diagram with every message and its contract row on the same s
     expect(panel).toContain(`>M${i}</button>`);
   }
 });
+
+it('shows the epic plan from the real planner: two waves, the next wave once the first passes, and refusals', async () => {
+  const { epicSources } = await import('../src/epic.ts');
+  for (const [k, src] of Object.entries(epicSources))
+    expect(src).toBe(readFileSync(new URL(`../../../examples/epic/${k}.dgm`, import.meta.url), 'utf8'));
+  const html = await request().text();
+  expect(html).toContain('<a href="#plan">Plan</a>');
+  const panel = html.split('id="lesson-plan"')[1].split('</article>')[0];
+  const states = panel.split('data-plan-state="').slice(1);
+  expect(states).toHaveLength(3);
+  expect(states[0]).toContain('3 tasks in 2 waves; up to 2 agents at once\nwave 1: gift, promo\nwave 2: receipt\nready now: gift, promo');
+  expect(states[0]).toContain('Wave 1 · 2 agents in parallel');
+  expect(states[1]).toContain('ready now: receipt\ndone: gift, promo');
+  expect(states[2]).toMatch(/class="reply refused"[^>]*>this split is not safe to hand to parallel agents yet \(1 problem\):\n- cycle: /);
+  const refuses = html.split('class="refuses"')[1].split('</ul>')[0];
+  expect(refuses).toContain('promo and banner could both change src/promo.ts at the same time');
+  expect(refuses).toContain('receipt uses src/promo.ts, which promo changes: add needs: promo to receipt');
+  expect(refuses).toContain('gift: no check:');
+});

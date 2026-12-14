@@ -224,6 +224,11 @@ if(coded){
   const q=sel=>coded.querySelector(sel);
   player(coded,q('.replay'),q('[data-play]'),q('[data-prev]'),q('[data-next]'),[...coded.querySelectorAll('[data-caption]')],q('.scrub output'));
 }
+const plans=document.querySelectorAll('[data-plan]');
+for(const b of plans) b.onclick=()=>{
+  for(const o of plans) o.setAttribute('aria-pressed',String(o===b));
+  for(const st of document.querySelectorAll('[data-plan-state]')) st.hidden=st.dataset.planState!==b.dataset.plan;
+};
 document.addEventListener('visibilitychange',()=>{ if(document.hidden) stopActive(); });
 const sizes = document.querySelectorAll('[data-size]');
 for(const size of sizes) size.onclick = () => {

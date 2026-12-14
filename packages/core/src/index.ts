@@ -11,3 +11,4 @@ export { hash, slug } from './util.ts';
 export { setLine, lineOf } from './loc.ts';
 export { groupShape, groupIssues, cyclicGroupIds } from './groups.ts';
 export { coding, type Coding, type CodeFile, type CodeStep } from './coding.ts';
+export { planEpic, planSource, planText, epicTask, PlanError, type Plan, type PlanTask } from './plan.ts';

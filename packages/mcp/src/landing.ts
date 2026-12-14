@@ -2,6 +2,7 @@ import { editDemo } from './edits.ts';
 import { research } from './research.ts';
 import { structureBenchmark } from './benchmarks.ts';
 import { codeDiagram } from './code.ts';
+import { epicPlan } from './epic.ts';
 import { showcase } from './gallery.ts';
 import { parse } from '@scribex/core';
 import { layout } from '@scribex/layout';
@@ -76,16 +77,16 @@ function buildPage() {
 <style>${styles}</style></head>
 <body id="top">
 <header><div class="wrap bar">${brand}
-<nav id="nav"><a href="#syntax">Syntax</a><a href="#code">Code</a><a href="#diff">Diff</a><a href="#science">Compare</a><a href="#review">Review</a><a href="#ask">Ask</a><a href="#examples">Examples</a><a href="#benchmarks">Benchmarks</a><a href="#mcp">Get started</a><a href="/docs">Docs</a></nav>
+<nav id="nav"><a href="#syntax">Syntax</a><a href="#code">Code</a><a href="#plan">Plan</a><a href="#diff">Diff</a><a href="#science">Compare</a><a href="#review">Review</a><a href="#ask">Ask</a><a href="#examples">Examples</a><a href="#benchmarks">Benchmarks</a><a href="#mcp">Get started</a><a href="/docs">Docs</a></nav>
 <a href="#mcp" class="connect">${icon('plug')} Connect MCP</a>
 <button id="menu" aria-label="Navigation" aria-controls="nav" aria-expanded="false">${icon('menu')}</button></div></header>
 <main>
 <section class="hero" aria-label="Introduction">
 <div class="wrap intro">
 <div class="title">
-<div class="kicker"><span></span>Diagrams as code</div>
+<div class="kicker"><span></span>Diagrams as code · built for parallel agents</div>
 <h1>Human in<br><em>the loop.</em></h1>
-<p>A diffing engine for diagrams. Agents send small patches, people see exactly what changed, and any version can be replayed or handed to the next agent.</p>
+<p>A diffing engine for diagrams, built to put as many agents to work at once as a plan allows. Split an epic into diagrams with no cycles and a check each, hand every wave out in parallel, and see exactly what each agent changed.</p>
 <div class="actions"><a class="btn primary" href="#diff">See a diff ${icon('arrow')}</a><a class="btn" href="${github}">${githubMark}GitHub</a></div>
 </div>
 <div class="field" aria-hidden="true"><img id="loop" width="1600" height="1400" src="/loop.webp" alt="" fetchpriority="high"></div>
@@ -106,10 +107,11 @@ function buildPage() {
 <div id="scene" tabindex="0" role="group" aria-label="Checkout walkthrough. Space to play, left and right arrows to step.">${diagram}</div></div></section>
 <p class="caption">Declare participants with <code>id: Name | detail [role]</code>. Use <code>-></code> for a call and <code>-.-></code> for a reply. Select a message line to trace it.</p>
 ${codeDiagram(icon)}
+${epicPlan(icon)}
 ${editDemo()}
 ${research(icon)}
 ${humanLoop()}
-<section class="block" id="ask"><div class="eyebrow">06 / Ask · diagram_query</div><h2>Ask, <em>don’t read</em></h2>
+<section class="block" id="ask"><div class="eyebrow">07 / Ask · diagram_query</div><h2>Ask, <em>don’t read</em></h2>
 <p class="lead">Each answer below is the tool’s real output for this diagram. An agent gets a few lines back instead of reading every edge and tracing them in its head.</p>
 <div class="ask">
 <div class="questions" role="group" aria-label="Example questions">${demo.asks.map((a,i)=>`<button class="q" data-ask="${a.id}" aria-pressed="${i===0}">${a.question}</button>`).join('')}</div>
