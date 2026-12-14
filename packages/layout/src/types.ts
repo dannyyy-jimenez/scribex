@@ -37,7 +37,7 @@ export interface SceneEdge {
   arrow: Arrow;
   style?: Style;
 }
-export interface SceneGroup { id: string; x: number; y: number; w: number; h: number; label: string; depth: number; style?: Style }
+export interface SceneGroup { id: string; x: number; y: number; w: number; h: number; label: string; /** the part of the label after ' | ' */ desc?: string; depth: number; style?: Style }
 export interface Scene {
   field?: number[];
   heatScale?: { min: number; max: number };

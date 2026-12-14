@@ -2,6 +2,8 @@
 
 Run `pnpm dgm render docs/views/heatmap.dgm -o heatmap.png` or change the filename to another example. All ten use the existing parser, layout, SVG and web renderer. The PNGs below are CLI output. Excalidraw and Mermaid exports do not preserve the chart encodings.
 
+Node and group labels written as `Title | description` follow the flowchart rule everywhere: group headers show the description beside the title in lighter type, and chart marks (sankey, force, bubbles, density, voronoi, and the hierarchy views) show the title only. Hierarchy tooltips keep the description.
+
 ## Native hierarchy views
 
 [Pack source](pack.dgm) · [Treemap source](treemap.dgm) · [Sunburst source](sunburst.dgm) · [D3 comparison](bench.md)
@@ -10,7 +12,7 @@ Run `pnpm dgm render docs/views/heatmap.dgm -o heatmap.png` or change the filena
 |---|---|---|
 | ![Pack](pack.png) | ![Treemap](treemap.png) | ![Sunburst](sunburst.png) |
 
-Use the same weighted leaves and nested groups. Change the type to switch layouts. Leaf circle area, rectangle area within each content region, and angular span represent value respectively. Treemap headers reserve space. Supply positive finite values, with units in the title. Tiny marks retain SVG titles. When names cannot fit, the renderer adds a short list of the largest items. Use smaller groups for printing. Run `pnpm bench:hierarchy` to reproduce the timing and label coverage experiment.
+Use the same weighted leaves and nested groups. Change the type to switch layouts. Leaf circle area, rectangle area within each content region, and angular span represent value respectively. Treemap headers reserve space. Supply positive finite values, with units in the title. Tiny marks retain SVG titles. A name that does not fit is wrapped onto two lines or shortened with an ellipsis (the full name stays in the tooltip). Marks too small for even that are listed below the chart, largest first (up to eight, then a count). Use smaller groups for printing. Run `pnpm bench:hierarchy` to reproduce the timing and label coverage experiment.
 
 ```text
 type: pack

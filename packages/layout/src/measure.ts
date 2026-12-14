@@ -56,6 +56,12 @@ export function wrap(label: string, max: number, size = FONT.size, bold = false)
   return out;
 }
 
+/** A group's label: its title, and the description after ' | ' when there is one. */
+export function splitGroupLabel(label: string): { label: string; desc?: string } {
+  const { title, desc } = splitLabel(label);
+  return desc ? { label: title, desc } : { label: title };
+}
+
 /** "Title | description" → parts. The description is optional. */
 export function splitLabel(label: string): { title: string; desc?: string } {
   const i = label.indexOf(' | ');

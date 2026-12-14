@@ -1,6 +1,6 @@
 import { caption, decision, displayDoc } from './reading.ts';
 import type { Doc, Node as DNode } from '@scribex/core';
-import { FONT, splitLabel, textWidth, wrap } from './measure.ts';
+import { FONT, splitGroupLabel, splitLabel, textWidth, wrap } from './measure.ts';
 import type { Direction, LayoutOptions, Scene, SceneEdge, SceneGroup, SceneNode } from './types.ts';
 import { membershipOf, quality } from './quality.ts';
 import { networkSimplex } from './nsimplex.ts';
@@ -92,7 +92,7 @@ export function layoutFlowchart(doc: Doc, opts: LayoutOptions = {}): Scene {
  */
 export function layoutWith(kinds: Kinds, doc: Doc, opts: LayoutOptions = {}): Scene {
   const started = now();
-  const flow = !doc.meta.type || ['flowchart', 'flow', 'heatgraph'].includes(doc.meta.type);
+  const flow = !doc.meta.type || ['flowchart', 'flow', 'state', 'heatgraph'].includes(doc.meta.type);
   const reading = flow && opts.reading !== false;
   const display = reading ? displayDoc(doc) : doc;
   const draw = (o: LayoutOptions) => {
@@ -1384,7 +1384,7 @@ function layoutOnce(doc: Doc, opts: LayoutOptions, shared: Shared = {}): Scene {
       const b = rects.get(g);
       if (!b) continue;
       const gg = doc.groups.get(g)!;
-      const sg: SceneGroup = { id: g, x: b[0], y: b[1], w: b[2] - b[0], h: b[3] - b[1], label: gg.label, depth: depthOf(g) - 1 };
+      const sg: SceneGroup = { id: g, x: b[0], y: b[1], w: b[2] - b[0], h: b[3] - b[1], ...splitGroupLabel(gg.label), depth: depthOf(g) - 1 };
       if (gg.style) sg.style = gg.style;
       groups.push(sg);
     }

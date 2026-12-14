@@ -127,7 +127,7 @@ export function readingHints(doc: Doc, scene: Scene): string[] {
   const hidden = scene.nodes.filter(n => ((n.mark && !n.mark.branch) || n.site) && !n.lines.length).length;
   if (hidden) hints.push(`${hidden} ${hidden === 1 ? 'label' : 'labels'} hidden at this scale. Split the view for print.`);
   if (!doc.meta.title && doc.nodes.size >= 5) hints.push('Give the diagram a title that states the main takeaway or question.');
-  if (doc.meta.type && !['flowchart', 'flow', 'heatgraph'].includes(doc.meta.type)) return hints;
+  if (doc.meta.type && !['flowchart', 'flow', 'state', 'heatgraph'].includes(doc.meta.type)) return hints;
   const choices = new Map<string, Edge[]>();
   for (const e of doc.edges.values()) {
     if (!choices.has(e.from)) choices.set(e.from, []);

@@ -13,7 +13,7 @@
 // - groups for participant boxes and frames (style.frame).
 import type { Doc, Edge, Node } from '@scribex/core';
 import { nodeSize } from './layered.ts';
-import { textWidth, wrap } from './measure.ts';
+import { splitGroupLabel, textWidth, wrap } from './measure.ts';
 import type { LayoutOptions, Scene, SceneEdge, SceneGroup, SceneNode } from './types.ts';
 
 const MARGIN = 32, COL_GAP = 48, ROW = 34, LABEL_SIZE = 11, LABEL_LH = 14, LABEL_PX = 6, LABEL_PY = 3;
@@ -218,7 +218,7 @@ export function layoutSequence(doc: Doc, opts: LayoutOptions = {}): Scene {
     let depth = 0;
     for (let c = g.parent; c; c = doc.groups.get(c)?.parent) depth++;
     const x0 = Math.min(...idx.map(i => nodes[i].x)) - GROUP_PAD + depth * 6, x1 = Math.max(...idx.map(i => nodes[i].x + nodes[i].w)) + GROUP_PAD - depth * 6;
-    groups.push({ id: g.id, x: x0, y: MARGIN + depth * 6, w: x1 - x0, h: bottom + 8 - MARGIN - depth * 12, label: g.label, depth, ...(g.style ? { style: g.style } : {}) });
+    groups.push({ id: g.id, x: x0, y: MARGIN + depth * 6, w: x1 - x0, h: bottom + 8 - MARGIN - depth * 12, ...splitGroupLabel(g.label), depth, ...(g.style ? { style: g.style } : {}) });
   }
 
   // ---- frame boxes: innermost first so parents enclose children; sections take their owner's box ----
