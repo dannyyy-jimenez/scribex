@@ -330,8 +330,8 @@ function layoutOnce(doc: Doc, opts: LayoutOptions, shared: Shared = {}): Scene {
 
   // consistent dimensions: box-like nodes in the same layer share their extent along the flow. In a column
   // (left-right flows) that is width, and equal widths always read well. In a row it is height, shared only
-  // within about one line: a one-line card beside a card with a description keeps its own height and is
-  // centred in the row, rather than becoming a tall, mostly empty tile.
+  // within about one line: a one-line card beside a card with a description keeps its own height (top-aligned
+  // in the row, see cy below), rather than becoming a tall, mostly empty tile.
   {
     const SNAP = horiz ? Infinity : 20;
     const along = (i: number) => (horiz ? sizes[i].w : sizes[i].h);
@@ -1303,7 +1303,10 @@ function layoutOnce(doc: Doc, opts: LayoutOptions, shared: Shared = {}): Scene {
     cursor += chH[r];
   }
   const alongExtent = cursor;
-  const cy = (v: number) => bandTop[rnk[v]] + bandH[rnk[v]] / 2;
+  // In a row (vertical flows), nodes line up on the edge that faces the previous rank: the top in a top-down
+  // diagram, so cards of different heights share a top edge and incoming arrows end level. Columns in left-right
+  // flows stay centred.
+  const cy = (v: number) => bandTop[rnk[v]] + (!horiz && kind[v] === 0 ? alg[v] : bandH[rnk[v]]) / 2;
   const boundary = (v: number, px: number, side: 1 | -1) => {
     const c = cy(v);
     if (kind[v] !== 0) return c + side * bandH[rnk[v]] / 2;

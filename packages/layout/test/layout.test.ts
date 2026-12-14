@@ -33,8 +33,8 @@ describe('layout', () => {
     const h = Object.fromEntries(s.nodes.map(n => [n.id, n]));
     expect(h.like.h).toBe(48);
     expect(h.like.h).toBeLessThan(h.feed.h);
-    // centred in the row
-    expect(h.like.y + h.like.h / 2).toBeCloseTo(h.feed.y + h.feed.h / 2, 0);
+    // top-aligned in the row
+    expect(h.like.y).toBe(h.feed.y);
   });
 
   it('puts unconnected nodes after the connected ones in their row, packed at the normal gap', () => {
