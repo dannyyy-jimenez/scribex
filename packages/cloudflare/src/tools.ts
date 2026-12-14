@@ -38,7 +38,8 @@ as owned files, change=existing as read. Then call diagram_plan with the spec's 
 For weighted hierarchies use type: pack, treemap or sunburst and one positive [value=42] per leaf.
 For a matrix use type: heatmap with nodes like a: Row name [column=Q1, value=42].
 Use type: heatgraph for flows shaded by degree (color: in, out or total) or [value=42]. Layout is automatic. A force graph past about 10 connected nodes is a poor fit; prefer heatgraph or a flowchart.
-Limits: 5,000 nodes, 12,000 edges, 2,000 groups, nesting depth 32. A dense flowchart is rejected at any size (about 6 edges per node, and tighter as it grows).`;
+Limits: 5,000 nodes, 12,000 edges, 2,000 groups, nesting depth 32. A dense flowchart is rejected at any size (about 6 edges per node, and tighter as it grows).
+diagram_create and diagram_patch view links expire in 1 hour unless ttl is set (seconds, up to 30 days). diagram_share issues a permanent link or a longer one.`;
 
 export const PATCH_PRIMER = `Patch syntax (same DSL, prefixed):
   @base <version>             // optional guard; rejected if the diagram moved on
@@ -61,19 +62,19 @@ export function createDescription(anonymous = false): string {
   const privacy = anonymous
     ? 'On a server with authentication off, every anonymous caller is the shared user public, so anyone who knows the id can read and patch the diagram. Ids are 128 random bits; treat them as secrets.'
     : 'Diagrams are private to the caller.';
-  return `Create a stored diagram from Scribex source. Returns its id, version, a view link that expires in an hour, and a layout quality report. ${privacy}\n\n${DSL_PRIMER}`;
+  return `Create a stored diagram from Scribex source. Returns its id, version, a view link, and a layout quality report. The view link expires in 1 hour unless ttl is set (seconds, up to 30 days). diagram_share issues a permanent link, or a longer one. ${privacy}\n\n${DSL_PRIMER}`;
 }
 
 export const TOOLS = [
   {
     name: 'diagram_create',
     description: createDescription(false),
-    inputSchema: { type: 'object', properties: { source: { type: 'string' }, title: { type: 'string' } }, required: ['source'] },
+    inputSchema: { type: 'object', properties: { source: { type: 'string' }, title: { type: 'string' }, ttl: { type: 'number' } }, required: ['source'] },
   },
   {
     name: 'diagram_patch',
-    description: `Edit a stored diagram with a small patch instead of resending it. Returns the new version, what changed, and the quality report.\n\n${PATCH_PRIMER}`,
-    inputSchema: { type: 'object', properties: { id: { type: 'string' }, patch: { type: 'string' }, message: { type: 'string' } }, required: ['id', 'patch'] },
+    description: `Edit a stored diagram with a small patch instead of resending it. Returns the new version, what changed, the quality report, and a view link. The view link expires in 1 hour unless ttl is set (seconds, up to 30 days). diagram_share issues a permanent link, or a longer one.\n\n${PATCH_PRIMER}`,
+    inputSchema: { type: 'object', properties: { id: { type: 'string' }, patch: { type: 'string' }, message: { type: 'string' }, ttl: { type: 'number' } }, required: ['id', 'patch'] },
   },
   {
     name: 'diagram_read',

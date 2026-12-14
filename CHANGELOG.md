@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.4
+
+Quality reports from `diagram_create`, `diagram_patch`, `diagram_check` and `scribex lint` include a short patch when a hint has a mechanical fix: missing roles (`~ id [role=compute]`, first three, then `# and N more`) and an aspect ratio that another direction or a label split improves. `diagram_create` and `diagram_patch` take `ttl` (seconds, default 1 hour, up to 30 days) and say when the view link expires; `diagram_share` still issues a permanent link or a longer one. The MCP server negotiates protocol versions 2025-11-25, 2025-06-18 and 2025-03-26, and a self-hosted toolkit advertises the Scribex icon unless one is set.
+
 ## 0.2.3
 
 Layout stops when a diagram exceeds the 12 second budget, including ordering and coordinates, instead of only around network simplex. Mermaid export aliases reserved ids (`graph`, `end`, and the other words Mermaid treats as syntax) and writes a space for an empty label, so the export parses in Mermaid 11. A sequence note whose target does not exist is left out of that export. A diff that turns a group into a node and gives it edges applies. Quoted ids that would slug to the same id stay distinct, with a warning, and do not become a self-loop. `%%` starts a comment only after whitespace, as `//` does. Plan keys that start with `_` are rejected with a message that says a key must start with a letter or digit. Anchor errors name the patch line, and a patch of a stored node keeps that node's source line. On a narrow screen the plan section shows the whole spec, and the history player's button says Pause while it is playing.

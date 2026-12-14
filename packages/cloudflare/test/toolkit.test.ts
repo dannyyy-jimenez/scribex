@@ -6,8 +6,9 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { readFileSync } from 'node:fs';
+import { apply, clone, parse, parseOps } from '@scribex/core';
 import {
-  Diagram, bearerUser, callScribexTool, createScribex, registerScribexTools, scribexTools, type DiagramNamespace, type Sql,
+  Diagram, bearerUser, callScribexTool, createScribex, registerScribexTools, scribexRpc, scribexTools, type DiagramNamespace, type Sql,
 } from '../src/toolkit.ts';
 
 /** a Durable Object namespace in memory: one SQLite database per diagram name */
@@ -303,4 +304,137 @@ it('diagram_plan works through an MCP SDK client with a tool prefix', async () =
   expect(r.isError).toBeFalsy();
   expect((r.content as { text: string }[])[0].text).toContain('wave 1: gift, promo\nwave 2: receipt\nready now: promo\ndone: gift');
   await client.close();
+});
+
+/** Patch lines a quality report offers: role edits, a direction change, a label split, and the capped-list comment. */
+function suggestedPatch(text: string): string {
+  return text.split('\n').filter(line => /^~ /.test(line) || /^direction: (down|right|up|left)$/.test(line) || /^# and \d+ more$/.test(line)).join('\n');
+}
+
+it('E-39: quality hints include a patch the real parser accepts, and applying it clears or improves the hint', async () => {
+  const ctx = { diagrams: memoryNamespace(), user: 'alice', baseUrl: 'https://diagrams.example.com' };
+  let chain = 'direction: right\n';
+  for (let i = 0; i < 5; i++) chain += `n${i}: Step ${i}\n`;
+  for (let i = 0; i < 4; i++) chain += `n${i} -> n${i + 1}\n`;
+  const checked = textOf(await callScribexTool('diagram_check', { source: chain }, ctx));
+  expect(checked).toContain('~ n0 [role=compute]');
+  expect(checked).toContain('~ n1 [role=compute]');
+  expect(checked).toContain('~ n2 [role=compute]');
+  expect(checked).toContain('# and 2 more');
+  expect(checked).toMatch(/^direction: down$/m);
+  const patch = suggestedPatch(checked);
+  const doc = parse(chain).doc;
+  const parsed = parseOps(patch, 'patch', doc);
+  expect(parsed.diagnostics.filter(d => d.severity === 'error')).toEqual([]);
+  const next = clone(doc);
+  expect(apply(next, parsed.ops)).toEqual([]);
+  const made = textOf(await callScribexTool('diagram_create', { source: chain }, ctx));
+  const id = /id: (\S+)/.exec(made)![1];
+  const after = textOf(await callScribexTool('diagram_patch', { id, patch }, ctx));
+  expect(after).not.toMatch(/no role/);
+  expect(after).not.toMatch(/very wide|very tall/);
+
+  // A tall chain is already on the better axis. Do not suggest the flip that makes it wider.
+  let tall = 'direction: down\n';
+  for (let i = 0; i < 12; i++) tall += `n${i}: Step ${i} [api]\n`;
+  for (let i = 0; i < 11; i++) tall += `n${i} -> n${i + 1}\n`;
+  const tallReport = textOf(await callScribexTool('diagram_check', { source: tall }, ctx));
+  expect(tallReport).toMatch(/very tall/);
+  expect(tallReport).not.toMatch(/^direction: /m);
+
+  // Direction cannot help an over-wide word. The patch splits it so the title wraps.
+  const word = 'A'.repeat(80);
+  const wide = `direction: down\na: ${word}\nb: ${'B'.repeat(80)}\na -> b\n`;
+  const wideReport = textOf(await callScribexTool('diagram_check', { source: wide }, ctx));
+  const beforeAspect = Number(/aspect ([\d.]+)/.exec(wideReport)![1]);
+  expect(beforeAspect).toBeGreaterThan(4);
+  expect(wideReport).not.toMatch(/^direction: /m);
+  const wrap = suggestedPatch(wideReport);
+  expect(wrap).toMatch(/\|/);
+  const wdoc = parse(wide).doc;
+  const wparsed = parseOps(wrap, 'patch', wdoc);
+  expect(wparsed.diagnostics.filter(d => d.severity === 'error')).toEqual([]);
+  const wnext = clone(wdoc);
+  expect(apply(wnext, wparsed.ops)).toEqual([]);
+  const widened = textOf(await callScribexTool('diagram_create', { source: wide }, ctx));
+  const wid = /id: (\S+)/.exec(widened)![1];
+  const wrapped = textOf(await callScribexTool('diagram_patch', { id: wid, patch: wrap }, ctx));
+  expect(wrapped).not.toMatch(/very wide|very tall/);
+});
+
+it('E-40: create and patch take ttl and say when the view link expires', async () => {
+  const tools = scribexTools();
+  const create = tools.find(t => t.name === 'diagram_create')!;
+  const patchTool = tools.find(t => t.name === 'diagram_patch')!;
+  expect(create.inputSchema.properties.ttl).toEqual({ type: 'number' });
+  expect(patchTool.inputSchema.properties.ttl).toEqual({ type: 'number' });
+  expect(create.description).toMatch(/expires in 1 hour unless ttl is set/);
+  expect(create.description).toMatch(/diagram_share issues a permanent link/);
+  expect(patchTool.description).toMatch(/expires in 1 hour unless ttl is set/);
+  expect(create.description).toMatch(/diagram_create and diagram_patch view links expire in 1 hour/);
+
+  const ctx = { diagrams: memoryNamespace(), user: 'alice', baseUrl: 'https://diagrams.example.com' };
+  const made = textOf(await callScribexTool('diagram_create', { source: 'a: A\nb: B\na -> b' }, ctx));
+  expect(made).toMatch(/expires: \S+ \(1 hour\)\. For a permanent link, or a longer one \(up to 30 days\), call diagram_share\./);
+  const id = /id: (\S+)/.exec(made)![1];
+  const exp = Number(/exp=(\d+)/.exec(made)![1]);
+  const now = Math.floor(Date.now() / 1000);
+  expect(exp).toBeGreaterThan(now + 3500);
+  expect(exp).toBeLessThan(now + 3700);
+
+  const two = textOf(await callScribexTool('diagram_patch', { id, patch: '+ c: C\n+ b -> c', ttl: 7200 }, ctx));
+  expect(two).toMatch(/\(2 hours\)\. For a permanent link, or a longer one \(up to 30 days\), call diagram_share\./);
+  const capped = textOf(await callScribexTool('diagram_create', { source: 'x -> y', ttl: 40 * 86400 }, ctx));
+  expect(capped).toMatch(/\(30 days\)/);
+  const capExp = Number(/exp=(\d+)/.exec(capped)![1]);
+  expect(capExp).toBeGreaterThan(now + 29 * 86400);
+  expect(capExp).toBeLessThan(now + 30 * 86400 + 5);
+
+  for (const ttl of [0, -5]) {
+    expect((await callScribexTool('diagram_create', { source: 'a -> b', ttl }, ctx)).isError, String(ttl)).toBe(true);
+    expect((await callScribexTool('diagram_patch', { id, patch: '+ d: D', ttl }, ctx)).isError, String(ttl)).toBe(true);
+  }
+});
+
+it('E-41: initialize echoes a supported protocol version and serves icons, including the toolkit default', async () => {
+  const ctx = { diagrams: memoryNamespace(), user: 'alice', baseUrl: 'https://diagrams.example.com' };
+  const icons = ['https://scribex.dev/icon-512.png', 'https://scribex.dev/icon.svg'];
+  const init = (protocolVersion: string) => ({ jsonrpc: '2.0' as const, id: 1, method: 'initialize', params: { protocolVersion, capabilities: {}, clientInfo: { name: 't', version: '1' } } });
+  for (const version of ['2025-11-25', '2025-06-18', '2025-03-26']) {
+    const res = await scribexRpc(init(version), ctx) as { result: { protocolVersion: string; capabilities: { tools: object }; serverInfo: { icons: { src: string; mimeType?: string }[]; websiteUrl: string }; instructions: string } };
+    expect(res.result.protocolVersion, version).toBe(version);
+    expect(res.result.serverInfo.icons.map(i => i.src)).toEqual(icons);
+    expect(res.result.serverInfo.icons[0].mimeType).toBe('image/png');
+    expect(res.result.serverInfo.icons[1].mimeType).toBe('image/svg+xml');
+    expect(res.result.serverInfo.websiteUrl).toBe('https://scribex.dev');
+    expect(res.result.capabilities).toEqual({ tools: {} });
+    expect(res.result.instructions).toContain('diagram_patch');
+  }
+  const unknown = await scribexRpc(init('1999-01-01'), ctx) as { result: { protocolVersion: string; serverInfo: { icons: { src: string }[] } } };
+  expect(unknown.result.protocolVersion).toBe('2025-11-25');
+  expect(unknown.result.serverInfo.icons.map(i => i.src)).toEqual(icons);
+  const omitted = await scribexRpc({ jsonrpc: '2.0', id: 1, method: 'initialize' }, ctx) as { result: { protocolVersion: string } };
+  expect(omitted.result.protocolVersion).toBe('2025-11-25');
+
+  const custom = await scribexRpc(init('2025-11-25'), ctx, { name: 'mine', version: '9', icons: [{ src: 'https://example.com/logo.png', mimeType: 'image/png' }] }) as { result: { serverInfo: { name: string; version: string; icons: { src: string }[]; websiteUrl: string } } };
+  expect(custom.result.serverInfo.name).toBe('mine');
+  expect(custom.result.serverInfo.version).toBe('9');
+  expect(custom.result.serverInfo.icons).toEqual([{ src: 'https://example.com/logo.png', mimeType: 'image/png' }]);
+  expect(custom.result.serverInfo.websiteUrl).toBe('https://scribex.dev');
+  const kept = await scribexRpc(init('2025-06-18'), ctx, { name: 'mine', version: '9' }) as { result: { protocolVersion: string; serverInfo: { icons: { src: string }[] } } };
+  expect(kept.result.protocolVersion).toBe('2025-06-18');
+  expect(kept.result.serverInfo.icons.map(i => i.src)).toEqual(icons);
+
+  const env = { DIAGRAMS: memoryNamespace() };
+  const scribex = createScribex<typeof env>({ diagrams: e => e.DIAGRAMS });
+  const post = (body: unknown) => scribex.fetch(new Request('http://localhost:8787/mcp', { method: 'POST', body: JSON.stringify(body) }), env);
+  const opened = await (await post({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 't', version: '1' } } }))!.json() as { result: { protocolVersion: string; serverInfo: { icons: { src: string }[] }; capabilities: { tools: object } } };
+  expect(opened.result.protocolVersion).toBe('2025-11-25');
+  expect(opened.result.serverInfo.icons.map(i => i.src)).toEqual(icons);
+  expect(opened.result.capabilities).toEqual({ tools: {} });
+  const listed = await (await post({ jsonrpc: '2.0', id: 2, method: 'tools/list' }))!.json() as { result: { tools: { name: string; inputSchema: { properties: Record<string, unknown> } }[] } };
+  expect(listed.result.tools.map(t => t.name)).toContain('diagram_check');
+  expect(listed.result.tools.find(t => t.name === 'diagram_create')!.inputSchema.properties.ttl).toEqual({ type: 'number' });
+  const called = await (await post({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'diagram_check', arguments: { source: 'a -> b' } } }))!.json() as { result: { content: { text: string }[] } };
+  expect(called.result.content[0].text).toMatch(/^quality /);
 });

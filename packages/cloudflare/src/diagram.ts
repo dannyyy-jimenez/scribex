@@ -5,7 +5,7 @@ import {
   HLC, apply, clone, commit, diffText, emptyDoc, parseOps, print, replay, versionOf,
   type Commit, type Doc, type Op,
 } from '@scribex/core';
-import { caption, diagnose, layout, membershipOf, quality, readingHints, type Scene } from '@scribex/layout';
+import { aspectFix, caption, diagnose, layout, membershipOf, quality, readingHints, type Scene } from '@scribex/layout';
 import { headingHeight, renderSvg } from '@scribex/render-svg';
 import { toExcalidraw } from '@scribex/excalidraw';
 import { readDiagram, queryDiagram } from './read.ts';
@@ -47,9 +47,11 @@ export function report(doc: Doc, scene: Scene): string {
   if (q.labelOverlaps) issues.push(`${q.labelOverlaps} label overlaps`);
   if (q.groupViolations) issues.push(`${q.groupViolations} group overlaps`);
   if (q.crossings > q.edges / 4) issues.push(`${q.crossings} crossings: consider direction: right, or splitting the diagram`);
-  if (q.aspect > 4) issues.push(`aspect ${q.aspect}: very ${scene.width > scene.height ? 'wide' : 'tall'}; try direction: ${scene.width > scene.height ? 'down' : 'right'}`);
+  const aspect = aspectFix(doc, scene, d => layout(d));
+  if (aspect) issues.push(aspect);
   const height = scene.height + headingHeight(scene);
-  return `quality ${q.score}/100 · ${q.nodes} nodes · ${q.edges} edges · ${q.crossings} crossings · ${scene.width}×${height}px${issues.length ? '\nissues: ' + issues.join('; ') : ''}`;
+  const sep = issues.some(h => h.includes('\n')) ? '\n' : '; ';
+  return `quality ${q.score}/100 · ${q.nodes} nodes · ${q.edges} edges · ${q.crossings} crossings · ${scene.width}×${height}px${issues.length ? '\nissues: ' + issues.join(sep) : ''}`;
 }
 
 /**
