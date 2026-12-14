@@ -4,7 +4,8 @@ The `<scribex-diagram>` element: live, animated, accessible [Scribex](https://sc
 No framework and no dependencies.
 
 ```sh
-npm install scribex-web
+bun add scribex-web
+# or: npm install scribex-web
 ```
 
 ```html

@@ -56,7 +56,7 @@ async function emit(scene: Scene, out: string | undefined, flags: Record<string,
   const svg = renderSvg(scene, { theme });
   if (out?.endsWith('.png')) {
     let Resvg: typeof import('@resvg/resvg-js').Resvg;
-    try { ({ Resvg } = await import('@resvg/resvg-js')); } catch { die('PNG output needs @resvg/resvg-js: npm install @resvg/resvg-js'); throw 0; }
+    try { ({ Resvg } = await import('@resvg/resvg-js')); } catch { die('PNG output needs @resvg/resvg-js: bun add @resvg/resvg-js (or npm install @resvg/resvg-js)'); throw 0; }
     const scale = Number(flags.scale ?? 2);
     const png = new Resvg(svg, {
       fitTo: { mode: 'zoom', value: scale },
