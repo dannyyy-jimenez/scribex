@@ -5,7 +5,7 @@ export const DSL_PRIMER = `Scribex syntax (one statement per line):
   api: API Gateway | auth, rate limits [api]   # id: Title | description [shape role]
   db: Postgres [db]           # db/database=cylinder (storage role by default)
   # shapes: box round pill cylinder diamond circle hexagon note text
-  # roles: external infra compute storage api error (semantic colour; e.g. [pill compute])
+  # roles: external infra compute storage api error (semantic colour; e.g. [pill compute]); no custom colours
   api -> db: reads            # edge with label;  -.-> dashed, ==> thick, <-> both, -- none
   api -> cache, queue         # fan-out;  a -> b -> c chains
   group backend: Backend [compute] {   # dashed boundary, nestable

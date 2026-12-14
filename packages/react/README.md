@@ -3,7 +3,8 @@
 React and Next.js components for [Scribex](https://scribex.dev) diagrams: live embeds and version replay.
 
 ```sh
-npm install scribex-react
+bun add scribex-react
+# or: npm install scribex-react
 ```
 
 ```tsx

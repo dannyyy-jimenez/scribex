@@ -1,5 +1,6 @@
 export * from './types.ts';
 export { parse, parseDoc, parseOps, unquote, type Mode, type ParseResult } from './parse.ts';
+export { nearestRole, type ColourRole } from './colour.ts';
 export { apply, clone } from './apply.ts';
 export { print, printPatch, quote, arrowToken } from './print.ts';
 export { diff, diffText, patchText, patchDoc, versionOf, type PatchResult } from './diff.ts';

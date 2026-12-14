@@ -90,7 +90,8 @@ export function nodeInner(n: SceneNode, theme = THEMES.light): string {
   const heat = n.heat;
   const shade = heat === undefined ? '' : [237, 245, 255].map((v, i) =>
     Math.round(v + ([22, 76, 138][i] - v) * Math.max(0, Math.min(1, heat))).toString(16).padStart(2, '0')).join('');
-  const attr = (shade ? ` style="fill:#${shade}"` : '') + (st?.fill ? ` fill="${esc(st.fill)}"` : '') + (st?.stroke ? ` stroke="${esc(st.stroke)}"` : '') +
+  // colour always comes from the role class: Scribex colours by meaning (custom colours become roles when parsed)
+  const attr = (shade ? ` style="fill:#${shade}"` : '') +
     (st?.dashed ? ' stroke-dasharray="5 4"' : '') + (st?.width ? ` stroke-width="${esc(st.width)}"` : '');
   const hl = st?.highlight ? ' hl' : '';
   const cls = n.shape === 'text' ? 'n x' : st?.pin && !st.role ? `n st${hl}` : `n r-${roleOf(st, n.shape)}${st?.activation ? ' ac' : ''}${hl}`;
@@ -156,11 +157,10 @@ export function nodeInner(n: SceneNode, theme = THEMES.light): string {
   if (hl && n.shape !== 'diamond' && n.shape !== 'circle' && n.shape !== 'text')
     shape = `<rect class="halo r-${roleOf(st, n.shape)}" x="-4.5" y="-4.5" width="${w + 9}" height="${h + 9}" rx="${n.shape === 'pill' ? n1(h / 2 + 4) : 11}" style="fill:none"/>` + shape;
   const ink = heat === undefined ? '' : ` style="fill:${heat > 0.57 ? '#fff' : '#101827'}"`;
-  const tAttr = ink || (st?.color ? ` fill="${esc(st.color)}"` : '');
   const sub = n.sub ?? [];
   const block = n.lines.length * LH + (sub.length ? SGAP + sub.length * SLH : 0);
   const top = cy - block / 2;
-  let text = textLines(n.lines, w / 2, top + (n.lines.length * LH) / 2, st?.pin ? 't nt' : 't', LH, FS, tAttr);
+  let text = textLines(n.lines, w / 2, top + (n.lines.length * LH) / 2, st?.pin ? 't nt' : 't', LH, FS, ink);
   if (sub.length) text += textLines(sub, w / 2, top + n.lines.length * LH + SGAP + (sub.length * SLH) / 2, 's', SLH, SFS, ink);
   return shape + text;
 }
@@ -189,11 +189,11 @@ export function edgePath(p: number[], trimStart: number, trimEnd: number, r = 6)
   return d;
 }
 
-function arrowHead(tx: number, ty: number, fx: number, fy: number, fill: string, cls = 'a'): string {
+function arrowHead(tx: number, ty: number, fx: number, fy: number, cls = 'a'): string {
   const dx = tx - fx, dy = ty - fy, len = Math.hypot(dx, dy) || 1;
   const ux = dx / len, uy = dy / len, L = 8, W = 3.5;
   const bx = tx - ux * L, by = ty - uy * L;
-  return `<path class="${cls}"${fill} d="M${n1(tx)} ${n1(ty)}L${n1(bx - uy * W)} ${n1(by + ux * W)}L${n1(bx + uy * W)} ${n1(by - ux * W)}Z"/>`;
+  return `<path class="${cls}" d="M${n1(tx)} ${n1(ty)}L${n1(bx - uy * W)} ${n1(by + ux * W)}L${n1(bx + uy * W)} ${n1(by - ux * W)}Z"/>`;
 }
 
 export function edgeInner(e: SceneEdge): string {
@@ -210,13 +210,10 @@ export function edgeInner(e: SceneEdge): string {
   if (e.style?.lifeline) return `<path class="e ll" d="M${n1(p[0])} ${n1(p[1])}V${n1(p[p.length - 1])}"/>`;
   const hl = e.style?.highlight ? ' hl' : '';
   const cls = 'e' + rc + (e.line === 'dashed' || role === 'error' ? ' d' : e.line === 'thick' ? ' h' : '') + hl;
-  const stroke = e.style?.color ?? e.style?.stroke;
-  const sAttr = stroke ? ` stroke="${esc(stroke)}"` : '';
-  const fAttr = stroke ? ` fill="${esc(stroke)}"` : '';
-  let s = `<path class="${cls}"${sAttr} d="${edgePath(p, start ? 6 : 0, end ? 6 : 0)}"/>`;
+  let s = `<path class="${cls}" d="${edgePath(p, start ? 6 : 0, end ? 6 : 0)}"/>`;
   const k = p.length;
-  if (end) s += arrowHead(p[k - 2], p[k - 1], p[k - 4], p[k - 3], fAttr, 'a' + rc + hl);
-  if (start) s += arrowHead(p[0], p[1], p[2], p[3], fAttr, 'a' + rc + hl);
+  if (end) s += arrowHead(p[k - 2], p[k - 1], p[k - 4], p[k - 3], 'a' + rc + hl);
+  if (start) s += arrowHead(p[0], p[1], p[2], p[3], 'a' + rc + hl);
   return s;
 }
 
@@ -248,8 +245,7 @@ export function groupInner(g: SceneGroup): string {
   if (g.style?.frame) return frameInner(g);
   const role = roleOf(g.style);
   const hl = g.style?.highlight ? ' hl' : '';
-  const f = g.style?.fill ? ` fill="${esc(g.style.fill)}"` : '';
-  return `<rect class="g r-${role}${hl}"${f} x="${g.x}" y="${g.y}" width="${g.w}" height="${g.h}" rx="12"/>` +
+  return `<rect class="g r-${role}${hl}" x="${g.x}" y="${g.y}" width="${g.w}" height="${g.h}" rx="12"/>` +
     `<text class="gt r-${role}" x="${n1(g.x + 14)}" y="${n1(g.y + 19)}">${esc(g.label)}</text>`;
 }
 

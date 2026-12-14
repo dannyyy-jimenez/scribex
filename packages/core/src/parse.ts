@@ -4,6 +4,7 @@ import {
 } from './types.ts';
 import { apply } from './apply.ts';
 import { closest, slug } from './util.ts';
+import { nearestRole } from './colour.ts';
 
 export type Mode = 'doc' | 'patch';
 export interface ParseResult {
@@ -17,11 +18,49 @@ const ID_RE = /^[A-Za-z0-9_][\w.-]*$/;
 const ARROW_RE = /<?(?:={2,}|-\.+-|-{2,}|\.{2,}|-)>?/y;
 const RAW_EDGE_ID = /^([\w.-]+)->([\w.-]+)(#\d+)?$/;
 const FLAGS = new Set(['dashed', 'dotted', 'thick', 'solid', 'bold', 'highlight']);
-const STYLE_KEYS = new Set(['value', 'column', 'x', 'y', 'fill', 'stroke', 'color', 'width', 'opacity', 'parent', 'group', 'role', 'pin', 'side', 'after', 'in', 'frame']);
+const STYLE_KEYS = new Set(['value', 'column', 'x', 'y', 'width', 'opacity', 'parent', 'group', 'role', 'pin', 'side', 'after', 'in', 'frame']);
 const FRAME_KINDS = new Set(['loop', 'alt', 'opt', 'par', 'critical', 'break']);
 const NOTE_SIDES: Record<string, string | undefined> = { on: undefined, over: 'over', 'left of': 'left', 'right of': 'right', above: 'top', below: 'bottom' };
 const NOTE_RE = /^note\s+(?:([A-Za-z0-9_][\w.-]*)\s+)?(on|over|left of|right of|above|below)\s+([^:]+):(.*)$/i;
-const IGNORED_MERMAID = /^(classDef|class|style|linkStyle|click|accTitle|accDescr)\b/;
+const IGNORED_MERMAID = /^(linkStyle|click|accTitle|accDescr)\b/;
+
+/** colour attributes: Scribex colours by meaning, so these become the nearest role (see colour.ts) */
+const COLOUR_KEYS = new Set(['fill', 'stroke', 'color', 'colour', 'background']);
+const ROLES_HINT = 'colour comes from the role: external, infra, compute, storage, api or error';
+
+/**
+ * Resolve requested colours ([fill=…], Mermaid fill:…) against a style: the first one that is a colour becomes the
+ * role, unless the style already names a role. Warns either way, so nobody expects their exact colour.
+ */
+function colourToRole(asked: [string, string][], style: Record<string, string | null>, warn: (m: string, h?: string) => void) {
+  const colours: [string, string][] = [];
+  for (const [k, v] of asked) {
+    if (nearestRole(v)) colours.push([k, v]);
+    else warn(`'${k}=${v}' ignored: not a colour`, ROLES_HINT);
+  }
+  if (!colours.length) return;
+  const list = colours.map(([k, v]) => `${k}=${v}`).join(', ');
+  if (style.role) return warn(`'${list}' ignored: the role (${style.role}) sets the colour`, ROLES_HINT);
+  const role = nearestRole(colours[0][1])!;
+  style.role = role;
+  warn(`'${list}' read as role ${role}: Scribex colours by meaning, not by value`, `write [${role}] instead; ${ROLES_HINT}`);
+}
+
+/** Mermaid CSS (`fill:#f00,stroke:#333,stroke-width:2px`) as node style: colours become a role (colourToRole) */
+function mermaidStyle(css: string, warn: (m: string, h?: string) => void): Record<string, string> {
+  const style: Record<string, string | null> = {}, asked: [string, string][] = [];
+  for (const decl of css.split(/[,;]/)) {
+    const i = decl.indexOf(':');
+    if (i < 0) continue;
+    const k = decl.slice(0, i).trim().toLowerCase(), v = decl.slice(i + 1).trim();
+    if (COLOUR_KEYS.has(k)) asked.push([k, v]);
+    else if (k === 'stroke-dasharray' && v && v !== 'none' && v !== '0') style.dashed = 'true';
+  }
+  // fill says the most about meaning; stroke and text colour are fallbacks
+  asked.sort((a, b) => ['fill', 'background', 'stroke', 'color', 'colour'].indexOf(a[0]) - ['fill', 'background', 'stroke', 'color', 'colour'].indexOf(b[0]));
+  colourToRole(asked, style, warn);
+  return style as Record<string, string>;
+}
 
 interface ArrowTok { line: Line; arrow: Arrow; reverse: boolean; label?: string }
 interface Endpoint { id: string; label?: string; shape?: Shape; explicit: boolean }
@@ -205,6 +244,8 @@ export function parseOps(text: string, mode: Mode = 'doc', known?: Doc): ParseRe
   };
   let base: string | undefined;
   const lines = text.split(/\r?\n/);
+  /** Mermaid classDef name -> style */
+  const classDefs = new Map<string, Record<string, string>>();
 
   for (let ln = 0; ln < lines.length; ln++) {
     const lineNo = ln + 1;
@@ -217,6 +258,19 @@ export function parseOps(text: string, mode: Mode = 'doc', known?: Doc): ParseRe
     if (s.startsWith('@base')) { base = s.slice(5).trim(); continue; }
     const mh = /^(graph|flowchart)\b\s*(\w+)?\s*;?$/i.exec(s);
     if (mh) { if (mh[2]) setDirection(mh[2], ops, err); continue; }
+    // Mermaid styling (style ID css / classDef NAME css / class ID1,ID2 NAME): colours become the nearest role
+    const warn = (message: string, hint?: string) => err(message, hint, 'warning');
+    const mst = /^style\s+([\w-]+)\s+(.+?);?$/.exec(s);
+    if (mst) { const style = mermaidStyle(mst[2], warn); if (Object.keys(style).length) ops.push({ op: 'put_node', id: mst[1], style }); continue; }
+    const mcd = /^classDef\s+([\w-]+(?:\s*,\s*[\w-]+)*)\s+(.+?);?$/.exec(s);
+    if (mcd) { const style = mermaidStyle(mcd[2], warn); for (const n of mcd[1].split(',')) classDefs.set(n.trim(), style); continue; }
+    const mcl = /^class\s+([\w-]+(?:\s*,\s*[\w-]+)*)\s+([\w-]+);?$/.exec(s);
+    if (mcl) {
+      const style = classDefs.get(mcl[2]);
+      if (!style) { warn(`unknown class '${mcl[2]}'`, 'define it first with classDef'); continue; }
+      if (Object.keys(style).length) for (const id of mcl[1].split(',')) ops.push({ op: 'put_node', id: id.trim(), style: { ...style } });
+      continue;
+    }
     if (IGNORED_MERMAID.test(s)) { err(`ignored unsupported statement '${s.split(/\s/)[0]}'`, undefined, 'warning'); continue; }
     // --- sequence frames: loop/alt/opt/par/critical/break { ... } else|and ... { ... } ---
     const mcont = /^\}?\s*(else|and)\b\s*(.*?)\s*\{?$/i.exec(s);
@@ -278,9 +332,11 @@ export function parseOps(text: string, mode: Mode = 'doc', known?: Doc): ParseRe
       const op: Extract<Op, { op: 'put_group' }> = { op: 'put_group', id };
       if (label !== undefined) op.label = label;
       if (stack.length) op.parent = stack[stack.length - 1];
+      const asked: [string, string][] = [];
       if (attrs) for (const a of splitTop(attrs, ',').flatMap(x => (x.includes('=') ? [x] : x.trim().split(/\s+/).filter(Boolean)))) {
         const [k, v] = a.split('=').map(x => x.trim());
         if (k === 'parent') op.parent = v || null;
+        else if (COLOUR_KEYS.has(k) && v !== undefined) { if (v === '') (op.style ??= {})[k] = null; else asked.push([k, v]); }
         else if (v === '' && STYLE_KEYS.has(k)) (op.style ??= {})[k] = null;
         else if (k === 'frame' && v) { (op.style ??= {}).frame = v; frames.add(id); }
         else if (v === undefined && ROLE_ALIASES[k.toLowerCase()]) (op.style ??= {}).role = ROLE_ALIASES[k.toLowerCase()];
@@ -290,6 +346,7 @@ export function parseOps(text: string, mode: Mode = 'doc', known?: Doc): ParseRe
         else if (k === 'role' && v && !ROLE_ALIASES[v.toLowerCase()]) err(`unknown role '${v}'`, `use one of: external, infra, compute, storage, api, error`);
         else (op.style ??= {})[k] = k === 'role' && v ? ROLE_ALIASES[v.toLowerCase()] : v || null;
       }
+      if (asked.length) colourToRole(asked, (op.style ??= {}), (m, h) => err(m, h, 'warning'));
       ops.push(op);
       if (block) stack.push(id);
       continue;
@@ -434,11 +491,12 @@ function setDirection(v: string, ops: Op[], err: (m: string, h?: string) => void
 function applyAttrs(
   attrs: string,
   op: Extract<Op, { op: 'put_node' | 'put_edge' }>,
-  err: (m: string, h?: string) => void,
+  err: (m: string, h?: string, severity?: Diagnostic['severity']) => void,
   kind: 'node' | 'edge',
 ) {
   // bare words may also be space-separated: [pill compute] == [pill, compute]
   const parts = splitTop(attrs, ',').flatMap(a => (a.includes('=') ? [a] : a.trim().split(/\s+/).filter(Boolean)));
+  const asked: [string, string][] = [];
   for (const a of parts) {
     const eq = a.indexOf('=');
     if (eq >= 0) {
@@ -450,6 +508,8 @@ function applyAttrs(
         (op.style ??= {}).role = v ? ROLE_ALIASES[v.toLowerCase()] : null;
         continue;
       }
+      // `~ a [fill=]` clears a colour stored before colours became roles
+      if (COLOUR_KEYS.has(k)) { if (v === '') (op.style ??= {})[k] = null; else asked.push([k, v]); continue; }
       if (!STYLE_KEYS.has(k)) err(`unknown attribute '${k}'`, closest(k, STYLE_KEYS) ? `did you mean '${closest(k, STYLE_KEYS)}'?` : undefined);
       (op.style ??= {})[k] = v === '' ? null : v;
       continue;
@@ -465,6 +525,7 @@ function applyAttrs(
     const c = closest(w, options);
     err(`unknown ${kind === 'node' ? 'shape or flag' : 'flag'} '${w}'`, c ? `did you mean '${c}'?` : undefined);
   }
+  if (asked.length) colourToRole(asked, (op.style ??= {}), (m, h) => err(m, h, 'warning'));
 }
 
 function setShape(v: string, op: Extract<Op, { op: 'put_node' }>, err: (m: string, h?: string) => void) {
