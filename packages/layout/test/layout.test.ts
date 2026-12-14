@@ -194,3 +194,24 @@ describe('notes, frames, highlight and focus', () => {
     expect(s.groups.find(g => g.id === 'g')!.style?.highlight).toBe('true');
   });
 });
+
+it('keeps a message label off the lifeline of a participant the message skips', () => {
+  const scene = layout(parse('type: sequence\na: Browser\nb: Upload API\nc: File store\na -> b: Request URL\na -> c: Upload bytes').doc);
+  const mid = scene.nodes.find(n => n.id === 'b')!, skip = scene.edges.find(e => e.label?.lines[0] === 'Upload bytes')!;
+  const x = mid.x + mid.w / 2, l = skip.label!;
+  expect(x < l.x || x > l.x + l.w).toBe(true);
+});
+
+it('draws pinned notes quieter than components, with the metrics layout measured', async () => {
+  const { NOTE: drawn, renderSvg } = await import('@scribex/render-svg');
+  const { NOTE: measured } = await import('../src/measure.ts');
+  expect(drawn).toEqual(measured);
+  const scene = layout(parse('a: API\nb: DB\na -> b\nnote on a: 600 req/min per key; 429 above').doc);
+  const note = scene.nodes.find(n => n.shape === 'note')!, api = scene.nodes.find(n => n.id === 'a')!;
+  const gap = Math.min(Math.abs(note.x - (api.x + api.w)), Math.abs(api.x - (note.x + note.w)), Math.abs(note.y - (api.y + api.h)), Math.abs(api.y - (note.y + note.h)));
+  expect(gap).toBeLessThanOrEqual(16);
+  expect(note.h).toBeLessThan(api.h);
+  const svg = renderSvg(scene);
+  expect(svg).toContain('class="sta sn"');
+  expect(svg).not.toContain('stroke-dasharray:2 3');
+});

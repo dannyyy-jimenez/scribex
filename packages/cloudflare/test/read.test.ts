@@ -11,9 +11,9 @@ it('reads outline by default, or full source and neighborhoods on request', () =
   expect(TOOLS.find(t => t.name === 'diagram_read')!.inputSchema.properties.view.enum).toEqual(['outline', 'full', 'neighborhood']);
 });
 
-it('advertises only engine tools', () => {
+it('advertises the engine tools and the intent planner', () => {
   expect(TOOLS.map(t => t.name).sort()).toEqual(
-    ['diagram_at', 'diagram_check', 'diagram_create', 'diagram_history', 'diagram_patch', 'diagram_query', 'diagram_read', 'diagram_share']);
+    ['diagram_at', 'diagram_check', 'diagram_create', 'diagram_history', 'diagram_patch', 'diagram_plan', 'diagram_query', 'diagram_read', 'diagram_share']);
 });
 
 it('answers structural queries with a version and validates arguments', () => {

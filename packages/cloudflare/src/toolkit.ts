@@ -7,7 +7,7 @@
 //   registerScribexTools(): the same tools added to an MCP server you already run (@modelcontextprotocol/sdk McpServer,
 //                    including Cloudflare's McpAgent)
 //   scribexTools() / callScribexTool() / scribexRpc(): the pieces, for any other MCP framework
-import { parse } from '@scribex/core';
+import { parse, planIntent, planSource, planText, PlanError } from '@scribex/core';
 import { diagnose, layout } from '@scribex/layout';
 import { renderSvg } from '@scribex/render-svg';
 import { report, same, secret, type Share, type ViewQuery } from './diagram.ts';
@@ -86,7 +86,7 @@ function appliedNote(sent: string, applied: string): string {
   return norm(sent) === norm(applied) ? ' as sent' : '\n' + applied;
 }
 
-const renamed = (s: string, prefix: string) => prefix ? s.replace(/\bdiagram_(check|create|patch|read|query|history|at|share)\b/g, `${prefix}diagram_$1`) : s;
+const renamed = (s: string, prefix: string) => prefix ? s.replace(/\bdiagram_(check|create|patch|read|query|history|at|share|plan)\b/g, `${prefix}diagram_$1`) : s;
 
 export interface ToolDef { name: string; description: string; inputSchema: { type: 'object'; properties: Record<string, Json>; required?: readonly string[] } }
 
@@ -196,6 +196,33 @@ export async function callScribexTool(name: string, a: Json, ctx: ToolContext): 
         if ('error' in r) return out(r.error, true);
         return out(`version: ${r.version}\n${r.source}\n# diff to current:\n${r.diffToHead}`);
       }
+      case 'diagram_plan': {
+        const ids = stringList(a.ids, 'ids') ?? [], sources = stringList(a.sources, 'sources') ?? [];
+        const done = stringList(a.done, 'done') ?? [];
+        if (!ids.length && !sources.length) throw new TypeError('pass ids (stored diagrams) or sources: one diagram per task of the intent');
+        if (ids.length + sources.length > 200) throw new TypeError('an intent can have at most 200 diagrams');
+        const items: { doc: ReturnType<typeof parse>['doc']; ref?: string }[] = [], bad: string[] = [];
+        for (const id of new Set(ids)) {
+          const s = await owned(id);
+          if (!s) return missing(id);
+          const r = parse((await s.read('full')).source ?? '');
+          items.push({ doc: r.doc, ref: id });
+        }
+        sources.forEach((src, i) => {
+          const r = parse(src);
+          const errors = r.diagnostics.filter(d => d.severity === 'error');
+          if (errors.length) bad.push(...errors.map(d => `source ${i + 1}: ${diagLine(d)}`));
+          items.push({ doc: r.doc, ref: `source ${i + 1}` });
+        });
+        if (bad.length) return out(bad.join('\n'), true);
+        try {
+          const plan = planIntent(items, done);
+          return out(`${planText(plan)}\n\nplan map (diagram_create this source to share it):\n${planSource(plan)}`);
+        } catch (e) {
+          if (!(e instanceof PlanError)) throw e;
+          return out(`this split is not safe to hand to parallel agents yet (${e.problems.length} problem${e.problems.length === 1 ? '' : 's'}):\n${e.problems.map(p => '- ' + p).join('\n')}`, true);
+        }
+      }
       case 'diagram_share': {
         const s = await owned(a.id);
         if (!s) return missing(a.id);
@@ -213,7 +240,7 @@ export async function callScribexTool(name: string, a: Json, ctx: ToolContext): 
 }
 
 export const PROTOCOL = '2025-06-18';
-const INSTRUCTIONS = 'Diagrams as text with automatic layout. Create once, then edit with small patches (diagram_patch). Use diagram_query for impact, dependencies, routes and loops instead of tracing edges yourself, and diagram_read view=outline for an overview.';
+const INSTRUCTIONS = 'Diagrams as text with automatic layout. Create once, then edit with small patches (diagram_patch). Use diagram_query for impact, dependencies, routes and loops instead of tracing edges yourself, and diagram_read view=outline for an overview. To split work across parallel agents, write one diagram per task under a shared intent: key and check the split with diagram_plan.';
 
 /** what initialize reports; override to name your own server */
 export interface ServerInfo { name: string; title?: string; version: string; websiteUrl?: string; icons?: { src: string; mimeType?: string; sizes?: string[] }[] }

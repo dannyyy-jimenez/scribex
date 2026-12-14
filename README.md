@@ -2,6 +2,10 @@
 
 **[scribex.dev](https://scribex.dev)** · **[Docs](https://scribex.dev/docs)** · *scriba* (writer) + *ex*ecute: written intent that agents can run queries and edits against.
 
+**Built for parallel agents.** Draw an intent once as a spec, split it into one low-level code diagram per task, with
+no cycles between them and a check for each, and `diagram_plan` hands back the waves: every task in a wave can go to its own agent at the same time. A split
+where agents could collide is refused before anyone starts. See [Intents](#intents-work-for-parallel-agents).
+
 **Human in the loop.** A diffing engine for diagrams: agents send small patches against the version they read,
 people see exactly what changed with a stable layout, and any version can be replayed or handed to the next agent by
 id. Semantic DSL in, deterministic orthogonal layout out, the same engine in Cloudflare Workers, the CLI and the
@@ -112,10 +116,79 @@ edges and groups, and `focus: a, b` to fade everything else. Notes are placed in
 ![states](docs/order-states.png)
 ![sequence](docs/login-sequence.png)
 
+### Code diagrams
+
+A sequence diagram can bind each message to code: `ref=M1`, `signature="…"`, `types="…"`, `tests="T1 · …"`,
+`file=src/api/holds.ts`, `change=new|edited|existing`, `method=…` and `vars=…`. Add `consumers: <participant>` for
+who starts the interaction and `goal: …` for the intent. The diagram then draws a *Files, methods and tests* panel
+beside the sequence, one row per message under the same ref, and the step player highlights the row of the
+current message. The parser rejects duplicate refs, absolute paths and a file marked both new and edited.
+See [`examples/inventory-hold.dgm`](examples/inventory-hold.dgm).
+
+![code diagram](docs/inventory-hold.png)
+
+### Intents: work for parallel agents
+
+Scribex aims to put as many agents to work at once as a plan allows. An intent (one goal, a feature or a change across
+several repositories) is a set of diagrams that share a key:
+
+- **The spec**, the high-level design: the one diagram with `intent:` and no `task:`. Mark each message that is work
+  to deliver with `[step=S1]`; unmarked messages are context that already exists.
+- **One plan per task**, the low-level design: a code diagram (signatures, files, methods, tests) that starts with
+
+```
+intent: CHK-42               # the key every diagram of the intent shares
+task: receipt                # this task's key
+covers: S5, S6               # the spec steps this task delivers
+needs: promo, gift           # tasks that must be delivered first (none: start now)
+repo: api                    # optional, when the intent spans repositories
+owns: test/receipt.test.ts   # files and folders (ending in /) only this task changes
+check: pnpm test receipt     # the test that proves this task works on its own
+```
+
+`task`, `covers`, `needs`, `repo`, `owns` and `check` are read as settings only after `intent:`, so a flowchart with a
+`check: Check stock` step is unaffected. Files bound with `change=new` or `edited` count as owned and files bound with
+`change=existing` as read.
+
+`diagram_plan` (MCP), `scribex plan` (CLI) and `planIntent()` (`@scribex/core`) accept the intent only when each task
+can go to its own agent and the tasks add up to the spec:
+
+- no cycle of `needs` (the loop is named), no unknown need, one intent key, unique task keys;
+- a `check:` on every task, so each one is testable on its own;
+- no file or folder that two tasks could change at the same time (the same path in another `repo:` is another file);
+- no file a task reads while another task changes it, unless it `needs:` that task, so a dependency the diagrams show
+  but `needs:` leaves out is caught;
+- no call into a file another task owns to a method that task's design does not define;
+- every spec step covered by exactly one task, and no task that covers none.
+
+Every problem is listed at once. Otherwise the plan groups the tasks into waves, lists what is ready given the tasks
+already `done`, gives each task's contract (covers, needs, owned files, reads, check), and draws itself as a Scribex
+diagram. Hand each agent its own task diagram. [`examples/intent`](examples/intent) is a spec and three tasks, two of
+them in the first wave:
+
+```
+$ scribex plan examples/intent
+intent: CHK-42
+3 tasks in 2 waves; up to 2 agents at once
+wave 1: gift, promo
+wave 2: receipt
+ready now: gift, promo
+spec: Discounts at checkout (diagram examples/intent/spec.dgm); 6 steps, each covered by one task
+```
+
+![intent plan](docs/intent-plan.png)
+
+[`examples/ticketsfour`](examples/ticketsfour) is a larger intent across three repositories (a Python API, a Next.js
+site and an Expo app): cancelled events leave Upcoming. Three agents start at once and a fourth follows the API. The
+design is illustrative; its file names are examples, not TicketsFour's source.
+
+The planner checks what the diagrams declare. It cannot see a dependency or a file that no diagram mentions, it does
+not compare signatures beyond method names, and it does not run the checks.
+
 ## Agent workflow (MCP)
 
 Tools: `diagram_create`, `diagram_patch`, `diagram_read` (`outline` | `full` | `neighborhood`), `diagram_query`, `diagram_history`, `diagram_at`,
-`diagram_share`, `diagram_check`. `diagram_query` answers structural questions exactly, so an agent does not have to read a large
+`diagram_share`, `diagram_check`, `diagram_plan` (see [Intents](#intents-work-for-parallel-agents)). `diagram_query` answers structural questions exactly, so an agent does not have to read a large
 diagram and trace edges in its head: `impact` (what breaks if these fail), `depends` (what these rely on), `path` (a shortest
 route, optionally avoiding nodes, or none), `between` and `cycles`. Ids can be groups. The same queries run from the CLI as
 `scribex query file.dgm impact orders_db`. See the [structure benchmark](docs/structure-bench.md). Each write returns the new version, what changed, and a quality report with concrete issues
@@ -223,6 +296,7 @@ pnpm scribex lint examples/platform.dgm                    # diagnostics + quali
 pnpm scribex diff a.dgm b.dgm > change.patch
 pnpm scribex patch a.dgm change.patch
 pnpm scribex query examples/platform.dgm impact pg     # what breaks if pg fails
+pnpm scribex plan examples/intent --done promo -o plan.png   # check an intent's split; waves, ready tasks and a plan map
 pnpm scribex commit log.jsonl change.patch --actor alice
 pnpm scribex replay log.jsonl --frames out/frames          # one SVG per commit, stable layout
 ```

@@ -1,0 +1,22 @@
+intent: cancelled-events
+task: mobile
+repo: mobile
+covers: S7
+owns: src/tickets/__tests__/status.test.ts
+check: npm test -- status
+title: Show cancelled tickets in the app
+goal: My tickets marks a cancelled event's tickets with a badge and the refund note. An older server without status still works.
+type: sequence
+consumers: fan
+
+fan: Fan | iOS or Android [external]
+screen: My tickets | src/tickets/TicketsScreen.tsx [compute]
+hook: useTickets | src/tickets/useTickets.ts [compute]
+api: Events API | GET /me/tickets [api]
+
+fan -> screen: open My tickets [ref=M1, signature="TicketsScreen(): JSX.Element", tests="a cancelled ticket shows the badge and refund note · a scheduled one shows neither", file="src/tickets/TicketsScreen.tsx", change=edited, method="TicketsScreen", vars="tickets"]
+screen -> hook: useTickets() [signature="useTickets(): { tickets: TicketView[]; refresh(): void }", types="TicketView.eventStatus is scheduled when the server omits it.", tests="missing event_status reads as scheduled · a stale refresh never overwrites a newer one", file="src/tickets/useTickets.ts", change=edited, method="useTickets", vars="tickets"]
+hook -> api: GET /me/tickets [file="src/tickets/useTickets.ts", change=edited, method="useTickets", vars="url"]
+api -.-> hook: tickets with event_status [file="src/tickets/useTickets.ts", change=edited, method="toTicketView", vars="eventStatus"]
+hook -.-> screen: tickets [file="src/tickets/useTickets.ts", change=edited, method="useTickets", vars="tickets"]
+screen -.-> fan: Cancelled badge, refund note [signature="CancelledBadge({refund}): JSX.Element", file="src/tickets/CancelledBadge.tsx", change=new, method="CancelledBadge", vars="refund"]

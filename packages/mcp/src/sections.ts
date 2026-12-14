@@ -26,7 +26,7 @@ diagram_at { id, key }
 export function humanLoop() {
   const card = (title: string, body: string, code: string, label: string) =>
     `<div class="hcard"><h3>${title}</h3><p>${body}</p><pre aria-label="${label}">${code.split('\n').map(l => l.startsWith('#') ? `<u class="c">${esc(l)}</u>` : esc(l)).join('\n')}</pre></div>`;
-  return `<section class="block" id="review"><div class="eyebrow">04 / Human in the loop</div>
+  return `<section class="block" id="review"><div class="eyebrow">06 / Human in the loop</div>
 <h2>Agents patch. <em>People watch it change.</em></h2>
 <p class="lead">Every patch is a commit, so a person can follow along live, share a read-only view with the team, and rewind to any version to see what an agent changed and when.</p>
 <div class="hgrid">
@@ -43,7 +43,7 @@ export function interop() {
     ['Excalidraw', 'Share links include a native <code>.excalidraw</code> file with bound arrows and editable labels.'],
     ['SVG and PNG', 'View links serve SVG in light or dark. The CLI writes SVG or PNG at any scale.'],
   ];
-  return `<section class="block" id="interop"><div class="eyebrow">07 / Interop</div>
+  return `<section class="block" id="interop"><div class="eyebrow">09 / Interop</div>
 <h2>Works with <em>what you have</em></h2>
 <div class="igrid">${items.map(([t, d]) => `<div><h3>${t}</h3><p>${d}</p></div>`).join('')}</div>
 <p class="caption">Mermaid export and PNG come from the CLI: <code>bunx --bun scribex render diagram.dgm --mermaid</code> (or <code>npx</code>). Everything else works through the MCP server.</p></section>`;
@@ -77,7 +77,7 @@ const json = `{
 }`;
 
 export function start(icon: (k: 'copy') => string) {
-  return `<section class="block split" id="mcp"><div><div class="eyebrow">09 / Get started</div><h2>Connect <em>MCP</em></h2>
+  return `<section class="block split" id="mcp"><div><div class="eyebrow">11 / Get started</div><h2>Connect <em>MCP</em></h2>
 <p>Scribex runs as a remote MCP server over HTTP. Add it to your client, then ask for a diagram.</p>
 <p>Agents write with <code>diagram_create</code> and <code>diagram_patch</code>, ask with <code>diagram_query</code>, and read a compact outline with <code>diagram_read</code>. <code>diagram_check</code> validates source without saving anything.</p>
 <p id="access"></p></div>

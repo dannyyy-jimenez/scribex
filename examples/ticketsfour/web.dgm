@@ -1,0 +1,22 @@
+intent: cancelled-events
+task: web
+repo: web
+covers: S5
+owns: src/lib/events.test.ts
+check: pnpm test events
+title: Hide cancelled events on the web
+goal: Upcoming leaves cancelled events out and the event page says Cancelled. A server without status still works.
+type: sequence
+consumers: fan
+
+fan: Fan | browser [external]
+page: Upcoming | src/app/events/page.tsx [compute]
+lib: Events client | src/lib/events.ts [compute]
+api: Events API | GET /events [api]
+
+fan -> page: open Upcoming [ref=M1, signature="UpcomingPage(): Promise<JSX.Element>", tests="a cancelled event is not listed · an empty list says No upcoming events", file="src/app/events/page.tsx", change=edited, method="UpcomingPage", vars="events"]
+page -> lib: upcoming() [signature="upcoming(): Promise<EventView[]>", types="EventView.status: 'scheduled' | 'cancelled'. A missing status means scheduled (older server).", tests="missing status reads as scheduled · cancelled is dropped even if the server sends it", file="src/lib/events.ts", change=edited, method="upcoming", vars="res"]
+lib -> api: GET /events?upcoming=1 [file="src/lib/events.ts", change=edited, method="upcoming", vars="url"]
+api -.-> lib: events with status [file="src/lib/events.ts", change=edited, method="toView", vars="status"]
+lib -.-> page: scheduled events only [file="src/lib/events.ts", change=edited, method="upcoming", vars="events"]
+page -.-> fan: list, Cancelled on the event page [signature="EventStatus({status}): JSX.Element | null", file="src/components/EventStatus.tsx", change=new, method="EventStatus", vars="status"]

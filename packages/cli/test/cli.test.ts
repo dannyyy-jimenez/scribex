@@ -89,3 +89,22 @@ describe('CLI flags and mermaid (B-12, B-14)', () => {
     expect(sceneH).toBeGreaterThan(44);
   });
 });
+
+describe('scribex plan', () => {
+  const intent = fileURLToPath(new URL('../../../examples/intent', import.meta.url));
+  it('plans a folder of intent diagrams into waves and writes the map', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'scribex-plan-'));
+    const r = run(['plan', intent, '--done', 'promo', '-o', join(dir, 'map.dgm')]);
+    expect(r.code, r.err).toBe(0);
+    expect(r.out).toContain('3 tasks in 2 waves; up to 2 agents at once\nwave 1: gift, promo\nwave 2: receipt\nready now: gift\ndone: promo');
+    expect(parse(readFileSync(join(dir, 'map.dgm'), 'utf8')).diagnostics).toEqual([]);
+  });
+  it('exits 2 and lists the problems when agents could collide', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'scribex-plan-'));
+    writeFileSync(join(dir, 'a.dgm'), 'intent: E\ntask: a\nneeds: b\ncheck: t\nx: X\n');
+    writeFileSync(join(dir, 'b.dgm'), 'intent: E\ntask: b\nneeds: a\ncheck: t\nx: X\n');
+    const r = run(['plan', dir]);
+    expect(r.code).toBe(2);
+    expect(r.err).toMatch(/not safe to hand to parallel agents yet:\n {2}cycle: (a -> b -> a|b -> a -> b)/);
+  });
+});

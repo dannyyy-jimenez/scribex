@@ -1,0 +1,21 @@
+intent: CHK-42
+title: Discounts at checkout
+goal: A shopper can pay with a promo code and a gift card together, and the receipt shows each one.
+type: sequence
+
+shopper: Shopper | checkout page [external]
+cart: Cart | existing checkout [compute]
+promo: Promo codes | new [compute]
+gift: Gift cards | new [compute]
+orders: Orders | existing [storage]
+receipt: Receipt | new [compute]
+
+shopper -> cart: enter a promo code
+cart -> promo: apply the code to the subtotal [step=S1]
+promo -.-> cart: discount, or none if expired [step=S2]
+shopper -> cart: pay with a gift card
+cart -> gift: redeem up to the amount due [step=S3]
+gift -.-> cart: amount used, balance left [step=S4]
+cart -> orders: place the order
+orders -> receipt: itemise the order [step=S5]
+receipt -.-> shopper: promo and gift card on separate lines [step=S6]

@@ -26,45 +26,45 @@ export const lessons: Lesson[] = [
     id:'pace', name:'Pacing',
     people:[['Checkout','external'],['Orders API','api'],['Stock DB','storage']],
     messages:[[0,1,'Place order'],[1,2,'Reserve stock'],[2,1,'Hold confirmed',true],[1,2,'Commit order'],[2,1,'Order saved',true],[1,0,'201 Created',true]],
-    question:'When can checkout show success?', options:['After the hold','After the save'], correct:1,
-    why:'The hold only reserves stock. The API waits for “Order saved” before returning 201.',
+    question:'Paused at step 3: has Checkout heard anything back yet?', options:['Yes · Hold confirmed','No · nothing yet'], correct:1,
+    why:'“Hold confirmed” goes to the Orders API, not Checkout. Nothing reaches Checkout until “201 Created”, after the order is saved.',
     finding:'Across 56 investigations, dividing lessons into segments improved learning on average and took more time.',
     focus:3, cue:'Segment the operation', action:'Show all messages',
-    tryIt:'The player stops at the stock hold. Hiding later messages lets you reason about what the API knows at this exact moment.',
+    tryIt:'The player stops at step 3 and hides what comes later, so the board shows only what has happened so far. In the full view you have to find that moment yourself.',
     citation:'Rey et al. · 2019',url:'https://doi.org/10.1007/s10648-018-9456-4',
   },
   {
     id:'color', name:'Role color',
-    people:[['Wallet','external'],['Pass API','api'],['Pass DB','storage']],
-    messages:[[0,1,'Request pass'],[1,2,'Look up pass'],[2,1,'Expired',true],[1,0,'Renew pass',true]],
-    question:'Which component reports the expired pass to the API?', options:['Pass DB','Wallet'], correct:0,
-    why:'The third message runs from Pass DB back to Pass API. The wallet receives a renewal prompt.',
+    people:[['Wallet','external'],['Beacon','api'],['Cobalt','infra']],
+    messages:[[0,1,'Request pass'],[1,2,'Queue renewal'],[2,1,'Queued',true],[1,0,'Renewal pending',true]],
+    question:'Which service is the API?', options:['Beacon','Cobalt'], correct:0,
+    why:'Beacon’s header and activation bar use the API blue from the key. Cobalt uses the infrastructure orange. The Mermaid view has no roles to check.',
     finding:'A 52-person eye-tracking study found that color coding helped learners match text to illustrations.',
-    focus:3, cue:'Match roles across the diagram', action:'Remove color',
-    tryIt:'The same blue marks the API header, its activation bar and its key. Remove color to see which distinctions the labels still carry.',
+    focus:0, cue:'Match roles across the diagram', action:'Remove color',
+    tryIt:'Service code names don’t say what each one does. Match each header’s color to the key, then remove color and try again.',
     citation:'Özçelik et al. · 2009',url:'https://doi.org/10.1016/j.compedu.2009.03.002',
   },
   {
     id:'intent', name:'Code review',
     people:[['Tickets','external'],['Events API','api'],['Event DB','storage']],
-    messages:[[0,1,'Load tickets'],[1,2,'Read event'],[2,1,'Cancelled',true],[1,0,'Show notice',true]],
-    question:'The proposed patch hides the notice for free events. Would you approve?',
-    options:['Approve','Request changes'],correct:1,
-    why:'The contract says a cancelled event gets a notice. A price check would hide it on free tickets. Add a cancelled, free event to the test suite.',
+    messages:[[0,1,'Load tickets'],[1,2,'Read event'],[2,1,'Cancelled · free',true],[1,0,'Show notice',true]],
+    question:'This event was free. Does the patch below still show the notice the diagram requires?',
+    options:['Yes · approve','No · request changes'],correct:1,
+    why:'The diagram sends “Show notice” for a free, cancelled event. With price = 0 the patch evaluates to false and hides it. Add this case to the tests.',
     finding:'Developers in a Microsoft code review study described understanding the change as central to review.',
-    focus:4, cue:'Compare the rule with the patch', action:'Run the free-ticket case',
-    tryIt:'The last arrow states what the customer must see. Run the proposed condition on a cancelled ticket priced at zero and compare the outputs.',
+    focus:3, cue:'Compare the rule with the patch', action:'Run the free-ticket case',
+    tryIt:'Step 3 is the input and the last arrow is the required output. Run the patch on that input and compare.',
     citation:'Bacchelli & Bird · 2013',url:'https://www.microsoft.com/en-us/research/publication/expectations-outcomes-and-challenges-of-modern-code-review/',
   },
   {
     id:'signal', name:'Attention',
     people:[['App','external'],['Gateway','api'],['Payments','compute']],
     messages:[[0,1,'Pay'],[1,2,'Charge'],[2,1,'Timeout',true],[1,2,'Check status'],[2,1,'Paid',true],[1,0,'Receipt',true]],
-    question:'What does the gateway send after a timeout?',options:['Check status','Charge again'],correct:0,
+    question:'What does the gateway send right after the timeout?',options:['Charge','Check status'],correct:1,
     why:'Step four checks the previous attempt. Repeating the charge could collect payment twice.',
     finding:'A meta-analysis of 29 experiments found an average learning benefit from visual cues, with substantial variation.',
-    focus:4, cue:'Direct attention to one decision', action:'Remove emphasis',
-    tryIt:'The charge and the status check follow the same route. A single accent distinguishes which operation follows a timeout.',
+    focus:3, cue:'Direct attention to one decision', action:'Remove emphasis',
+    tryIt:'The charge and the status check take the same route. The accent marks where the payment failed.',
     citation:'Alpizar et al. · 2020',url:'https://doi.org/10.1007/s11423-020-09748-7',
   },
   {
@@ -74,16 +74,16 @@ export const lessons: Lesson[] = [
     question:'Do file bytes pass through the Upload API?',options:['Yes','No'],correct:1,
     why:'The API issues a URL. Step five goes directly from the browser to the file store, crossing the API lifeline without stopping there.',
     finding:'In graph search experiments, path length, crossings and continuity affected how people traced connections.',
-    focus:5, cue:'Follow the endpoints', action:'Remove endpoint cues',
-    tryIt:'The player marks the sender and receiver together. Check which participant the upload arrow crosses without connecting to it.',
+    focus:0, cue:'Follow the endpoints', action:'Remove endpoint cues',
+    tryIt:'Choose a step: the player outlines that message’s sender and receiver.',
     citation:'Ware et al. · 2002',url:'https://doi.org/10.1057/palgrave.ivs.9500013',
   },
   {
     id:'recall', name:'Recall',
-    people:[['Inbox','external'],['Sync API','api'],['Queue','infra']],
+    people:[['Inbox','external'],['Messages API','api'],['Queue','infra']],
     messages:[[0,1,'Send message'],[1,2,'Enqueue'],[2,1,'Job ID',true],[1,0,'202 Accepted',true]],
-    question:'What did the queue return before the API acknowledged the message?',options:['A job ID','Delivery confirmation'],correct:0,
-    why:'A job ID confirms that the work was queued. Delivery is still pending. Try recalling this distinction tomorrow.',
+    question:'Which reply did Inbox receive?',options:['Job ID','202 Accepted'],correct:1,
+    why:'The queue returned the job ID to the Messages API. Inbox only got “202 Accepted”: the message is queued, not yet delivered.',
     finding:'Retrieval practice improved delayed retention of prose in a controlled study. This immediate exercise cannot measure long-term recall.',
     focus:0, cue:'Retrieve the sequence from memory', action:'Hide diagrams',
     tryIt:'Read the four messages once. Hide both views, then reconstruct the exchange in order before checking your answer.',
@@ -101,7 +101,7 @@ export function sources(l: Lesson) {
 
 export function research(icon: (name:'back'|'play'|'pause'|'next')=>string) {
   return `<section id="science" class="block">
-<div class="eyebrow">03 / Compare · Six interactive comparisons</div>
+<div class="eyebrow">05 / Compare · Six interactive comparisons</div>
 <h2>How we design for <em>human review</em></h2>
 <p class="lead">Mermaid and Scribex show the same exchange. Change one cue in Scribex and see which decision it helps you check.</p>
 <div class="choices" role="group" aria-label="Research examples">${lessons.map((l,i)=>
@@ -127,7 +127,7 @@ ${l.id==='intent'?'<code>showNotice = cancelled &amp;&amp; price &gt; 0</code>':
 <button data-next aria-label="Next step">${icon('next')}</button></div></div>
 <div tabindex="0" role="group" aria-label="Replay. Space to play or pause, arrow keys to step." class="board replay">${svg}</div>
 </div></div>
-${l.id==='color'?`<div class="key">${l.people.map(([label,role])=>`<span style="--swatch:${THEMES.dark.roles[role].stroke}">${esc(label)} · ${role}</span>`).join('')}</div>`:''}
+${l.id==='color'?`<div class="key"><small>Key</small>${[...new Set(l.people.map(([,role])=>role))].sort().map(role=>`<span style="--swatch:${THEMES.dark.roles[role].stroke}">${role==='infra'?'infrastructure':role}</span>`).join('')}</div>`:''}
 <div class="scrub"><output>Overview</output><div>${captions.map((caption,j)=>
         `<button data-ends="p${l.messages[j][0]} p${l.messages[j][1]}" data-caption="${esc(caption)}" title="${esc(caption)}" aria-label="Step ${j+1} · ${esc(caption)}">${j+1}</button>`).join('')}</div></div>
 <div class="exercise">

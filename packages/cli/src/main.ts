@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 import { fileURLToPath } from 'node:url';
-import { readFileSync, writeFileSync, existsSync, mkdirSync, appendFileSync } from 'node:fs';
+import { readFileSync, writeFileSync, existsSync, mkdirSync, appendFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   HLC, commit, diffText, emptyDoc, frames, outline, query, parse, parseOps, patchText, print, replay, versionOf,
+  planIntent, planSource, planText, PlanError,
   type Commit, type Doc,
 } from '@scribex/core';
 import { DiagramError, diagnose, directionHint, layout, membershipOf, quality, readingHints, type Direction, type Scene } from '@scribex/layout';
@@ -20,6 +21,7 @@ const HELP = `scribex — diagrams as code that agents can query (also runs as d
   scribex query <file> impact|depends <id,...> [--avoid ids] [--depth n]    what breaks / what it needs
   scribex query <file> path|between <from,...> <to,...> [--avoid ids]      routes between nodes (ids or groups)
   scribex query <file> cycles                                              loops of mutual dependency
+  scribex plan <dir|file...> [--done a,b] [-o map.dgm|.svg|.png]   check an intent's split and print its parallel waves
   scribex diff <a> <b>                    semantic patch from a to b (with @base guard)
   scribex patch <base> <patch|-> [-o out] [--force]
   scribex commit <log.jsonl> <patch|-> [--actor name] [-m msg]   append to an op log
@@ -178,6 +180,29 @@ async function main() {
         process.stdout.write(query(doc, { op: op as 'impact', nodes: two ? undefined : ids(a), from: two ? ids(a) : undefined,
           to: two ? ids(b) : undefined, avoid: ids(flag('avoid')), depth: flag('depth') === undefined ? undefined : Number(flag('depth')) }));
       } catch (error) { die('query: ' + (error instanceof Error ? error.message : String(error))); }
+      break;
+    }
+    case 'plan': {
+      if (!pos.length) die('plan: pass the intent\'s diagrams, or a folder of .dgm files');
+      const files = pos.flatMap(p => statSync(p, { throwIfNoEntry: false })?.isDirectory()
+        ? readdirSync(p).filter(f => f.endsWith('.dgm')).sort().map(f => join(p, f)) : [p]);
+      const items = files.map(f => {
+        const { doc, diagnostics } = gather(read(f));
+        showDiags(f, diagnostics);
+        if (diagnostics.some(d => d.severity === 'error')) process.exit(2);
+        return { doc, ref: f };
+      });
+      const done = typeof flags.done === 'string' ? flags.done.split(',').map(s => s.trim()).filter(Boolean) : [];
+      try {
+        const plan = planIntent(items, done);
+        process.stdout.write(planText(plan) + '\n');
+        if (out?.endsWith('.dgm')) writeFileSync(out, planSource(plan));
+        else if (out) await emit(layout(parse(planSource(plan)).doc, { direction: dir }), out, flags);
+      } catch (e) {
+        if (!(e instanceof PlanError)) throw e;
+        process.stderr.write(`not safe to hand to parallel agents yet:\n${e.problems.map(p => '  ' + p).join('\n')}\n`);
+        process.exitCode = 2;
+      }
       break;
     }
     case 'outline': process.stdout.write(outline(load(pos[0] ?? die('outline: missing input')))); break;

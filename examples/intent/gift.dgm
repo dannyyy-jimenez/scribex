@@ -1,0 +1,21 @@
+intent: CHK-42
+task: gift
+owns: test/gift.test.ts
+check: pnpm test gift
+covers: S3, S4
+title: Redeem a gift card
+goal: Use the card balance up to the amount due and keep the rest on the card.
+type: sequence
+consumers: cart, receipt
+
+cart: Cart | checkout page [external]
+receipt: Receipt | itemised lines [external]
+gift: Gift cards | src/gift.ts [compute]
+ledger: Ledger | card balances [storage]
+
+cart -> gift: redeem(card, due) [ref=M1, signature="redeemGift(card: string, due: Cents): Redemption", types="Redemption = {card, cents, left}.", tests="balance 3,000 on 5,000 due uses 3,000 · balance 8,000 leaves 3,000 · empty card uses 0", file="src/gift.ts", change=new, method="redeemGift", vars="card, due"]
+gift -> ledger: debit(card, cents) [file="src/ledger.ts", change=existing, method="debit", vars="card, cents"]
+ledger -.-> gift: left [file="src/ledger.ts", change=existing, method="debit", vars="left"]
+gift -.-> cart: redemption [file="src/gift.ts", change=new, method="redeemGift", vars="cents, left"]
+receipt -> gift: line(redemption) [signature="giftLine(r: Redemption): Line", types="Line = {label, cents}. Pure: formats a recorded redemption and charges nothing.", tests="3,000 used gives Gift card -30.00 · 0 used gives no line", file="src/gift.ts", change=new, method="giftLine", vars="r"]
+gift -.-> receipt: line [file="src/gift.ts", change=new, method="giftLine", vars="label, cents"]

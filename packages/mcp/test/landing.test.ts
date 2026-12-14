@@ -20,7 +20,7 @@ it('renders a valid sequence and preserves its exact copyable source', async () 
   const source = html.match(/<pre id="source">([\s\S]*?)<\/pre>/)![1];
   expect(source.replace(/<[^>]+>/g, '')).toBe(example);
   expect(source.match(/<b>/g)).toHaveLength(4);
-  expect(html.split('id="science"')[0].match(/class="lt"/g)).toHaveLength(4);
+  expect(html.split('id="code"')[0].match(/class="lt"/g)).toHaveLength(4);
   expect(html).toContain('201 Created');
   expect(html).not.toContain('shared anonymous access');
   expect(await request('/', 'GET', true).text()).toContain('shared anonymous access');
@@ -115,4 +115,58 @@ it('matches the edit totals to the benchmark report', async () => {
   const html=await request().text();
   expect(html).toContain('Across '+rows.length+' edits');
   expect(html).toContain(sum(3).toLocaleString('en-US')+' Scribex patch tokens versus '+sum(4).toLocaleString('en-US'));
+});
+
+it('shows the code diagram with every message and its contract row on the same step', async () => {
+  const { holdSource } = await import('../src/code.ts');
+  expect(holdSource).toBe(readFileSync(new URL('../../../examples/inventory-hold.dgm', import.meta.url), 'utf8').trimEnd());
+  const html = await request().text();
+  const panel = html.split('id="lesson-code"')[1].split('</article>')[0];
+  expect(panel).toContain('Files, methods and tests');
+  for (let i = 1; i <= 5; i++) {
+    expect(panel).toContain(`data-contract="M${i}" data-step="${i}"`);
+    expect(panel).toContain(`>M${i}</button>`);
+  }
+});
+
+it('shows the intent plan from the real planner, and each task opens its own plan', async () => {
+  const { intentSources } = await import('../src/intent.ts');
+  expect(Object.keys(intentSources)).toEqual(['spec', 'api', 'web', 'mobile', 'notify']);
+  for (const [k, src] of Object.entries(intentSources))
+    expect(src).toBe(readFileSync(new URL(`../../../examples/ticketsfour/${k}.dgm`, import.meta.url), 'utf8'));
+  const html = await request().text();
+  expect(html).toContain('<a href="#plan">Plan</a>');
+  expect(html).toContain('The TicketsFour design is illustrative');
+  const panel = html.split('id="lesson-plan"')[1].split('</article>')[0];
+  const states = panel.split('data-plan-state="').slice(1).map(s => s.split('class="checkpoints"')[0]);
+  expect(states).toHaveLength(3);
+  expect(states[0]).toContain('4 tasks in 2 waves; up to 3 agents at once\nwave 1: api, mobile, web\nwave 2: notify\nready now: api, mobile, web');
+  expect(states[0]).toContain('spec: TicketsFour · cancelled events leave Upcoming (diagram spec.dgm); 7 steps, each covered by one task');
+  expect(states[0]).toContain('Wave 1 · 3 agents in parallel');
+  // every task in the map is tagged so a tap can open its plan
+  for (const k of ['api', 'web', 'mobile', 'notify']) expect(states[0]).toContain(`data-part="${k}"`);
+  expect(states[1]).toContain('ready now: notify\ndone: api, mobile, web');
+  expect(states[2]).toMatch(/class="reply refused"[^>]*>this split is not safe to hand to parallel agents yet \(1 problem\):\n- cycle: api -&#62; notify -&#62; api/);
+
+  // one checkpoint and one plan per task, plus the spec; only the spec is open at first
+  const checkpoints = panel.split('class="checkpoints"')[1].split('data-design=')[0];
+  expect([...checkpoints.matchAll(/data-open="(\w+)"/g)].map(m => m[1])).toEqual(['spec', 'api', 'mobile', 'web', 'notify']);
+  expect(checkpoints).toMatch(/<span>Wave 1<\/span><button data-open="api"[^]*data-open="web"[^]*<span>Wave 2<\/span><button data-open="notify"/);
+  expect(checkpoints).toContain('<small>api · S1, S2, S4, S6 · pytest tests/test_cancelled_events.py</small>');
+  const designs = panel.split('<div class="design coded" data-design="').slice(1);
+  expect(designs.map(d => d.slice(0, d.indexOf('"')))).toEqual(['spec', 'api', 'mobile', 'web', 'notify']);
+  expect(designs.map(d => / hidden>/.test(d.split('\n')[0]))).toEqual([false, true, true, true, true]);
+  expect(designs[0]).toContain('>S7</button>');
+  // each task plan is its code diagram: the contract panel, rows on the step of their message
+  const api = designs[1];
+  expect(api).toContain('Files, methods and tests');
+  expect(api).toContain('cancel_event(event_id: UUID, by: User) -&#62; Event');
+  for (let i = 1; i <= 7; i++) expect(api).toContain(`data-contract="M${i}" data-step="${i}"`);
+
+  const refuses = html.split('class="refuses"')[1].split('</ul>')[0];
+  expect(refuses).toContain('api and search could both change api:app/events/routes.py at the same time');
+  expect(refuses).toContain('notify uses api:app/events/service.py, which api changes: add needs: api to notify');
+  expect(refuses).toContain('S7 (Mobile → Fan: Cancelled badge and refund note) is covered by no task');
+  expect(refuses).toContain("notify calls cancel in api:app/events/service.py, but api&#39;s design has no cancel there");
+  expect(refuses).toContain('web: no check:');
 });

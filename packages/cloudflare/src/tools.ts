@@ -28,6 +28,11 @@ Calls answered by a reply get activation bars automatically.
 For a first draft, use the reader’s vocabulary and a specific title. Give each step a short name,
 put its action or units after | and label decision exits with known conditions. Keep IDs stable
 when renaming. The renderer recaps a labelled fork automatically. Avoid guessing missing facts.
+Intents (work for parallel agents): draw the goal once as a spec, then split it into one code diagram per task.
+  spec:  intent: CHK-42  (no task:)  and mark the messages to build  cart -> promo: apply code [step=S1]
+  task:  intent: CHK-42  task: promo  covers: S1, S2  needs: gift  repo: api  owns: src/promo.ts, test/  check: pnpm test promo
+Only after intent: are task/needs/repo/owns/check/covers read as settings. Code bindings with change=new|edited count
+as owned files, change=existing as read. Then call diagram_plan with the spec's and the tasks' ids for the waves.
 For weighted hierarchies use type: pack, treemap or sunburst and one positive [value=42] per leaf.
 For a matrix use type: heatmap with nodes like a: Row name [column=Q1, value=42].
 Use type: heatgraph for flows shaded by degree or [value=42]. Layout is automatic.
@@ -110,6 +115,17 @@ export const TOOLS = [
       type: 'object',
       properties: { id: { type: 'string' }, action: { type: 'string', enum: ['link', 'rotate', 'revoke'] }, ttl: { type: 'number' } },
       required: ['id'],
+    },
+  },
+  {
+    name: 'diagram_plan',
+    description: `Plan an intent for parallel agents. Pass the ids of the stored diagrams that make up one intent: its spec (the high-level design: the one diagram with intent: and no task:, whose messages to build carry [step=S1]) and one code diagram per task (or unsaved sources), and done for tasks whose checks already pass. Each task names task: and check:, covers: (the spec steps it delivers), needs: (tasks it waits for), owns: (files only it changes) and repo: when the intent spans repositories. The plan is rejected, with every problem listed, when agents could collide or the split does not match the spec: a cycle of needs, an unknown need, a task without a check, two tasks that could change the same file at once, a task that reads a file another task changes without needing it, a call into another task's file to a method that task's design does not define, or a spec step covered by no task or by two. Otherwise it returns the waves (every task in a wave can be handed to its own agent at the same time), the tasks ready now, each task's contract (covers, needs, owned files, check), and the plan as Scribex source to diagram_create and share. Hand each agent its task diagram: it is that task's low-level plan. Split so the first wave is as wide as the work allows; never drop a real need to widen it.`,
+    inputSchema: {
+      type: 'object',
+      properties: {
+        ids: { type: 'array', items: { type: 'string' } }, sources: { type: 'array', items: { type: 'string' } },
+        done: { type: 'array', items: { type: 'string' } },
+      },
     },
   },
   {

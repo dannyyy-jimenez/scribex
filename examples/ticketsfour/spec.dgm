@@ -1,0 +1,23 @@
+intent: cancelled-events
+title: TicketsFour · cancelled events leave Upcoming
+goal: When an organizer cancels, fans stop seeing the event as upcoming on web and mobile, their tickets say Cancelled, and every holder is emailed. Older apps keep working.
+type: sequence
+
+organizer: Organizer | dashboard [external]
+fan: Fan | web or app [external]
+api: Events API | Python [api]
+web: Web | Next.js [compute]
+app: Mobile | Expo [compute]
+mail: Email | provider [infra]
+
+organizer -> api: cancel the event [step=S1]
+api -> api: keep the event and its tickets, mark it cancelled [step=S2]
+api -> mail: tell every ticket holder [step=S3]
+fan -> web: open upcoming events
+web -> api: GET /events?upcoming=1
+api -.-> web: upcoming without cancelled events, each with status [step=S4]
+web -.-> fan: list without it, Cancelled on its page [step=S5]
+fan -> app: open My tickets
+app -> api: GET /me/tickets
+api -.-> app: tickets with event status [step=S6]
+app -.-> fan: Cancelled badge and refund note [step=S7]

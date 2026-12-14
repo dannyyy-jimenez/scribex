@@ -1,6 +1,6 @@
 import { caption, decision, displayDoc } from './reading.ts';
 import type { Doc, Node as DNode } from '@scribex/core';
-import { FONT, splitGroupLabel, splitLabel, textWidth, wrap } from './measure.ts';
+import { FONT, NOTE, splitGroupLabel, splitLabel, textWidth, wrap } from './measure.ts';
 import type { Direction, LayoutOptions, Scene, SceneEdge, SceneGroup, SceneNode } from './types.ts';
 import { membershipOf, quality } from './quality.ts';
 import { networkSimplex } from './nsimplex.ts';
@@ -14,6 +14,14 @@ const LABEL_SIZE = 11, LABEL_LH = 14, LABEL_PX = 6, LABEL_PY = 3;
 const EDGE_SEP = 16, TRACK_SEP = 10, MARGIN = 32, GROUP_PAD = 20, GROUP_HEAD = 24;
 const snap4 = (v: number) => Math.ceil(v / 4) * 4;
 const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
+
+/** Size of a pinned sticky note: one block of regular text, left-aligned, behind an accent bar. */
+export function noteSize(label: string, wrapW = 220): { w: number; h: number; lines: string[] } {
+  const lines = wrap(label.replace(/\s*\|\s*/g, ' · '), wrapW, NOTE.size);
+  let tw = 0;
+  for (const l of lines) tw = Math.max(tw, textWidth(l, NOTE.size));
+  return { w: snap4(tw + 2 * NOTE.padX + NOTE.accent), h: snap4(lines.length * NOTE.lineHeight + 2 * NOTE.padY), lines };
+}
 
 export function nodeSize(n: Pick<DNode, 'label' | 'shape'>, wrapW: number): { w: number; h: number; lines: string[]; sub?: string[] } {
   const round = n.shape === 'circle' || n.shape === 'diamond';
@@ -121,6 +129,10 @@ export function layoutWith(kinds: Kinds, doc: Doc, opts: LayoutOptions = {}): Sc
     }
   }
   caption(scene, doc, cue, opts.compare);
+  if (doc.meta.goal) {
+    scene.goal = wrap(doc.meta.goal, Math.max(320, scene.width - 64), 14, true);
+    for (const line of scene.goal) scene.width = Math.max(scene.width, 64 + Math.ceil(textWidth(line, 14, true)));
+  }
   const focus = doc.meta.focus?.split(',').map(s => s.trim()).filter(Boolean);
   if (focus?.length) scene.focus = focus;
   scene.stats.ms = Math.round((now() - started) * 100) / 100;

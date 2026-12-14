@@ -10,3 +10,5 @@ export { query, impact, depends, path, between, cycles, resolve, type Query, typ
 export { hash, slug } from './util.ts';
 export { setLine, lineOf } from './loc.ts';
 export { groupShape, groupIssues, cyclicGroupIds } from './groups.ts';
+export { coding, type Coding, type CodeFile, type CodeStep } from './coding.ts';
+export { planIntent, planSource, planText, intentTask, specSteps, PlanError, type Plan, type PlanTask, type Spec, type SpecStep } from './plan.ts';

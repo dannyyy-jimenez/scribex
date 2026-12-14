@@ -1,0 +1,18 @@
+intent: CHK-42
+task: promo
+owns: test/promo.test.ts
+check: pnpm test promo
+covers: S1, S2
+title: Apply a promo code
+goal: A valid code takes its percentage off the merchandise subtotal; an expired or unknown code changes nothing.
+type: sequence
+consumers: cart
+
+cart: Cart | checkout page [external]
+promo: Promo | src/promo.ts [compute]
+codes: Codes | promo table [storage]
+
+cart -> promo: apply(code, subtotal) [ref=M1, signature="applyPromo(code: string, subtotal: Cents): Discount", types="Discount = {code, cents}. Cents is a whole number.", tests="SAVE10 on 5,000 gives 500 · expired gives 0 · unknown gives 0", file="src/promo.ts", change=new, method="applyPromo", vars="code, subtotal"]
+promo -> codes: find(code) [file="src/codes.ts", change=existing, method="findCode", vars="code"]
+codes -.-> promo: percent, expires [file="src/codes.ts", change=existing, method="findCode", vars="percent, expires"]
+promo -.-> cart: discount [file="src/promo.ts", change=new, method="applyPromo", vars="cents"]

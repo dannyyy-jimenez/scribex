@@ -1,13 +1,13 @@
 // Sticky notes on flowcharts: a node with shape `note` and `pin=<node or group id>[,...]` is left out of the
 // layered layout and then placed beside its target. Each candidate spot is scored by what it would cover (nodes,
 // labels, edge segments, group borders) plus its distance from the target; the note takes the cheapest spot and
-// gets a dotted connector. If every nearby spot is taken, the canvas grows.
+// gets a hairline connector. If every nearby spot is taken, the canvas grows.
 import type { Node } from '@scribex/core';
-import { nodeSize } from './layered.ts';
+import { noteSize } from './layered.ts';
 import type { Scene, SceneEdge, SceneNode } from './types.ts';
 
 type R = { x: number; y: number; w: number; h: number };
-const GAP = 28, MARGIN = 32;
+const GAP = 16, MARGIN = 32;
 const hit = (a: R, b: R, pad = 0) => a.x < b.x + b.w + pad && b.x < a.x + a.w + pad && a.y < b.y + b.h + pad && b.y < a.y + a.h + pad;
 const inside = (a: R, b: R) => a.x >= b.x && a.y >= b.y && a.x + a.w <= b.x + b.w && a.y + a.h <= b.y + b.h;
 function segHits(r: R, x0: number, y0: number, x1: number, y1: number, pad = 6): boolean {
@@ -21,7 +21,7 @@ export function placeNotes(scene: Scene, notes: Node[]): void {
   for (const g of scene.groups) byId.set(g.id, g);
   const placed: R[] = [];
   for (const note of notes) {
-    const sz = nodeSize(note, 200);
+    const sz = noteSize(note.label);
     const w = sz.w, h = sz.h;
     const targets = note.style!.pin!.split(',').map(t => byId.get(t.trim())).filter((r): r is R => !!r);
     let tb: R;
@@ -62,7 +62,7 @@ export function placeNotes(scene: Scene, notes: Node[]): void {
     }
     const r = best!;
     placed.push(r);
-    const sn: SceneNode = { id: note.id, ...r, shape: 'note', lines: sz.lines, ...(sz.sub ? { sub: sz.sub } : {}), style: { ...note.style } };
+    const sn: SceneNode = { id: note.id, ...r, shape: 'note', lines: sz.lines, style: { ...note.style } };
     scene.nodes.push(sn);
     if (targets.length) scene.edges.push(connector(note.id, note.style!.pin!.split(',')[0].trim(), r, tb, bestSide));
   }
