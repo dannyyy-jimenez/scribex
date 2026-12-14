@@ -16,6 +16,7 @@ Annotate and emphasise:
   api [highlight]   api -> db [highlight]   group g: G [compute, highlight] {   # emphasis
   focus: api, db                          # dim everything except these (and their notes/edges)
 State diagrams: [round] states plus  start [initial]  and  done [final].
+State diagrams are flowcharts with [round] states, start [initial] and done [final]; type: state is accepted and optional.
 Sequence diagrams: add  type: sequence ; nodes are participants (columns, in order), edges are
 messages (rows, in order; -.-> for replies, a -> a for self calls), groups box participants.
 Calls answered by a reply get activation bars automatically.

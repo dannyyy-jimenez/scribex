@@ -1,15 +1,15 @@
 import type { Doc, Style } from '@scribex/core';
 import type { Scene, SceneNode } from './types.ts';
-import { textWidth } from './measure.ts';
+import { splitLabel, textWidth, wrap } from './measure.ts';
 
 interface Item {
-  id: string; label: string; value: number; style?: Style; children: Item[];
+  id: string; label: string; desc?: string; value: number; style?: Style; children: Item[];
   x: number; y: number; r: number;
 }
 
 function tree(doc: Doc) {
   const item = (id: string, label: string, value: number, style?: Style): Item =>
-    ({ id, label, value, style, children: [], x: 0, y: 0, r: Math.sqrt(value) });
+    ({ id, label: splitLabel(label).title, desc: splitLabel(label).desc, value, style, children: [], x: 0, y: 0, r: Math.sqrt(value) });
   const root = item('', '', 0);
   const groups = new Map<string, Item>();
   for (const g of doc.groups.values()) groups.set(g.id, item(g.id, g.label, 0, g.style));
@@ -104,14 +104,16 @@ export function hierarchy(doc: Doc, scene: Scene) {
   function mark(a: Item, x: number, y: number, w: number, h: number): SceneNode {
     const branch = !!a.children.length;
     const n: SceneNode = { id: branch ? 'group:' + a.id : a.id, x, y, w, h, shape: 'box', style: a.style,
-      lines: [], mark: { kind, branch, title: a.label + ' · ' + a.value } };
+      lines: [], mark: { kind, branch, title: a.label + (a.desc ? ' | ' + a.desc : '') + ' · ' + a.value } };
     scene.nodes.push(n);
     return n;
   }
   function label(n: SceneNode, a: Item, available: number, height: number, x: number, y: number) {
-    if (height < 18 || textWidth(a.label, 14, true) + 6 > available) return;
-    n.lines = [a.label];
-    if (!a.children.length && height >= 40 && textWidth(String(a.value), 12) + 6 <= available) n.sub = [String(a.value)];
+    if (height < 18) return;
+    const lines = fit(a.label, available - 6, height);
+    if (!lines) return;
+    n.lines = lines;
+    if (!a.children.length && lines.length === 1 && height >= 40 && textWidth(String(a.value), 12) + 6 <= available) n.sub = [String(a.value)];
     n.mark!.label = [x, y];
   }
   if (kind === 'pack') {
@@ -168,16 +170,37 @@ export function hierarchy(doc: Doc, scene: Scene) {
     }
     sectors(root, -Math.PI / 2, 1.5 * Math.PI, 64);
   }
-  // Retain a short, readable takeaway when the marks get too small for names.
+  // Marks too small for even a shortened name are listed below the chart, largest first, so nothing is silently unlabelled.
   const leaves = scene.nodes.filter(n => !n.mark!.branch);
-  if (leaves.some(n => !n.lines.length)) {
-    const top = [...doc.nodes.values()].sort((a, b) => Number(b.style!.value) - Number(a.style!.value)).slice(0, 3);
-    const summary = [`Largest of ${leaves.length} items`, ...top.map(n => n.label + ' · ' + n.style!.value)];
+  const unnamed = leaves.filter(n => !n.lines.length);
+  if (unnamed.length) {
+    const ids = new Set(unnamed.map(n => n.id));
+    const list = [...doc.nodes.values()].filter(n => ids.has(n.id)).sort((a, b) => Number(b.style!.value) - Number(a.style!.value));
+    const shown = list.slice(0, MAX_LISTED);
+    const summary = [`Too small to label (${list.length} of ${leaves.length})`, ...shown.map(n => splitLabel(n.label).title + ' · ' + n.style!.value)];
+    if (list.length > shown.length) summary.push(`and ${list.length - shown.length} more`);
     for (const line of summary) scene.width = Math.max(scene.width, textWidth(line, 14, true) + 64);
     scene.nodes.push({ id: 'summary:top', x: 32, y: scene.height, w: scene.width - 64, h: summary.length * 20,
       shape: 'text', lines: summary });
     scene.height += summary.length * 20 + 24;
   }
+}
+
+const MAX_LISTED = 8;
+
+/**
+ * A label that fits `width`: as is, else on two lines when there is room, else cut short with an ellipsis.
+ * Undefined when not even a few letters fit. The full name stays in the mark's title (tooltip).
+ */
+function fit(text: string, width: number, height: number): string[] | undefined {
+  if (textWidth(text, 14, true) <= width) return [text];
+  if (height >= 44) {
+    const two = wrap(text, width, 14, true);
+    if (two.length === 2 && two.every(l => textWidth(l, 14, true) <= width)) return two;
+  }
+  let cut = text;
+  while (cut.length > 2 && textWidth(cut.trimEnd() + '…', 14, true) > width) cut = cut.slice(0, -1);
+  return cut.length >= 3 && cut.length < text.length ? [cut.trimEnd() + '…'] : undefined;
 }
 
 function widthOf(a: Item) { return textWidth(a.label, 14, true) + 8; }

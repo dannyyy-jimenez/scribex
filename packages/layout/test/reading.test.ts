@@ -113,3 +113,10 @@ it('density weights affect relative intensity', () => {
 it('rejects self links in force views', () => {
   expect(() => layout(parse('type: force\na -> a').doc)).toThrow(/self loops/);
 });
+
+it('treats type: state like a flowchart, with the same reading aids', () => {
+  const states = 'start [initial]\nidle: Idle [round]\nbusy: Busy [round]\ndone [final]\nstart -> idle\nidle -> busy: job\nbusy -> idle: finished\nidle -> done: shutdown';
+  const plain = layout(parse(states).doc), typed = layout(parse('type: state\n' + states).doc);
+  expect(typed.guide).toEqual(plain.guide);
+  expect(renderSvg(typed)).toBe(renderSvg(plain));
+});

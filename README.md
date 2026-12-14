@@ -97,7 +97,7 @@ Flowcharts automatically split identifier-like fallback labels, recap one fully 
 Use `pnpm scribex render new.dgm --compare old.dgm -o review.png` for a short change list and visual emphasis. The API accepts `layout(newDoc, { prev: oldScene, compare: oldDoc })`.
 
 Flowcharts and architecture diagrams by default. State diagrams use `[round]` states with `start [initial]` and
-`done [final]`. Add `type: sequence` for a sequence diagram: nodes are participants, edges are messages in order
+`done [final]` (`type: state` is optional and means the same as a flowchart). Add `type: sequence` for a sequence diagram: nodes are participants, edges are messages in order
 (`-.->` for replies, `a -> a` for self calls), and groups box participants. Calls that get a reply draw activation
 bars, and `loop`, `alt`/`else`, `opt`, `par`/`and`, `critical` and `break` blocks draw frames.
 
@@ -210,7 +210,7 @@ The command is `scribex`; `dgm` still works as an alias. Diagram files keep the 
 ```
 pnpm scribex render examples/checkout.dgm -o out.png      # or .svg / .json (scene)
 pnpm scribex render examples/checkout.dgm --mermaid       # Mermaid source, same content
-pnpm scribex lint examples/platform.dgm                    # diagnostics + quality score
+pnpm scribex lint examples/platform.dgm                    # diagnostics + quality score (+ a direction hint for large flowcharts)
 pnpm scribex diff a.dgm b.dgm > change.patch
 pnpm scribex patch a.dgm change.patch
 pnpm scribex query examples/platform.dgm impact pg     # what breaks if pg fails
