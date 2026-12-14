@@ -1,10 +1,12 @@
 import type { Doc, Edge, Group, Node, Op, Style } from './types.ts';
 import { META_KEYS } from './types.ts';
+import { cyclicGroupIds } from './groups.ts';
 
 const ID_RE = /^[A-Za-z0-9_][\w.-]*$/;
 
 export function quote(s: string): string {
-  const needs = s === '' || s !== s.trim() || /["\n\[\]]|\s#|^#|^-\s|%%|\s\/\/|^\/\/|;$|\\|\{$/.test(s) || /\]$/.test(s);
+  // `#` followed by whitespace is a comment, so a label that contains ` # ` must be quoted. `#42` and `#hot` are text.
+  const needs = s === '' || s !== s.trim() || /["\n\[\]]|(^|\s)#(\s|$)|^-\s|%%|\s\/\/|^\/\/|;$|\\|\{$/.test(s) || /\]$/.test(s);
   return needs ? JSON.stringify(s) : s;
 }
 
@@ -63,7 +65,7 @@ const SECTION_KINDS = new Set(['else', 'and']);
 /** A note that prints as `note [id] on|over|... targets: text` (style is only pin/side/after, no group). */
 function sugarNote(n: Node, sequence: boolean): boolean {
   if (n.shape !== 'note' || !n.style?.pin || n.group) return false;
-  for (const k in n.style) if (k !== 'pin' && k !== 'side' && !(sequence && k === 'after')) return false;
+  for (const k in n.style) if (k !== 'pin' && k !== 'side' && !(sequence && (k === 'after' || k === 'in'))) return false;
   return (!n.style.side || n.style.side in NOTE_WORD) && !/[:\n]/.test(n.style.pin);
 }
 
@@ -81,7 +83,17 @@ function sequenceFlow(doc: Doc, used: Set<string>, notes: Node[]): string[] | un
     if (SECTION_KINDS.has(k) ? !frameOf(g.parent) || SECTION_KINDS.has(doc.groups.get(g.parent!)!.style!.frame!) : g.parent && !frameOf(g.parent)) return undefined;
   }
   for (const n of doc.nodes.values()) if (n.group && frameOf(n.group)) return undefined;
-  const chainOf = (id?: string): string[] => (id ? [...chainOf(frameOf(doc.groups.get(id)!.parent)), id] : []);
+  const chainOf = (id?: string): string[] => {
+    const out: string[] = [];
+    const seen = new Set<string>();
+    let cur = id;
+    while (cur && frameOf(cur) && !seen.has(cur)) {
+      seen.add(cur);
+      out.push(cur);
+      cur = frameOf(doc.groups.get(cur)!.parent);
+    }
+    return out.reverse();
+  };
   const isSection = (id: string) => SECTION_KINDS.has(doc.groups.get(id)!.style!.frame!);
   const fresh = (prefix: string) => { let k = 1; while (used.has(prefix + k)) k++; return prefix + k; };
   const out: string[] = [];
@@ -147,7 +159,11 @@ function sequenceFlow(doc: Doc, used: Set<string>, notes: Node[]): string[] | un
     const { in: _in, ...rest } = e.style ?? {};
     out.push('  '.repeat(depth) + edgeLine({ ...e, style: Object.keys(rest).length ? rest : undefined }));
     used.add(e.id);
-    for (const n of after.get(e.id) ?? []) out.push(noteLine(n));
+    for (const n of after.get(e.id) ?? []) {
+      // a note written after a frame has closed has no `in`; print it outside the frame
+      if (!move(chainOf(frameOf(n.style?.in)))) return undefined;
+      out.push(noteLine(n));
+    }
   }
   if (!move([])) return undefined;
   for (const g of doc.groups.values()) if (g.style?.frame && !used.has(g.id)) return undefined; // a frame with no messages
@@ -200,6 +216,7 @@ export function print(doc: Doc): string {
     else skipNode.clear();
   } else if (notes.some(n => n.style?.after)) skipNode.clear();
 
+  const cyclic = cyclicGroupIds(doc);
   const byGroup = new Map<string | undefined, Node[]>();
   for (const n of doc.nodes.values()) {
     if (skipNode.has(n.id)) continue;
@@ -210,21 +227,27 @@ export function print(doc: Doc): string {
   const childGroups = new Map<string | undefined, Group[]>();
   for (const g of doc.groups.values()) {
     if (skipGroup.has(g.id)) continue;
-    const p = g.parent && doc.groups.has(g.parent) ? g.parent : undefined;
+    // a parent cycle has no root; print those groups as siblings and keep parent= so nothing is dropped
+    const p = g.parent && doc.groups.has(g.parent) && !cyclic.has(g.id) ? g.parent : undefined;
     if (!childGroups.has(p)) childGroups.set(p, []);
     childGroups.get(p)!.push(g);
   }
   for (const n of byGroup.get(undefined) ?? []) out.push(nodeLine(n));
   const emitGroup = (g: Group, ind: string) => {
     const attrs = styleAttrs(g.style);
+    if (cyclic.has(g.id) && g.parent) attrs.push(`parent=${g.parent}`);
     out.push(`${ind}${groupHead(g)}${attrs.length ? ` [${attrs.join(', ')}]` : ''} {`);
     for (const n of byGroup.get(g.id) ?? []) out.push(ind + '  ' + nodeLine(n));
     for (const c of childGroups.get(g.id) ?? []) emitGroup(c, ind + '  ');
     out.push(`${ind}}`);
   };
   const top = childGroups.get(undefined) ?? [];
-  if (top.length && out.length && out[out.length - 1] !== '') out.push('');
-  for (const g of top) emitGroup(g, '');
+  // Cyclic groups are roots here. Creating a missing parent inserts it first, so sort those ids or print is not idempotent.
+  const cyclicTops = top.filter(g => cyclic.has(g.id)).sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  let cyclicI = 0;
+  const ordered = top.map(g => (cyclic.has(g.id) ? cyclicTops[cyclicI++] : g));
+  if (ordered.length && out.length && out[out.length - 1] !== '') out.push('');
+  for (const g of ordered) emitGroup(g, '');
   const body = flow ?? edgeLines([...doc.edges.values()]);
   if (body.length && out.length && out[out.length - 1] !== '') out.push('');
   out.push(...body);

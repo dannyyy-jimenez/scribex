@@ -8,3 +8,5 @@ export { HLC, commit, replay, frames, type Commit } from './log.ts';
 export { outline, neighborhood } from './query.ts';
 export { query, impact, depends, path, between, cycles, resolve, type Query, type QueryOp, type QueryOptions, type Hop } from './graph.ts';
 export { hash, slug } from './util.ts';
+export { setLine, lineOf } from './loc.ts';
+export { groupShape, groupIssues, cyclicGroupIds } from './groups.ts';

@@ -6,8 +6,8 @@ import {
   HLC, commit, diffText, emptyDoc, frames, outline, query, parse, parseOps, patchText, print, replay, versionOf,
   type Commit, type Doc,
 } from '@scribex/core';
-import { directionHint, layout, membershipOf, quality, readingHints, type Direction, type Scene } from '@scribex/layout';
-import { renderSvg } from '@scribex/render-svg';
+import { DiagramError, diagnose, directionHint, layout, membershipOf, quality, readingHints, type Direction, type Scene } from '@scribex/layout';
+import { headingHeight, renderSvg } from '@scribex/render-svg';
 import { toMermaid } from './mermaid.ts';
 
 const HELP = `scribex — diagrams as code that agents can query (also runs as dgm)
@@ -40,30 +40,70 @@ function args(argv: string[]) {
   }
   return { pos, flags };
 }
-const read = (f: string) => (f === '-' ? readFileSync(0, 'utf8') : readFileSync(f, 'utf8'));
+const read = (f: string) => {
+  try { return f === '-' ? readFileSync(0, 'utf8') : readFileSync(f, 'utf8'); }
+  catch (e) {
+    const err = e as NodeJS.ErrnoException;
+    if (err.code === 'ENOENT') die(`no such file: ${f}`);
+    throw e;
+  }
+};
 const die = (m: string): never => { process.stderr.write(m + '\n'); process.exit(1); };
+const DIRS = new Set(['down', 'right', 'up', 'left']);
+const THEME_NAMES = new Set(['light', 'dark']);
+const CHART_TYPES = new Set(['heatmap', 'bubbles', 'pack', 'treemap', 'sunburst', 'force', 'sankey', 'density', 'voronoi', 'heatgraph']);
+const SCALE_MAX = 8;
+
+function directionOf(flags: Record<string, string | true>): Direction | undefined {
+  if (typeof flags.direction !== 'string') return undefined;
+  if (!DIRS.has(flags.direction)) die(`unknown direction '${flags.direction}' (use down, right, up or left)`);
+  return flags.direction as Direction;
+}
+function themeOf(flags: Record<string, string | true>): string | undefined {
+  if (flags.theme === undefined || flags.theme === true) return undefined;
+  if (!THEME_NAMES.has(flags.theme)) die(`unknown theme '${flags.theme}' (use light or dark)`);
+  return flags.theme;
+}
+function scaleOf(flags: Record<string, string | true>): number {
+  if (flags.scale === undefined || flags.scale === true) return 2;
+  const n = Number(flags.scale);
+  if (!Number.isFinite(n) || n <= 0) die(`--scale must be a positive number (got '${flags.scale}')`);
+  if (n > SCALE_MAX) die(`--scale ${n} is too large (maximum ${SCALE_MAX})`);
+  return n;
+}
+
+function gather(text: string): { doc: Doc; diagnostics: ReturnType<typeof parse>['diagnostics'] } {
+  const { doc, diagnostics } = parse(text);
+  for (const d of diagnose(doc)) if (!diagnostics.some(p => p.line === d.line && p.message === d.message)) diagnostics.push(d);
+  return { doc, diagnostics };
+}
+function showDiags(file: string, diagnostics: ReturnType<typeof parse>['diagnostics']) {
+  for (const d of diagnostics) process.stderr.write(`${file}:${d.line}: ${d.severity}: ${d.message}${d.hint ? ` (${d.hint})` : ''}\n`);
+}
 
 function load(file: string): Doc {
-  const { doc, diagnostics } = parse(read(file));
-  for (const d of diagnostics) process.stderr.write(`${file}:${d.line}: ${d.severity}: ${d.message}${d.hint ? ` (${d.hint})` : ''}\n`);
-  if (diagnostics.some(d => d.severity === 'error')) throw Error('Invalid diagram: ' + file);
+  const { doc, diagnostics } = gather(read(file));
+  showDiags(file, diagnostics);
+  if (diagnostics.some(d => d.severity === 'error')) die('Invalid diagram: ' + file);
   return doc;
 }
 
 async function emit(scene: Scene, out: string | undefined, flags: Record<string, string | true>) {
-  const theme = typeof flags.theme === 'string' ? flags.theme : undefined;
+  const theme = themeOf(flags);
+  if (flags.scale !== undefined) scaleOf(flags);
   if (out?.endsWith('.json')) return writeFileSync(out, JSON.stringify(scene));
   const svg = renderSvg(scene, { theme });
   if (out?.endsWith('.png')) {
     let Resvg: typeof import('@resvg/resvg-js').Resvg;
     try { ({ Resvg } = await import('@resvg/resvg-js')); } catch { die('PNG output needs @resvg/resvg-js: bun add @resvg/resvg-js (or npm install @resvg/resvg-js)'); throw 0; }
-    const scale = Number(flags.scale ?? 2);
+    const scale = scaleOf(flags);
     const png = new Resvg(svg, {
       fitTo: { mode: 'zoom', value: scale },
-      // bundled Geist (what layout measures with) and Liberation Sans for glyphs Geist lacks: same PNG everywhere
+      // Geist for Latin (what layout measures), then bundled fallbacks so CJK, Arabic and emoji
+      // are the same on every machine. resvg uses the next font when a glyph is missing.
       font: {
         loadSystemFonts: false, defaultFontFamily: 'Geist', sansSerifFamily: 'Geist',
-        fontFiles: ['Geist-Regular', 'Geist-SemiBold', 'LiberationSans-Regular', 'LiberationSans-Bold']
+        fontFiles: ['Geist-Regular', 'Geist-SemiBold', 'LiberationSans-Regular', 'LiberationSans-Bold', 'DejaVuSans', 'DroidSansFallback']
           .map(f => fileURLToPath(new URL(`../fonts/${f}.ttf`, import.meta.url))),
       },
     }).render().asPng();
@@ -81,11 +121,14 @@ async function main() {
   const [cmd, ...rest] = process.argv.slice(2);
   const { pos, flags } = args(rest);
   const out = typeof flags.o === 'string' ? flags.o : undefined;
-  const dir = typeof flags.direction === 'string' ? (flags.direction as Direction) : undefined;
+  const dir = directionOf(flags);
   switch (cmd) {
     case 'render': {
       const doc = load(pos[0] ?? die('render: missing input'));
-      if (flags.mermaid) { const mm = toMermaid(doc); if (out) writeFileSync(out, mm); else process.stdout.write(mm); break; }
+      if (flags.mermaid) {
+        if (doc.meta.type && CHART_TYPES.has(doc.meta.type)) process.stderr.write(`warning: type ${doc.meta.type} is exported as a flowchart; weights and positions are dropped\n`);
+        const mm = toMermaid(doc); if (out) writeFileSync(out, mm); else process.stdout.write(mm); break;
+      }
       if (out?.endsWith('.excalidraw')) die('render: the CLI outputs images (.png/.svg) or --mermaid; Excalidraw files come from the MCP server');
       const prev = typeof flags.prev === 'string' ? JSON.parse(readFileSync(flags.prev, 'utf8')) : undefined;
       const compare = typeof flags.compare === 'string' ? load(flags.compare) : undefined;
@@ -96,28 +139,32 @@ async function main() {
     }
     case 'fmt': {
       const file = pos[0] ?? die('fmt: missing input');
-      if (flags.w && file !== '-') writeFileSync(file, print(load(file)));
-      else process.stdout.write(print(load(file)));
+      const { doc, diagnostics } = gather(read(file));
+      showDiags(file, diagnostics);
+      const text = print(doc);
+      if (flags.w && file !== '-') writeFileSync(file, text);
+      else process.stdout.write(text);
+      if (diagnostics.some(d => d.severity === 'error')) process.exitCode = 2;
       break;
     }
     case 'lint': {
       const file = pos[0] ?? die('lint: missing input');
-      const { doc, diagnostics } = parse(read(file));
+      const { doc, diagnostics } = gather(read(file));
       if (diagnostics.some(d => d.severity === 'error')) {
         if (flags.json) console.log(JSON.stringify({ diagnostics }, null, 2));
-        else for (const d of diagnostics) console.log(`${file}:${d.line}: ${d.severity}: ${d.message}`);
+        else showDiags(file, diagnostics);
         process.exitCode = 2;
         break;
       }
       const scene = layout(doc, { direction: dir, reading: !flags.plain });
       const q = quality(scene, membershipOf(doc));
+      const height = scene.height + headingHeight(scene);
       const advice = dir ? undefined : directionHint(doc, scene, d => layout(d, { reading: !flags.plain }));
-      if (flags.json) { process.stdout.write(JSON.stringify({ diagnostics, readingHints: readingHints(doc, scene), ...(advice ? { directionHint: advice } : {}), quality: q, layoutMs: scene.stats.ms }, null, 2) + '\n'); break; }
+      if (flags.json) { process.stdout.write(JSON.stringify({ diagnostics, readingHints: readingHints(doc, scene), ...(advice ? { directionHint: advice } : {}), quality: q, width: scene.width, height, layoutMs: scene.stats.ms }, null, 2) + '\n'); break; }
       for (const d of diagnostics) console.log(`${file}:${d.line}: ${d.severity}: ${d.message}${d.hint ? ` (${d.hint})` : ''}`);
       for (const hint of readingHints(doc, scene)) console.log('reading: ' + hint);
       if (advice) console.log('layout: try ' + advice);
-      console.log(`score ${q.score}/100  nodes ${q.nodes}  edges ${q.edges}  crossings ${q.crossings}  bends ${q.bends}  overlaps ${q.nodeOverlaps + q.labelOverlaps + q.edgeThroughNode + q.groupViolations}  ${scene.width}x${scene.height}  ${scene.stats.ms}ms`);
-      if (diagnostics.some(d => d.severity === 'error')) process.exitCode = 2;
+      console.log(`score ${q.score}/100  nodes ${q.nodes}  edges ${q.edges}  crossings ${q.crossings}  bends ${q.bends}  overlaps ${q.nodeOverlaps + q.labelOverlaps + q.edgeThroughNode + q.groupViolations}  ${scene.width}x${height}  ${scene.stats.ms}ms`);
       break;
     }
     case 'query': {
@@ -201,4 +248,9 @@ async function main() {
     default: die(`unknown command '${cmd}'\n\n${HELP}`);
   }
 }
-main().catch(e => die(String(e?.stack ?? e)));
+main().catch(e => {
+  if (e instanceof DiagramError) die(e.message);
+  const err = e as NodeJS.ErrnoException;
+  if (err?.code === 'ENOENT') die(`no such file: ${err.path ?? ''}`.trim());
+  die(e instanceof Error ? e.message : String(e));
+});

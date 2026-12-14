@@ -6,6 +6,7 @@ import { membershipOf, quality } from './quality.ts';
 import { networkSimplex } from './nsimplex.ts';
 import { placeNotes } from './notes.ts';
 import { countCrossings, sift } from './order.ts';
+import { assertDiagram } from './diagnose.ts';
 
 const PAD_X = 20, PAD_Y = 12, MIN_W = 64, MIN_H = 44, BOX_MIN_W = 120;
 const BOXY = new Set(['box', 'round', 'note', 'hexagon', 'pill', 'cylinder']);
@@ -91,6 +92,7 @@ export function layoutFlowchart(doc: Doc, opts: LayoutOptions = {}): Scene {
  * better quality score wins; above that, blocks.
  */
 export function layoutWith(kinds: Kinds, doc: Doc, opts: LayoutOptions = {}): Scene {
+  assertDiagram(doc);
   const started = now();
   const flow = !doc.meta.type || ['flowchart', 'flow', 'state', 'heatgraph'].includes(doc.meta.type);
   const reading = flow && opts.reading !== false;
@@ -420,6 +422,8 @@ function layoutOnce(doc: Doc, opts: LayoutOptions, shared: Shared = {}): Scene {
 
   let gkey: Map<string, number> | null = null;
   const clusterSort = (items: number[], depth: number): number[] => {
+    // iterative colouring rejects this earlier; the guard is so a missed limit cannot overflow the stack
+    if (depth > 48) throw new Error(`Group nesting is too deep to lay out (limit 32).`);
     if (!hasGroups) {
       // stable insertion sort: sweeps reorder little once they settle, so this is near linear
       for (let i = 1; i < items.length; i++) {

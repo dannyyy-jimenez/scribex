@@ -150,11 +150,13 @@ export function ScribexDiagram({ src, scene: given, at, compare, theme = 'auto',
     : '', []); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
-    <div className={className} style={{ position: 'relative', ...style }} role="img" aria-label={scene?.title ? `Diagram: ${scene.title}` : 'Diagram'} data-scribex="">
-      {!mounted && first ? <div ref={server} dangerouslySetInnerHTML={{ __html: first }} /> : null}
-      {!mounted && !first && !error ? fallback ?? null : null}
-      {error ? <div data-scribex-error="" style={{ font: '13px/1.4 system-ui, sans-serif', color: '#71717A', padding: 16, border: '1px dashed #D4D4D8', borderRadius: 8 }}>{error}</div> : null}
-      <div ref={host} onClick={click} style={error ? { display: 'none' } : undefined} />
+    <div className={className} style={{ position: 'relative', ...style }} data-scribex="">
+      <div role="img" aria-label={scene?.title ? `Diagram: ${scene.title}` : 'Diagram'}>
+        {!mounted && first ? <div ref={server} dangerouslySetInnerHTML={{ __html: first }} /> : null}
+        {!mounted && !first && !error ? fallback ?? null : null}
+        {error ? <div data-scribex-error="" style={{ font: '13px/1.4 system-ui, sans-serif', color: '#71717A', padding: 16, border: '1px dashed #D4D4D8', borderRadius: 8 }}>{error}</div> : null}
+        <div ref={host} onClick={click} style={error ? { display: 'none' } : undefined} />
+      </div>
       {scene ? <Describe scene={scene} /> : null}
     </div>
   );

@@ -8,10 +8,10 @@
 //                    including Cloudflare's McpAgent)
 //   scribexTools() / callScribexTool() / scribexRpc(): the pieces, for any other MCP framework
 import { parse } from '@scribex/core';
-import { layout } from '@scribex/layout';
+import { diagnose, layout } from '@scribex/layout';
 import { renderSvg } from '@scribex/render-svg';
 import { report, same, secret, type Share, type ViewQuery } from './diagram.ts';
-import { TOOLS } from './tools.ts';
+import { TOOLS, createDescription } from './tools.ts';
 import { replayScript, viewerPage } from './replay.ts';
 
 export { Diagram, hmac, report, same, secret, type Share, type Sql, type ViewQuery } from './diagram.ts';
@@ -27,12 +27,12 @@ export interface DiagramApi {
   owns(who: string): Awaitable<boolean>;
   share(action: string, ttl?: number): Awaitable<Share>;
   view(kind: string, q: ViewQuery, theme?: string, at?: string, compare?: boolean): Awaitable<string | null>;
-  create(source: string, owner: string, title?: string): Awaitable<{ error: string } | { version: string; key: string; diagnostics: { line: number; severity: string; message: string; hint?: string }[]; report: string }>;
+  create(source: string, owner: string, title?: string): Awaitable<{ error: string; diagnostics?: { line: number; severity: string; message: string; hint?: string }[] } | { version: string; key: string; diagnostics: { line: number; severity: string; message: string; hint?: string }[]; report: string }>;
   patch(text: string, message?: string): Awaitable<{ ok: boolean; version: string; error?: string; diagnostics?: unknown; applied?: string; problems?: string[]; report?: string }>;
   read(view: string, around?: string[], depth?: number): Awaitable<{ version: string; source?: string; outline?: string }>;
   query(args: Record<string, unknown>): Awaitable<{ text?: string; error?: string }>;
   history(limit?: number): Awaitable<unknown[]>;
-  at(key: string): Awaitable<{ version: string; source: string; diffToHead: string }>;
+  at(key: string): Awaitable<{ version: string; source: string; diffToHead: string } | { error: string }>;
 }
 
 /**
@@ -51,6 +51,8 @@ export interface ToolContext {
   baseUrl: string;
   /** prefix added to every tool name, e.g. "scribex_" (default none) */
   prefix?: string;
+  /** authentication is off: anonymous callers share one user, so tool text must not say diagrams are private */
+  anonymous?: boolean;
 }
 
 const text = (t: string, isError = false) => ({ content: [{ type: 'text' as const, text: t }], ...(isError ? { isError: true } : {}) });
@@ -89,9 +91,13 @@ const renamed = (s: string, prefix: string) => prefix ? s.replace(/\bdiagram_(ch
 export interface ToolDef { name: string; description: string; inputSchema: { type: 'object'; properties: Record<string, Json>; required?: readonly string[] } }
 
 /** The tool definitions (JSON Schema), for tools/list. With a prefix, names and cross-references are renamed. */
-export function scribexTools(opts: { prefix?: string } = {}): ToolDef[] {
+export function scribexTools(opts: { prefix?: string; anonymous?: boolean } = {}): ToolDef[] {
   const prefix = opts.prefix ?? '';
-  return TOOLS.map(t => ({ name: prefix + t.name, description: renamed(t.description, prefix), inputSchema: t.inputSchema as ToolDef['inputSchema'] }));
+  return TOOLS.map(t => ({
+    name: prefix + t.name,
+    description: renamed(t.name === 'diagram_create' ? createDescription(!!opts.anonymous) : t.description, prefix),
+    inputSchema: t.inputSchema as ToolDef['inputSchema'],
+  }));
 }
 
 /** Run one tool call. Returns an MCP CallToolResult; failures are results with isError, never exceptions. */
@@ -102,36 +108,70 @@ export async function callScribexTool(name: string, a: Json, ctx: ToolContext): 
   const out = (t: string, isError = false) => text(renamed(t, prefix), isError);
   const fmt = (o: unknown) => JSON.stringify(o, null, 1);
   const owned = async (id: unknown): Promise<DiagramApi | null> => idOk(id) && (await stub(ns, id).owns(who)) ? stub(ns, id) : null;
+  const needString = (v: unknown, name: string): string => {
+    if (typeof v !== 'string') throw new TypeError(`${name} must be a string`);
+    return v;
+  };
+  const optString = (v: unknown, name: string): string | undefined => {
+    if (v === undefined) return undefined;
+    return needString(v, name);
+  };
+  const optNumber = (v: unknown, name: string): number | undefined => {
+    if (v === undefined) return undefined;
+    if (typeof v !== 'number' || !Number.isFinite(v)) throw new TypeError(`${name} must be a number`);
+    return v;
+  };
+  const stringList = (v: unknown, name: string): string[] | undefined => {
+    if (v === undefined) return undefined;
+    if (!Array.isArray(v) || v.some(x => typeof x !== 'string')) throw new TypeError(`${name} must be a list of strings`);
+    return v;
+  };
+  const diagLine = (d: { line: number; severity: string; message: string; hint?: string }) =>
+    `line ${d.line}: ${d.severity}: ${d.message}${d.hint ? ` (${d.hint})` : ''}`;
   try {
     switch (tool) {
       case 'diagram_check': {
-        const { doc, diagnostics } = parse(String(a.source ?? ''));
+        const source = needString(a.source, 'source');
+        const { doc, diagnostics } = parse(source);
+        const extra = diagnose(doc).filter(d => !diagnostics.some(p => p.line === d.line && p.message === d.message));
+        const all = [...diagnostics, ...extra];
+        const lines = all.map(diagLine);
+        if (all.some(d => d.severity === 'error')) return out(lines.join('\n') || 'diagram has errors', true);
         const scene = layout(doc);
-        const lines = diagnostics.map(d => `line ${d.line}: ${d.severity}: ${d.message}${d.hint ? ` (${d.hint})` : ''}`);
-        return out([...lines, report(doc, scene), ...(a.svg ? [renderSvg(scene)] : [])].join('\n'));
+        return out([...lines, report(doc, scene), ...(a.svg === true ? [renderSvg(scene)] : [])].join('\n'));
       }
       case 'diagram_create': {
+        const source = needString(a.source, 'source');
+        const title = optString(a.title, 'title');
         const id = secret(); // 128 random bits
-        const r = await stub(ns, id).create(String(a.source ?? ''), who, a.title ? String(a.title) : undefined);
-        if ('error' in r) return out(String(r.error), true);
-        const diag = r.diagnostics.map(d => `line ${d.line}: ${d.severity}: ${d.message}${d.hint ? ` (${d.hint})` : ''}`);
-        // private by default: a view link that expires in an hour; diagram_share issues longer-lived ones
+        const r = await stub(ns, id).create(source, who, title);
+        if ('error' in r) return out([r.error, ...(r.diagnostics ?? []).map(diagLine)].filter(Boolean).join('\n'), true);
+        const diag = r.diagnostics.map(diagLine);
+        // a view link that expires in an hour; diagram_share issues longer-lived ones
         const sh = await stub(ns, id).share('link', 3600);
         return out(`id: ${id}\nversion: ${r.version}\n${shareLinks(ctx.baseUrl, id, sh)}\n${r.report}${diag.length ? '\n' + diag.join('\n') : ''}`);
       }
       case 'diagram_patch': {
         const s = await owned(a.id);
         if (!s) return missing(a.id);
-        const r = await s.patch(String(a.patch ?? ''), a.message ? String(a.message) : undefined);
-        if (!r.ok || r.applied === undefined) return out(r.error ?? fmt(r.diagnostics), true);
+        const patch = needString(a.patch, 'patch');
+        const message = optString(a.message, 'message');
+        const r = await s.patch(patch, message);
+        if (!r.ok || r.applied === undefined) return out(r.error ?? (Array.isArray(r.diagnostics) ? (r.diagnostics as { line: number; severity: string; message: string; hint?: string }[]).map(diagLine).join('\n') : fmt(r.diagnostics)), true);
         // a short-lived link, as diagram_create gives, so each edit can be shown (diagram_share for longer ones)
         const links = r.applied ? changeLinks(ctx.baseUrl, String(a.id), await s.share('link', 3600)) : '';
-        return out(`version: ${r.version}\napplied:${appliedNote(String(a.patch ?? ''), r.applied)}\n${r.report}${r.problems?.length ? '\nproblems: ' + r.problems.join('; ') : ''}${links}`);
+        return out(`version: ${r.version}\napplied:${appliedNote(patch, r.applied)}\n${r.report ?? ''}${r.problems?.length ? '\nproblems: ' + r.problems.join('; ') : ''}${links}`);
       }
       case 'diagram_read': {
         const s = await owned(a.id);
         if (!s) return missing(a.id);
-        const r = await s.read(String(a.view ?? 'outline'), a.around as string[] | undefined, a.depth as number | undefined);
+        const view = optString(a.view, 'view') ?? 'outline';
+        if (view !== 'outline' && view !== 'full' && view !== 'neighborhood') throw new TypeError(`unknown view '${view}' (use outline, full or neighborhood)`);
+        const around = stringList(a.around, 'around');
+        const depth = optNumber(a.depth, 'depth');
+        if (depth !== undefined && (!Number.isInteger(depth) || depth < 0 || depth > 100)) throw new TypeError('depth must be an integer from 0 to 100');
+        if (view === 'neighborhood' && !around?.length) throw new TypeError('view=neighborhood needs around');
+        const r = await s.read(view, around, depth);
         return out(`version: ${r.version}\n${r.source ?? r.outline}`);
       }
       case 'diagram_query': {
@@ -143,20 +183,26 @@ export async function callScribexTool(name: string, a: Json, ctx: ToolContext): 
       }
       case 'diagram_history': {
         const s = await owned(a.id);
-        return s ? out(fmt(await s.history(Number(a.limit ?? 50)))) : missing(a.id);
+        if (!s) return missing(a.id);
+        const limit = optNumber(a.limit, 'limit') ?? 50;
+        if (!Number.isInteger(limit) || limit < 1 || limit > 500) throw new TypeError('limit must be an integer from 1 to 500');
+        return out(fmt(await s.history(limit)));
       }
       case 'diagram_at': {
         const s = await owned(a.id);
         if (!s) return missing(a.id);
-        const r = await s.at(String(a.key));
+        const key = needString(a.key, 'key');
+        const r = await s.at(key);
+        if ('error' in r) return out(r.error, true);
         return out(`version: ${r.version}\n${r.source}\n# diff to current:\n${r.diffToHead}`);
       }
       case 'diagram_share': {
         const s = await owned(a.id);
         if (!s) return missing(a.id);
-        const action = String(a.action ?? 'link');
+        const action = optString(a.action, 'action') ?? 'link';
         if (!['link', 'rotate', 'revoke'].includes(action)) return out('action must be link, rotate or revoke', true);
-        const ttl = a.ttl === undefined ? undefined : Number(a.ttl);
+        const ttl = optNumber(a.ttl, 'ttl');
+        if (ttl !== undefined && ttl <= 0) throw new TypeError('ttl must be a positive number of seconds');
         return out(shareLinks(ctx.baseUrl, a.id as string, await s.share(action, ttl)));
       }
     }
@@ -175,14 +221,16 @@ declare const __SCRIBEX_VERSION__: string | undefined;
 const defaultInfo: ServerInfo = { name: 'scribex', title: 'Scribex', version: typeof __SCRIBEX_VERSION__ === 'string' ? __SCRIBEX_VERSION__ : '0.0.0', websiteUrl: 'https://scribex.dev' };
 
 /** One MCP JSON-RPC message (stateless streamable HTTP). Returns the response, or null for notifications. */
-export async function scribexRpc(msg: Json, ctx: ToolContext, info: ServerInfo = defaultInfo): Promise<Json | null> {
+export async function scribexRpc(msg: Json | null, ctx: ToolContext, info: ServerInfo = defaultInfo): Promise<Json | null> {
+  if (!msg || typeof msg !== 'object' || Array.isArray(msg))
+    return { jsonrpc: '2.0', id: null, error: { code: -32600, message: 'Invalid Request' } };
   const id = msg.id ?? null;
   const ok = (result: unknown) => ({ jsonrpc: '2.0', id, result });
   switch (msg.method) {
     case 'initialize':
       return ok({ protocolVersion: PROTOCOL, capabilities: { tools: {} }, serverInfo: info, instructions: renamed(INSTRUCTIONS, ctx.prefix ?? '') });
     case 'ping': return ok({});
-    case 'tools/list': return ok({ tools: scribexTools(ctx) });
+    case 'tools/list': return ok({ tools: scribexTools({ prefix: ctx.prefix, anonymous: ctx.anonymous }) });
     case 'tools/call': {
       const p = (msg.params ?? {}) as Json;
       return ok(await callScribexTool(String(p.name), (p.arguments ?? {}) as Json, ctx));
@@ -279,6 +327,8 @@ export interface ScribexOptions<E> {
   info?: ServerInfo;
   /** largest /mcp request body accepted, in bytes (default 512 KB) */
   maxBody?: number;
+  /** authentication is off for this request (anonymous callers share one user) */
+  anonymous?: (env: E) => boolean;
 }
 
 /** headers for read-only views: capability URLs must not leak through referrers, indexes or shared caches */
@@ -329,7 +379,7 @@ export function createScribex<E>(opts: ScribexOptions<E>) {
     return isLocal(req) ? 'local' : new Response('server not configured: set the SCRIBEX_TOKENS secret', { status: 503 });
   };
   const ctxFor = (req: Request, env: E, who: string): ToolContext =>
-    ({ diagrams: opts.diagrams(env), user: who, baseUrl: opts.baseUrl ?? new URL(req.url).origin + base, prefix: opts.prefix });
+    ({ diagrams: opts.diagrams(env), user: who, baseUrl: opts.baseUrl ?? new URL(req.url).origin + base, prefix: opts.prefix, anonymous: opts.anonymous?.(env) ?? false });
 
   return {
     /** the context for callScribexTool and scribexRpc, if you route MCP yourself */
@@ -352,6 +402,7 @@ export function createScribex<E>(opts: ScribexOptions<E>) {
           if (raw.length > maxBody) return new Response('request too large', { status: 413 });
           body = JSON.parse(raw);
         } catch { return Response.json({ jsonrpc: '2.0', id: null, error: { code: -32700, message: 'parse error' } }, { status: 400 }); }
+        if (body === null) return Response.json({ jsonrpc: '2.0', id: null, error: { code: -32600, message: 'Invalid Request' } }, { status: 400 });
         if (Array.isArray(body) && body.length > 20) return new Response('too many messages in one batch', { status: 413 });
         const ctx = ctxFor(req, env, who);
         const msgs = Array.isArray(body) ? body : [body];

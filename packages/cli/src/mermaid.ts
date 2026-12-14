@@ -1,6 +1,6 @@
 // dgm doc -> Mermaid source carrying the same information (labels, descriptions, groups, edge labels,
 // semantic role colours via classDef/class/style/linkStyle). Used by `dgm render --mermaid` and the benchmarks.
-import type { Doc } from '@scribex/core';
+import { cyclicGroupIds, type Doc } from '@scribex/core';
 import { THEMES } from '@scribex/render-svg';
 
 // ---------- Mermaid with the same information ----------
@@ -9,23 +9,40 @@ const MSHAPE: Record<string, [string, string]> = {
   diamond: ['{', '}'], hexagon: ['{{', '}}'], note: ['[', ']'], text: ['[', ']'], initial: ['((', '))'], final: ['(((', ')))'],
 };
 const MDIR: Record<string, string> = { down: 'TD', right: 'LR', up: 'BT', left: 'RL' };
+const CHART_TYPES = new Set(['heatmap', 'bubbles', 'pack', 'treemap', 'sunburst', 'force', 'sankey', 'density', 'voronoi', 'heatgraph']);
+
+/** YAML double-quoted scalar. Plain `title: a: b #1` is not valid YAML (`:` and `#` break it, and a newline breaks out of the front matter). */
+function yaml(s: string): string {
+  return JSON.stringify(s);
+}
+
 export function toMermaid(doc: Doc): string {
   if (doc.meta.type === 'sequence') return toMermaidSequence(doc);
-  const out: string[] = [`flowchart ${MDIR[doc.meta.direction ?? 'down'] ?? 'TD'}`];
-  if (doc.meta.title) out.unshift(`---\ntitle: ${doc.meta.title}\n---`);
+  const out: string[] = [];
+  if (doc.meta.type && CHART_TYPES.has(doc.meta.type))
+    out.push(`%% Scribex type ${doc.meta.type} is drawn as a flowchart here; weights and positions are not included`);
+  out.push(`flowchart ${MDIR[doc.meta.direction ?? 'down'] ?? 'TD'}`);
+  if (doc.meta.title) out.unshift(`---\ntitle: ${yaml(doc.meta.title)}\n---`);
   const lab = (s: string) => `"${s.replace(/"/g, '#quot;').replace(/ \| /, '<br/>')}"`;
   const node = (id: string, ind: string) => {
     const n = doc.nodes.get(id)!;
     const [o, c] = MSHAPE[n.shape] ?? MSHAPE.box;
     out.push(`${ind}${id}${o}${lab(n.label)}${c}`);
   };
+  const cyclic = cyclicGroupIds(doc);
   const kids = new Map<string | undefined, string[]>();
-  for (const [id, g] of doc.groups) { const k = kids.get(g.parent) ?? []; k.push(id); kids.set(g.parent, k); }
+  for (const [id, g] of doc.groups) {
+    const p = g.parent && !cyclic.has(id) ? g.parent : undefined;
+    const k = kids.get(p) ?? []; k.push(id); kids.set(p, k);
+  }
   const groupNodes = new Map<string | undefined, string[]>();
   for (const [id, n] of doc.nodes) { const k = groupNodes.get(n.group) ?? []; k.push(id); groupNodes.set(n.group, k); }
+  const seenG = new Set<string>();
   const emit = (g: string | undefined, ind: string) => {
     for (const id of groupNodes.get(g) ?? []) node(id, ind);
     for (const sg of kids.get(g) ?? []) {
+      if (seenG.has(sg)) continue;
+      seenG.add(sg);
       out.push(`${ind}subgraph ${sg}[${lab(doc.groups.get(sg)!.label)}]`);
       emit(sg, ind + '  ');
       out.push(`${ind}end`);
@@ -79,7 +96,7 @@ export function toMermaid(doc: Doc): string {
  *  become loop/alt/opt/par/critical/break blocks (else/and sections included). */
 function toMermaidSequence(doc: Doc): string {
   const out = ['sequenceDiagram'];
-  if (doc.meta.title) out.unshift(`---\ntitle: ${doc.meta.title}\n---`);
+  if (doc.meta.title) out.unshift(`---\ntitle: ${yaml(doc.meta.title)}\n---`);
   const clean = (s: string) => s.replace(/ \| /, '<br/>').replace(/[;#]/g, ' ');
   const isNote = (n: { shape: string; style?: Record<string, string> }) => n.shape === 'note' && !!n.style?.pin;
   let open: string | undefined;
@@ -95,7 +112,17 @@ function toMermaidSequence(doc: Doc): string {
   if (open) out.push('  end');
 
   const frame = (id?: string) => (id && doc.groups.get(id)?.style?.frame ? id : undefined);
-  const chainOf = (id?: string): string[] => (id ? [...chainOf(frame(doc.groups.get(id)!.parent)), id] : []);
+  const chainOf = (id?: string): string[] => {
+    const out: string[] = [];
+    const seen = new Set<string>();
+    let cur = id;
+    while (cur && frame(cur) && !seen.has(cur)) {
+      seen.add(cur);
+      out.push(cur);
+      cur = frame(doc.groups.get(cur)!.parent);
+    }
+    return out.reverse();
+  };
   const section = (id: string) => ['else', 'and'].includes(doc.groups.get(id)!.style!.frame!);
   const after = new Map<string | undefined, string[]>();
   for (const [id, n] of doc.nodes) if (isNote(n)) {
@@ -129,7 +156,10 @@ function toMermaidSequence(doc: Doc): string {
     if (!doc.nodes.has(e.from) || !doc.nodes.has(e.to)) continue;
     move(chainOf(frame(e.style?.in)));
     out.push(`${pad()}${e.from}${e.line === 'dashed' ? '-->>' : '->>'}${e.to}: ${clean(e.label ?? ' ')}`);
-    for (const id of after.get(e.id) ?? []) note(id);
+    for (const id of after.get(e.id) ?? []) {
+      move(chainOf(frame(doc.nodes.get(id)?.style?.in)));
+      note(id);
+    }
   }
   move([]);
   return out.join('\n') + '\n';

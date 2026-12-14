@@ -1,0 +1,11 @@
+Fallback fonts bundled so PNG output can draw more than Latin, identically on every machine.
+
+DejaVuSans.ttf
+  Covers Arabic and a number of emoji (including U+1F600) that Geist and Liberation Sans do not.
+  License: DejaVu-LICENSE.txt (Bitstream Vera, Arev, DejaVu changes in the public domain).
+
+DroidSansFallback.ttf
+  Covers CJK (Chinese, Japanese and Korean) ideographs, kana and hangul.
+  Copyright Google. Licensed under the Apache License, Version 2.0 (Apache-2.0.txt).
+
+Geist and Liberation Sans keep their existing licenses (Geist-OFL.txt and LICENSE).

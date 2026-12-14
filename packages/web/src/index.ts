@@ -18,6 +18,10 @@ export function mount(container: Element, scene: Scene, opts: ViewOptions = {}):
   const ms = opts.animate ?? 250;
   const svg = document.createElementNS(NS, 'svg');
   svg.setAttribute('font-family', FAMILY);
+  svg.setAttribute('role', 'img');
+  const titleEl = document.createElementNS(NS, 'title');
+  const descEl = document.createElementNS(NS, 'desc');
+  svg.append(titleEl, descEl);
   const style = el('style', svg);
   const header = el('g', svg);
   const root = el('g', svg), groups = el('g', root), edges = el('g', root), labels = el('g', root), nodes = el('g', root), frames = el('g', root);
@@ -31,6 +35,9 @@ export function mount(container: Element, scene: Scene, opts: ViewOptions = {}):
   const update = (s: Scene) => {
     const t = opts.theme ?? s.theme ?? 'light';
     if (t !== theme) { theme = t; style.textContent = css(THEMES[t] ?? THEMES.light) + (ms ? `.dn{transition:transform ${ms}ms ease,opacity ${ms}ms}` : ''); }
+    titleEl.textContent = s.title || 'Diagram';
+    descEl.textContent = s.nodes.filter(n => n.lines.length && !n.style?.activation).slice(0, 12).map(n => n.lines[0]).join(', ');
+    svg.setAttribute('aria-label', titleEl.textContent);
     const top = headingHeight(s);
     svg.setAttribute('viewBox', `0 0 ${s.width} ${s.height + top}`);
     svg.setAttribute('width', String(s.width));

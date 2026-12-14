@@ -5,6 +5,8 @@ import {
 import { apply } from './apply.ts';
 import { closest, slug } from './util.ts';
 import { nearestRole } from './colour.ts';
+import { groupIssues } from './groups.ts';
+import { lineOf } from './loc.ts';
 
 export type Mode = 'doc' | 'patch';
 export interface ParseResult {
@@ -18,7 +20,9 @@ const ID_RE = /^[A-Za-z0-9_][\w.-]*$/;
 const ARROW_RE = /<?(?:={2,}|-\.+-|-{2,}|\.{2,}|-)>?/y;
 const RAW_EDGE_ID = /^([\w.-]+)->([\w.-]+)(#\d+)?$/;
 const FLAGS = new Set(['dashed', 'dotted', 'thick', 'solid', 'bold', 'highlight']);
-const STYLE_KEYS = new Set(['value', 'column', 'x', 'y', 'width', 'opacity', 'parent', 'group', 'role', 'pin', 'side', 'after', 'in', 'frame']);
+const STYLE_KEYS = new Set(['value', 'column', 'x', 'y', 'width', 'opacity', 'parent', 'group', 'role', 'pin', 'side', 'after', 'before', 'in', 'frame']);
+const KNOWN_TYPES = new Set(['flowchart', 'flow', 'state', 'sequence', 'heatgraph', 'heatmap', 'bubbles', 'pack', 'treemap', 'sunburst', 'force', 'sankey', 'density', 'voronoi']);
+const KNOWN_THEMES = new Set(['light', 'dark']);
 const FRAME_KINDS = new Set(['loop', 'alt', 'opt', 'par', 'critical', 'break']);
 const NOTE_SIDES: Record<string, string | undefined> = { on: undefined, over: 'over', 'left of': 'left', 'right of': 'right', above: 'top', below: 'bottom' };
 const NOTE_RE = /^note\s+(?:([A-Za-z0-9_][\w.-]*)\s+)?(on|over|left of|right of|above|below)\s+([^:]+):(.*)$/i;
@@ -91,13 +95,21 @@ function escaped(text: string, i: number) {
   return n % 2 === 1;
 }
 
+/**
+ * Comments, outside quotes:
+ * - `#` followed by whitespace or end of line (`# note`, `label  # note`). `#42`, `#hot` and `C#` are text.
+ * - `//` or `%%` at the start of the line or after whitespace.
+ */
 function stripComment(line: string): string {
   let q = false;
   for (let i = 0; i < line.length; i++) {
     const c = line[i];
     if (c === '"' && !escaped(line, i)) q = !q;
     else if (!q) {
-      if (c === '#' && (i === 0 || line[i - 1] === ' ' || line[i - 1] === '\t')) return line.slice(0, i);
+      // `#` starts a comment only when followed by whitespace (or end of line): `issue #42` and `#hot` stay,
+      // `label  # note` and a line `# note` are comments. `//` and `%%` are comments after whitespace too.
+      if (c === '#' && (i === 0 || /\s/.test(line[i - 1])) && (line[i + 1] === undefined || /\s/.test(line[i + 1])))
+        return line.slice(0, i);
       if ((c === '%' && line[i + 1] === '%') || (c === '/' && line[i + 1] === '/' && (i === 0 || /\s/.test(line[i - 1]))))
         return line.slice(0, i);
     }
@@ -221,6 +233,10 @@ export function parseOps(text: string, mode: Mode = 'doc', known?: Doc): ParseRe
   };
   const remember = (op: Op) => { if (op.op === 'put_node' && op.label !== undefined && !op.implicit) byLabel.set(op.label.toLowerCase(), op.id); };
   const diagnostics: Diagnostic[] = [];
+  const nodeIds = new Set<string>(known ? known.nodes.keys() : []);
+  const groupIds = new Set<string>(known ? known.groups.keys() : []);
+  const declared = new Map<string, string | undefined>();
+  if (known) for (const n of known.nodes.values()) declared.set(n.id, n.label);
   const edgeCount = new Map<string, number>();
   const stack: string[] = [];
   const frames = new Set<string>();
@@ -231,15 +247,17 @@ export function parseOps(text: string, mode: Mode = 'doc', known?: Doc): ParseRe
   const fresh = (prefix: string) => { let k = 1; while (used.has(prefix + k)) k++; used.add(prefix + k); return prefix + k; };
   const nodeGroup = () => { for (let i = stack.length - 1; i >= 0; i--) if (!frames.has(stack[i])) return stack[i]; return undefined; };
   const frameTop = () => (stack.length && frames.has(stack[stack.length - 1]) ? stack[stack.length - 1] : undefined);
+  let lineNo = 1;
+  const push = (op: Op) => { ops[ops.length] = { ...op, row: lineNo }; };
   const openFrame = (kind: string, body: string, parent: string | undefined) => {
     const ci = body.indexOf(':');
     let id: string | undefined, label = body.trim();
     if (ci > 0 && ID_RE.test(body.slice(0, ci).trim())) { id = body.slice(0, ci).trim(); label = body.slice(ci + 1).trim(); }
     id ??= fresh(kind);
-    used.add(id); frames.add(id); frameKind.set(id, kind); frameParent.set(id, parent);
+    used.add(id); frames.add(id); frameKind.set(id, kind); frameParent.set(id, parent); groupIds.add(id);
     const op: Extract<Op, { op: 'put_group' }> = { op: 'put_group', id, label: unquote(label), style: { frame: kind } };
     if (parent) op.parent = parent;
-    ops.push(op);
+    push(op);
     stack.push(id);
   };
   let base: string | undefined;
@@ -248,7 +266,7 @@ export function parseOps(text: string, mode: Mode = 'doc', known?: Doc): ParseRe
   const classDefs = new Map<string, Record<string, string>>();
 
   for (let ln = 0; ln < lines.length; ln++) {
-    const lineNo = ln + 1;
+    lineNo = ln + 1;
     const err = (message: string, hint?: string, severity: Diagnostic['severity'] = 'error') =>
       diagnostics.push({ line: lineNo, col: 1, severity, message, hint });
     let s = stripComment(lines[ln]).trim();
@@ -257,18 +275,18 @@ export function parseOps(text: string, mode: Mode = 'doc', known?: Doc): ParseRe
     // --- headers and structure ---
     if (s.startsWith('@base')) { base = s.slice(5).trim(); continue; }
     const mh = /^(graph|flowchart)\b\s*(\w+)?\s*;?$/i.exec(s);
-    if (mh) { if (mh[2]) setDirection(mh[2], ops, err); continue; }
+    if (mh) { if (mh[2]) setDirection(mh[2], ops, err, lineNo); continue; }
     // Mermaid styling (style ID css / classDef NAME css / class ID1,ID2 NAME): colours become the nearest role
     const warn = (message: string, hint?: string) => err(message, hint, 'warning');
     const mst = /^style\s+([\w-]+)\s+(.+?);?$/.exec(s);
-    if (mst) { const style = mermaidStyle(mst[2], warn); if (Object.keys(style).length) ops.push({ op: 'put_node', id: mst[1], style }); continue; }
+    if (mst) { const style = mermaidStyle(mst[2], warn); if (Object.keys(style).length) push({ op: 'put_node', id: mst[1], style }); continue; }
     const mcd = /^classDef\s+([\w-]+(?:\s*,\s*[\w-]+)*)\s+(.+?);?$/.exec(s);
     if (mcd) { const style = mermaidStyle(mcd[2], warn); for (const n of mcd[1].split(',')) classDefs.set(n.trim(), style); continue; }
     const mcl = /^class\s+([\w-]+(?:\s*,\s*[\w-]+)*)\s+([\w-]+);?$/.exec(s);
     if (mcl) {
       const style = classDefs.get(mcl[2]);
       if (!style) { warn(`unknown class '${mcl[2]}'`, 'define it first with classDef'); continue; }
-      if (Object.keys(style).length) for (const id of mcl[1].split(',')) ops.push({ op: 'put_node', id: id.trim(), style: { ...style } });
+      if (Object.keys(style).length) for (const id of mcl[1].split(',')) push({ op: 'put_node', id: id.trim(), style: { ...style } });
       continue;
     }
     if (IGNORED_MERMAID.test(s)) { err(`ignored unsupported statement '${s.split(/\s/)[0]}'`, undefined, 'warning'); continue; }
@@ -299,7 +317,7 @@ export function parseOps(text: string, mode: Mode = 'doc', known?: Doc): ParseRe
     const mn = NOTE_RE.exec(s);
     if (mn) {
       const targets = splitTop(mn[3], ',').map(t => resolve(parseEndpoint(t)).id);
-      if (del) { if (mn[1]) ops.push({ op: 'del_node', id: mn[1] }); else err('delete a note by its id', "write '- <note id>'"); continue; }
+      if (del) { if (mn[1]) push({ op: 'del_node', id: mn[1] }); else err('delete a note by its id', "write '- <note id>'"); continue; }
       const sp = splitAttrs(mn[4]);
       const id = mn[1] ?? fresh('note');
       used.add(id);
@@ -307,11 +325,15 @@ export function parseOps(text: string, mode: Mode = 'doc', known?: Doc): ParseRe
       const side = NOTE_SIDES[mn[2].toLowerCase().replace(/\s+/g, ' ')];
       if (side) style.side = side;
       if (sequence && lastEdge && (mode === 'doc' || !mn[1])) style.after = lastEdge;
+      // the frame the note is lexically inside; a note after the closing brace stays outside it
+      const noteFrame = frameTop();
+      if (noteFrame) style.in = noteFrame;
       const op: Extract<Op, { op: 'put_node' }> = { op: 'put_node', id, label: unquote(sp.text), shape: 'note', style };
       const g = nodeGroup();
       if (g) op.group = g;
       if (sp.attrs) applyAttrs(sp.attrs, op, err, 'node');
-      ops.push(op);
+      nodeIds.add(id);
+      push(op);
       continue;
     }
 
@@ -327,8 +349,10 @@ export function parseOps(text: string, mode: Mode = 'doc', known?: Doc): ParseRe
       if (ci > 0) { id = gt.slice(0, ci).trim(); label = unquote(gt.slice(ci + 1)); }
       else { const e = parseEndpoint(gt); id = e.id; label = e.label; }
       if (!ID_RE.test(id)) { err(`invalid group id '${id}'`, `use something like '${slug(id)}'`); continue; }
-      if (del) { ops.push({ op: 'del_group', id }); continue; }
+      if (del) { push({ op: 'del_group', id }); continue; }
+      if (nodeIds.has(id)) { err(`'${id}' is already a node`, 'node and group ids must differ'); continue; }
       used.add(id);
+      groupIds.add(id);
       const op: Extract<Op, { op: 'put_group' }> = { op: 'put_group', id };
       if (label !== undefined) op.label = label;
       if (stack.length) op.parent = stack[stack.length - 1];
@@ -347,7 +371,7 @@ export function parseOps(text: string, mode: Mode = 'doc', known?: Doc): ParseRe
         else (op.style ??= {})[k] = k === 'role' && v ? ROLE_ALIASES[v.toLowerCase()] : v || null;
       }
       if (asked.length) colourToRole(asked, (op.style ??= {}), (m, h) => err(m, h, 'warning'));
-      ops.push(op);
+      push(op);
       if (block) stack.push(id);
       continue;
     }
@@ -357,17 +381,23 @@ export function parseOps(text: string, mode: Mode = 'doc', known?: Doc): ParseRe
     const mm = /^([A-Za-z]+)\s*(?:(?::|=(?![=>]))\s*(.*)|\s+(\w+)|)$/.exec(s);
     if (mm && (META_KEYS as readonly string[]).includes(mm[1].toLowerCase()) && (mm[2] !== undefined || mm[3] !== undefined || del)) {
       const key = mm[1].toLowerCase(), val = mm[2] ?? mm[3] ?? '';
-      if (del) { ops.push({ op: 'set_meta', key, value: null }); continue; }
-      if (key === 'direction') setDirection(val, ops, err);
-      else ops.push({ op: 'set_meta', key, value: unquote(val) });
-      if (key === 'type') sequence = unquote(val) === 'sequence';
+      if (del) { push({ op: 'set_meta', key, value: null }); continue; }
+      const value = unquote(val);
+      if (key === 'direction') setDirection(val, ops, err, lineNo);
+      else {
+        if (key === 'type' && value && !KNOWN_TYPES.has(value)) err(`unknown type '${value}'`, 'use flowchart, state, sequence, or a chart: pack, treemap, sunburst, sankey, force, density, voronoi, heatmap, heatgraph, bubbles', 'warning');
+        if (key === 'theme' && value && !KNOWN_THEMES.has(value)) err(`unknown theme '${value}'`, 'use light or dark', 'warning');
+        if (key === 'spacing' && value && value !== 'compact' && value !== 'loose') err(`unknown spacing '${value}'`, 'use compact or loose', 'warning');
+        push({ op: 'set_meta', key, value });
+      }
+      if (key === 'type') sequence = value === 'sequence';
       continue;
     }
 
     // --- deletes ---
     if (del) {
       const raw = RAW_EDGE_ID.exec(s.replace(/\s+/g, ''));
-      if (raw) { ops.push({ op: 'del_edge', id: s.replace(/\s+/g, '') }); continue; }
+      if (raw) { push({ op: 'del_edge', id: s.replace(/\s+/g, '') }); continue; }
       const toks = tokenize(s);
       if (toks.some(t => t.kind === 'arrow')) {
         const ends = toks.filter(t => t.kind === 'text');
@@ -377,9 +407,9 @@ export function parseOps(text: string, mode: Mode = 'doc', known?: Doc): ParseRe
             for (const b of splitTop(ends[k + 1]?.text ?? '', ',')) {
               let f = resolve(parseEndpoint(a)).id, t = resolve(parseEndpoint(b)).id;
               if (arrows[k].arrow!.reverse) [f, t] = [t, f];
-              ops.push({ op: 'del_edge', id: `${f}->${t}` });
+              push({ op: 'del_edge', id: `${f}->${t}` });
             }
-      } else for (const part of splitTop(s, ',')) ops.push({ op: 'del_node', id: resolve(parseEndpoint(part)).id });
+      } else for (const part of splitTop(s, ',')) push({ op: 'del_node', id: resolve(parseEndpoint(part)).id });
       continue;
     }
 
@@ -407,13 +437,18 @@ export function parseOps(text: string, mode: Mode = 'doc', known?: Doc): ParseRe
         id = e.id; label = e.label; shape = e.shape;
         if (label !== undefined && !e.explicit && byLabel.has(label.toLowerCase())) { id = byLabel.get(label.toLowerCase())!; label = undefined; }
       }
+      if (groupIds.has(id)) { err(`'${id}' is already a group`, 'node and group ids must differ'); continue; }
+      if (label !== undefined && declared.has(id) && declared.get(id) !== undefined && declared.get(id) !== label)
+        err(`'${id}' is declared again; the later label replaces '${declared.get(id)}'`, 'keep one declaration per id', 'warning');
       const op: Extract<Op, { op: 'put_node' }> = { op: 'put_node', id };
       if (label !== undefined) op.label = label;
       if (shape) op.shape = shape;
       if (group) op.group = group;
       if (attrs) applyAttrs(attrs, op, err, 'node');
-      ops.push(op);
+      push(op);
       used.add(id);
+      nodeIds.add(id);
+      if (label !== undefined) declared.set(id, label);
       remember(op);
       continue;
     }
@@ -438,6 +473,10 @@ export function parseOps(text: string, mode: Mode = 'doc', known?: Doc): ParseRe
       err('edge is missing an endpoint', "write edges as 'a -> b' or 'a -> b: label'");
       continue;
     }
+    if (colon && ends.some(e => /\s\[/.test(e.text))) {
+      err('attributes go after the label', "write 'a -> b: label [dashed]', not 'a -> b [dashed]: label'");
+      continue;
+    }
     // `a -> b#2` addresses the second a->b edge (sequence messages repeat pairs)
     let nth: string | undefined;
     const lastEnd = ends[ends.length - 1];
@@ -445,13 +484,19 @@ export function parseOps(text: string, mode: Mode = 'doc', known?: Doc): ParseRe
     if (mnth && !mnth[1].includes(',')) { nth = mnth[2]; ends[ends.length - 1] = { ...lastEnd, text: mnth[1] }; }
     const groups = ends.map(e => splitTop(e.text, ',').map(x => resolve(parseEndpoint(x))));
     for (const g of groups) for (const e of g) {
+      if (!e.explicit && !nodeIds.has(e.id) && !groupIds.has(e.id) && known && !known.nodes.has(e.id) && !known.groups.has(e.id)) {
+        const guess = closest(e.id, [...known.nodes.keys(), ...known.groups.keys()]);
+        if (guess) err(`'${e.id}' is not in the diagram; a new node was created`, `did you mean '${guess}'?`, 'warning');
+      }
+      if (groupIds.has(e.id)) { err(`'${e.id}' is already a group`, 'node and group ids must differ'); continue; }
       const op: Extract<Op, { op: 'put_node' }> = { op: 'put_node', id: e.id };
       if (e.label !== undefined) op.label = e.label;
       if (e.shape) op.shape = e.shape;
       if (!e.explicit) op.implicit = true;
       if (group) op.group = group;
-      ops.push(op);
+      push(op);
       used.add(e.id);
+      nodeIds.add(e.id);
       if (e.explicit) remember(op);
       else if (e.label !== undefined) byLabel.set(e.label.toLowerCase(), e.id);
     }
@@ -460,6 +505,7 @@ export function parseOps(text: string, mode: Mode = 'doc', known?: Doc): ParseRe
       const last = k === arrows.length - 1;
       for (const f of groups[k]) for (const t of groups[k + 1]) {
         const [from, to] = a.reverse ? [t.id, f.id] : [f.id, t.id];
+        if (groupIds.has(from) || groupIds.has(to)) continue;
         const key = `${from}->${to}`;
         let id = key;
         if (nth && last && nth !== '1') { id = `${key}#${nth}`; edgeCount.set(key, Math.max(edgeCount.get(key) ?? 0, +nth)); }
@@ -473,7 +519,7 @@ export function parseOps(text: string, mode: Mode = 'doc', known?: Doc): ParseRe
         if (lbl !== undefined) op.label = lbl;
         if (edgeAttrs && last) applyAttrs(edgeAttrs, op, err, 'edge');
         if (frame && op.style?.in === undefined) (op.style ??= {}).in = frame;
-        ops.push(op);
+        push(op);
         lastEdge = id;
       }
     }
@@ -482,9 +528,9 @@ export function parseOps(text: string, mode: Mode = 'doc', known?: Doc): ParseRe
   return { ops, diagnostics, base };
 }
 
-function setDirection(v: string, ops: Op[], err: (m: string, h?: string) => void) {
+function setDirection(v: string, ops: Op[], err: (m: string, h?: string) => void, row: number) {
   const d = DIRECTION_ALIASES[v.trim().toLowerCase()];
-  if (d) ops.push({ op: 'set_meta', key: 'direction', value: d });
+  if (d) ops.push({ op: 'set_meta', key: 'direction', value: d, row });
   else err(`unknown direction '${v.trim()}'`, 'use down, right, up or left');
 }
 
@@ -534,11 +580,31 @@ function setShape(v: string, op: Extract<Op, { op: 'put_node' }>, err: (m: strin
   else { const c = closest(v, Object.keys(SHAPE_ALIASES)); err(`unknown shape '${v}'`, c ? `did you mean '${c}'?` : undefined); }
 }
 
+const FRAME_DRAW = new Set(['loop', 'alt', 'opt', 'par', 'critical', 'break']);
+
 /** Parse a full document. Never throws; check `diagnostics`. */
 export function parse(text: string): { doc: Doc; diagnostics: Diagnostic[] } {
   const { ops, diagnostics } = parseOps(text, 'doc');
   const doc = emptyDoc();
-  apply(doc, ops);
+  for (const p of apply(doc, ops)) diagnostics.push({ line: 1, col: 1, severity: 'error', message: p });
+  for (const n of doc.nodes.values()) {
+    if (n.shape !== 'note' || !n.style?.pin) continue;
+    const missing = n.style.pin.split(',').map(t => t.trim()).filter(id => id && !doc.nodes.has(id));
+    if (missing.length) diagnostics.push({ line: lineOf(n), col: 1, severity: 'warning', message: `note target '${missing.join(', ')}' does not exist`, hint: 'pin a note to a node id' });
+  }
+  if (doc.meta.focus) {
+    const focus = ops.filter(o => o.op === 'set_meta' && o.key === 'focus').pop();
+    const line = focus && focus.op === 'set_meta' ? focus.row ?? 1 : 1;
+    for (const id of doc.meta.focus.split(',').map(s => s.trim()).filter(Boolean))
+      if (!doc.nodes.has(id) && !doc.groups.has(id))
+        diagnostics.push({ line, col: 1, severity: 'warning', message: `focus target '${id}' does not exist`, hint: 'name a node or group id' });
+  }
+  for (const g of doc.groups.values()) {
+    if (!g.style?.frame || !FRAME_DRAW.has(g.style.frame)) continue;
+    const drawn = [...doc.edges.values()].some(e => e.style?.in === g.id) || [...doc.groups.values()].some(c => c.parent === g.id && c.style?.frame);
+    if (!drawn) diagnostics.push({ line: lineOf(g), col: 1, severity: 'warning', message: `empty frame '${g.label || g.id}'`, hint: 'a frame with no messages is not drawn' });
+  }
+  diagnostics.push(...groupIssues(doc));
   return { doc, diagnostics };
 }
 

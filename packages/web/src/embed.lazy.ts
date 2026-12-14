@@ -18,8 +18,12 @@ async function kindsFor(type: string | undefined): Promise<Kinds> {
 }
 
 setLayout(async (source, before) => {
-  const doc = parseDoc(source).doc;
-  return layoutWith(await kindsFor(doc.meta.type), doc, before ? { compare: parseDoc(before).doc } : {});
+  const parsed = parseDoc(source);
+  const errors = parsed.diagnostics.filter(d => d.severity === 'error');
+  if (errors.length) throw new Error(errors.map(d => `line ${d.line}: ${d.message}`).join('\n'));
+  const doc = parsed.doc;
+  const prior = before ? parseDoc(before) : undefined;
+  return layoutWith(await kindsFor(doc.meta.type), doc, prior && !prior.diagnostics.some(d => d.severity === 'error') ? { compare: prior.doc } : {});
 });
 define();
 export { ScribexDiagram, define } from './element.ts';

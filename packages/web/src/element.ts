@@ -55,7 +55,8 @@ export class ScribexDiagram extends HTMLElement {
   constructor() {
     super();
     this.root = this.attachShadow({ mode: 'open' });
-    this.root.innerHTML = `<style>${STYLE}</style><div part="diagram"></div><div class="sr"></div>`;
+    // role=img is on the picture only. The screen-reader text is a sibling: children of role=img are presentational.
+    this.root.innerHTML = `<style>${STYLE}</style><div part="diagram" role="img"></div><div class="sr"></div>`;
     this.host = this.root.querySelector('div')!;
     this.sr = this.root.querySelector('.sr')!;
     this.host.addEventListener('click', e => {
@@ -67,7 +68,6 @@ export class ScribexDiagram extends HTMLElement {
   }
 
   connectedCallback() {
-    if (!this.hasAttribute('role')) this.setAttribute('role', 'img');
     this.media?.addEventListener('change', this.onMedia);
     this.refresh();
     this.schedule();
@@ -144,10 +144,12 @@ export class ScribexDiagram extends HTMLElement {
     if (!same) {
       if (this.view) { this.view.update(s); this.view.svg.style.maxWidth = `${this.view.svg.getAttribute('width')}px`; }
       else this.remount();
-      this.setAttribute('aria-label', s.title ? `Diagram: ${s.title}` : 'Diagram');
+      const label = s.title ? `Diagram: ${s.title}` : 'Diagram';
+      this.host.setAttribute('aria-label', label);
       this.sr.innerHTML = describe(s);
     }
-    this.dispatchEvent(new CustomEvent('scribex-load', { detail: { scene: s } }));
+    // after the current turn, so a listener attached just after the element is connected still hears it
+    queueMicrotask(() => { if (this.isConnected) this.dispatchEvent(new CustomEvent('scribex-load', { detail: { scene: s }, bubbles: true, composed: true })); });
   }
 
   private remount() {
@@ -166,7 +168,8 @@ export class ScribexDiagram extends HTMLElement {
     this.view = undefined;
     this.current = undefined;
     this.host.innerHTML = `<div class="msg" part="message">${esc(message)}</div>`;
-    this.dispatchEvent(new CustomEvent('scribex-error', { detail: { message } }));
+    this.host.setAttribute('aria-label', message);
+    queueMicrotask(() => { if (this.isConnected) this.dispatchEvent(new CustomEvent('scribex-error', { detail: { message }, bubbles: true, composed: true })); });
   }
 }
 
