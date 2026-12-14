@@ -46,59 +46,79 @@ export function decision(doc: Doc, previous?: string) {
   if (text.length <= 150 && !text.includes('\n')) return { id: chosen, text };
 }
 
-function changes(a: Doc, b: Doc, scene: Scene) {
+type Change = { kind: 'added' | 'removed' | 'changed'; text: string };
+const VERB = { added: 'Added ', removed: 'Removed ', changed: '' } as const;
+
+function changes(a: Doc, b: Doc, scene: Scene): Change[] {
   const ops = diff(a, b);
   if (!ops.length) return [];
   const nodes = new Set<string>(), edges = new Set<string>(), groups = new Set<string>();
-  const lines: string[] = [];
+  const out: Change[] = [];
+  const add = (kind: Change['kind'], text: string) => out.push({ kind, text });
+  const flat = (t: string) => t.replace(/\s*\n\s*/g, ' ');
   for (const op of ops) {
-    if (op.op === 'set_meta') { lines.push('Updated ' + op.key); continue; }
+    if (op.op === 'set_meta') { add('changed', 'Updated ' + op.key); continue; }
     const id = op.id;
-    if (op.op === 'del_node') lines.push('Removed ' + name(a, id));
-    if (op.op === 'del_group') lines.push('Removed group ' + a.groups.get(id)!.label);
+    if (op.op === 'del_node') add('removed', name(a, id));
+    if (op.op === 'del_group') add('removed', 'group ' + a.groups.get(id)!.label);
     if (op.op === 'put_node') {
       nodes.add(id);
       const old = a.nodes.get(id), next = b.nodes.get(id)!;
-      if (!old) lines.push('Added ' + name(b, id));
+      if (!old) add('added', name(b, id));
       else if (old.label !== next.label) {
         // name the change in words: the raw `Title | description` syntax never reaches the summary
         const from = splitLabel(old.label), to = splitLabel(next.label);
-        const flat = (t: string) => t.replace(/\s*\n\s*/g, ' ');
-        lines.push(from.title !== to.title ? 'Renamed ' + flat(from.title) + ' → ' + flat(to.title) :
+        add('changed', from.title !== to.title ? 'Renamed ' + flat(from.title) + ' → ' + flat(to.title) :
           flat(to.title) + ' · ' + (!from.desc ? 'added ' + flat(to.desc!) : !to.desc ? 'removed ' + flat(from.desc) :
             flat(from.desc) + ' → ' + flat(to.desc)));
       }
       else if (old.style?.value !== next.style?.value)
-        lines.push(name(b, id) + '  ' + (old.style?.value ?? '—') + ' → ' + (next.style?.value ?? '—'));
-      else lines.push('Updated ' + name(b, id));
+        add('changed', name(b, id) + ' · ' + (old.style?.value ?? '—') + ' → ' + (next.style?.value ?? '—'));
+      else add('changed', 'Updated ' + name(b, id));
     }
     if (op.op === 'put_group') {
       groups.add(id);
-      lines.push((a.groups.has(id) ? 'Updated group ' : 'Added group ') + b.groups.get(id)!.label);
+      if (a.groups.has(id)) add('changed', 'Updated group ' + b.groups.get(id)!.label);
+      else add('added', 'group ' + b.groups.get(id)!.label);
     }
     if (op.op === 'put_edge' || op.op === 'del_edge') {
       const remove = op.op === 'del_edge', d = remove ? a : b;
       const e = d.edges.get(id)!;
       edges.add(id);
-      lines.push((remove ? 'Removed ' : a.edges.has(id) ? 'Updated ' : 'Added ') +
-        name(d, e.from) + (e.arrow === 'end' ? ' → ' : e.arrow === 'both' ? ' ↔ ' : ' — ') + name(d, e.to) + (e.label ? ' (' + e.label + ')' : ''));
+      const link = name(d, e.from) + (e.arrow === 'end' ? ' → ' : e.arrow === 'both' ? ' ↔ ' : ' — ') + name(d, e.to) + (e.label ? ' (' + e.label + ')' : '');
+      if (remove) add('removed', link);
+      else if (a.edges.has(id)) add('changed', 'Updated ' + link);
+      else add('added', link);
     }
   }
   for (const n of scene.nodes) if (nodes.has(n.id) || (n.mark?.branch && groups.has(n.id.slice(6))))
     n.style = { ...n.style, highlight: 'true' };
   for (const e of scene.edges) if (edges.has(e.id)) e.style = { ...e.style, highlight: 'true' };
   for (const g of scene.groups) if (groups.has(g.id)) g.style = { ...g.style, highlight: 'true' };
-  return lines.length <= 3 ? lines : [...lines.slice(0, 2), `+ ${lines.length - 2} more changes`];
+  return out;
 }
+
+/** caption type: 13px regular, a 22px marker column before change lines */
+const SIZE = 13, MARK = 22, MAX_CHANGES = 4;
 
 export function caption(scene: Scene, source: Doc, cue?: ReturnType<typeof decision>, before?: Doc) {
   const summary = before ? changes(before, source, scene) : [];
   if (cue) scene.decisionId = cue.id;
-  const lines = summary.length ? summary : cue ? [cue.text] : [];
-  if (!lines.length) return;
+  if (!summary.length && !cue) return;
   const width = Math.max(scene.width - 64, 360);
-  scene.guide = lines.flatMap(line => wrap(line, width, 14, true));
-  for (const line of scene.guide) scene.width = Math.max(scene.width, Math.ceil(textWidth(line, 14, true)) + 64);
+  if (summary.length) {
+    const shown = summary.length <= MAX_CHANGES ? summary : summary.slice(0, MAX_CHANGES - 1);
+    scene.changes = shown.map(c => ({ kind: c.kind, lines: wrap(c.text, width - MARK, SIZE) }));
+    if (shown.length < summary.length) scene.changes.push({ kind: 'more', lines: [`and ${summary.length - shown.length} more`] });
+    // plain text for readers without the drawing (alt text, logs): the verb stands in for the marker
+    scene.guide = summary.slice(0, shown.length).map(c => VERB[c.kind] + c.text);
+    if (shown.length < summary.length) scene.guide.push(`+ ${summary.length - shown.length} more changes`);
+    for (const c of scene.changes) for (const line of c.lines)
+      scene.width = Math.max(scene.width, Math.ceil(textWidth(line, SIZE)) + MARK + 64);
+  } else {
+    scene.guide = wrap(cue!.text, width, SIZE);
+    for (const line of scene.guide) scene.width = Math.max(scene.width, Math.ceil(textWidth(line, SIZE)) + 64);
+  }
 }
 
 /** Author feedback on missing information. Never invent causality or domain facts. */

@@ -56,6 +56,10 @@ export function css(t: Theme): string {
   }
   return `.n{stroke-width:1.25}.n.x{fill:none;stroke:none}` +
     `.t{fill:${t.text};font-size:${FS}px;font-weight:600}.s{fill:${t.sub};font-size:${SFS}px}` +
+    `.cp{fill:${t.text};font-size:13px}.cp.mo{fill:${t.sub}}.ar{font-size:16px;fill:${t.sub}}.mk{stroke-width:1}.mg{fill:none;stroke-width:1.5;stroke-linecap:round}` +
+    `.mk.added{fill:${t.roles.compute.fill};stroke:${t.roles.compute.stroke}}.mg.added{stroke:${t.roles.compute.stroke}}` +
+    `.mk.removed{fill:${t.roles.error.fill};stroke:${t.roles.error.stroke}}.mg.removed{stroke:${t.roles.error.stroke}}` +
+    `.mk.changed{fill:${t.roles.infra.fill};stroke:${t.roles.infra.stroke}}.md.changed{fill:${t.roles.infra.stroke}}` +
     `.e{fill:none;stroke:${t.edge};stroke-width:1.25}.e.d{stroke-dasharray:5 4}.e.h{stroke-width:2}.a{fill:${t.edge}}` +
     `.lb{fill:${t.labelBg}}.lt{fill:${t.labelText};font-size:${LFS}px}` +
     `.g{fill-opacity:.45;stroke-width:1;stroke-dasharray:5 4}.gt{font-size:12px;font-weight:600}` +
@@ -252,15 +256,45 @@ export function groupInner(g: SceneGroup): string {
 export const TITLE_H = 44;
 
 
+// The caption above the diagram: a decision cue, or what changed since the compared version. 13px regular in the
+// body ink, so it reads as a note rather than competing with node titles; each change has a small role-coloured
+// marker (+ added, − removed, ● changed) in place of a verb.
+const CAP = { line: 19, gap: 5, mark: 22 };
+const capLines = (s: Scene) => s.changes ? s.changes.reduce((n, c) => n + c.lines.length, 0) : s.guide?.length ?? 0;
+
 export function headingHeight(s: Scene) {
-  return (s.title ? TITLE_H : 0) + (s.guide?.length ? s.guide.length * 20 + (s.title ? 0 : 14) : 0);
+  const lines = capLines(s);
+  if (!lines) return s.title ? TITLE_H : 0;
+  return (s.title ? TITLE_H : 14) + lines * CAP.line + Math.max(0, (s.changes?.length ?? 1) - 1) * CAP.gap + 8;
+}
+
+// Helvetica's and Liberation Sans's arrows are small and sit on the baseline: draw them larger, at mid-height
+const arrows = (t: string) => esc(t).replace(/ ?([→↔]) ?/g, ' <tspan class="ar" dy="-1">$1</tspan><tspan dy="1"> </tspan>');
+
+function marker(kind: string, y: number) {
+  // a 14px rounded square centred on the line's x-height
+  const x = 32, top = y - 11;
+  const box = `<rect class="mk ${kind}" x="${x}" y="${top}" width="14" height="14" rx="4"/>`;
+  const cx = x + 7, cy = top + 7;
+  if (kind === 'added') return box + `<path class="mg ${kind}" d="M${cx - 3.5} ${cy}h7M${cx} ${cy - 3.5}v7"/>`;
+  if (kind === 'removed') return box + `<path class="mg ${kind}" d="M${cx - 3.5} ${cy}h7"/>`;
+  if (kind === 'changed') return box + `<circle class="md ${kind}" cx="${cx}" cy="${cy}" r="2.25"/>`;
+  return '';
 }
 
 export function heading(s: Scene) {
   let text = s.title ? `<text class="ti" x="32" y="34">${esc(s.title)}</text>` : '';
-  s.guide?.forEach((line, i) => {
-    text += `<text class="t" x="32" y="${(s.title ? 57 : 30) + 20 * i}">${esc(line)}</text>`;
-  });
+  let y = (s.title ? TITLE_H : 14) + 14;
+  if (s.changes) {
+    for (const c of s.changes) {
+      text += marker(c.kind, y);
+      for (const line of c.lines) {
+        text += `<text class="cp${c.kind === 'more' ? ' mo' : ''}" x="${c.kind === 'more' ? 32 : 32 + CAP.mark}" y="${y}">${arrows(line)}</text>`;
+        y += CAP.line;
+      }
+      y += CAP.gap;
+    }
+  } else s.guide?.forEach(line => { text += `<text class="cp" x="32" y="${y}">${arrows(line)}</text>`; y += CAP.line; });
   return text;
 }
 

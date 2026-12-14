@@ -93,9 +93,9 @@ it('createScribex serves MCP, share links and the viewer under a base path on yo
   const changed = /svg \(this change highlighted\): (\S+)/.exec(ptext)![1];
   expect(changed).toMatch(/&compare=1$/);
   const hsvg = await (await get(changed))!.text();
-  expect(hsvg).toContain('Added Cache');
+  expect(hsvg).toMatch(/class="mk added"[^]*>Cache<\/text>/);
   expect(hsvg).toMatch(/class="[^"]*\bhl\b/);
-  expect(await (await get(changed.replace('&compare=1', '')))!.text()).not.toContain('Added Cache');
+  expect(await (await get(changed.replace('&compare=1', '')))!.text()).not.toContain('class="mk added"');
   expect((await get(`${origin}/scribex/d/${id}.svg`))!.status).toBe(404);
   expect((await get(`${origin}/scribex/d/${id}.svg`, { authorization: `Bearer ${TOKEN_A}` }))!.status).toBe(200);
   expect((await get(`${origin}/scribex/d/${id}.svg`, { authorization: `Bearer ${TOKEN_B}` }))!.status).toBe(404);
