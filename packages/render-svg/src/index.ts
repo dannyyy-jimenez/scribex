@@ -402,9 +402,27 @@ export function fieldInner(scene: Scene, theme = THEMES.light) {
     Math.round(v + ([22, 76, 138][j] - v) * i / 31)).join(',')})" d="${d}"/>` : '').join('');
 }
 
+/**
+ * A class for the SVGs drawn with one palette. An SVG inlined in HTML shares its <style> with the whole page, so
+ * two diagrams in different themes would restyle each other; scoped CSS only reaches the SVGs carrying this class.
+ */
+export function themeClass(t: Theme): string {
+  let h = 2166136261;
+  const json = JSON.stringify(t);
+  for (let i = 0; i < json.length; i++) h = Math.imul(h ^ json.charCodeAt(i), 16777619);
+  return 'sx-' + (h >>> 0).toString(36);
+}
+
+/** Prefix every selector with :where(.cls), which adds no specificity, so a page's own overrides still apply. */
+export function scopeCss(text: string, cls: string): string {
+  return text.replace(/([^{}]+)\{/g, (_, sel: string) => sel.split(',').map(x => `:where(.${cls}) ${x.trim()}`).join(',') + '{');
+}
+
 export interface SvgOptions {
   theme?: string | Theme;
   background?: boolean;
+  /** For SVG inlined in HTML: scope the CSS to this SVG's palette, so diagrams in other themes on the page keep theirs. */
+  scoped?: boolean;
   /** Tag each message and its label with the same 1-based replay position. */
   sequenceSteps?: boolean;
 }
@@ -426,7 +444,9 @@ export function renderSvg(scene: Scene, opts: SvgOptions = {}): string {
   const title = scene.title || 'Diagram';
   const names = scene.nodes.filter(n => n.lines.length && !n.style?.activation).slice(0, 12).map(n => n.lines[0]);
   const desc = names.join(', ');
-  let s = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" font-family="${esc(FAMILY)}" role="img" aria-labelledby="scribex-title-${id} scribex-desc-${id}"><title id="scribex-title-${id}">${esc(title)}</title><desc id="scribex-desc-${id}">${esc(desc)}</desc><style>${css(theme)}${scene.contracts || scene.goal ? codeCss(theme) : ''}</style>`;
+  const cls = opts.scoped ? themeClass(theme) : '';
+  const styles = css(theme) + (scene.contracts || scene.goal ? codeCss(theme) : '');
+  let s = `<svg xmlns="http://www.w3.org/2000/svg"${cls ? ` class="${cls}"` : ''} width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" font-family="${esc(FAMILY)}" role="img" aria-labelledby="scribex-title-${id} scribex-desc-${id}"><title id="scribex-title-${id}">${esc(title)}</title><desc id="scribex-desc-${id}">${esc(desc)}</desc><style>${cls ? scopeCss(styles, cls) : styles}</style>`;
   if (opts.background !== false) s += `<rect width="${W}" height="${H}" fill="${theme.bg}"/>`;
   s += heading(scene);
   s += top ? `<g transform="translate(0 ${top})">` : '<g>';

@@ -145,7 +145,7 @@ export function ScribexDiagram({ src, scene: given, at, compare, theme = 'auto',
 
   // what the server (and the first client render, for hydration) draws
   const first = useMemo(() => given
-    ? renderSvg(given, { theme: theme === 'dark' ? 'dark' : 'light', background: false })
+    ? renderSvg(given, { theme: theme === 'dark' ? 'dark' : 'light', background: false, scoped: true })
       .replace('<svg ', `<svg style="${SVG_STYLE};max-width:${given.width}px" `)
     : '', []); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -240,35 +240,88 @@ export interface ScribexReplayProps extends Omit<ScribexDiagramProps, 'src' | 'a
   start?: 'first' | 'last';
   /** Highlight what each version changed. Default true. */
   compare?: boolean;
+  /** The bar's title. Default: the diagram's own title, or "Diagram history". */
+  title?: string;
+  /** Leave out the built-in styles and style the data-scribex-* parts yourself. */
+  unstyled?: boolean;
 }
 
+// The scribex.dev player: a card with a title bar, step and play buttons, the diagram, a scrubber and the numbered
+// list of versions. Colours are CSS variables, so a page can retune them: --scribex-accent, --scribex-ink,
+// --scribex-muted, --scribex-rule, --scribex-bg, --scribex-mono.
+const REPLAY_CSS = `[data-scribex-replay]{--sx-ink:var(--scribex-ink,#16161d);--sx-muted:var(--scribex-muted,#5f5f6e);--sx-rule:var(--scribex-rule,#e2e2ea);--sx-bg:var(--scribex-bg,#fff);--sx-accent:var(--scribex-accent,#6e56cf);--sx-on:var(--scribex-on-accent,#fff);--sx-cur:#0000000a;--sx-mono:var(--scribex-mono,ui-monospace,'SFMono-Regular',Consolas,monospace);border:1px solid var(--sx-rule);border-radius:12px;overflow:hidden;background:var(--sx-bg);color:var(--sx-ink);font:inherit}
+[data-scribex-replay][data-dark]{--sx-ink:var(--scribex-ink,#f7f7ff);--sx-muted:var(--scribex-muted,#aaaabc);--sx-rule:var(--scribex-rule,#282833);--sx-bg:var(--scribex-bg,#0b0b12);--sx-accent:var(--scribex-accent,#bcadff);--sx-on:var(--scribex-on-accent,#000);--sx-cur:#ffffff0d}
+[data-scribex-bar]{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 10px 8px 16px;border-bottom:1px solid var(--sx-rule)}
+[data-scribex-title]{font-size:14px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+[data-scribex-controls]{display:flex;align-items:center;gap:6px}
+[data-scribex-pos]{font:12px var(--sx-mono);color:var(--sx-muted);margin-right:6px;white-space:nowrap}
+[data-scribex-controls] button{width:34px;height:34px;border-radius:8px;border:1px solid var(--sx-rule);background:none;color:var(--sx-ink);display:grid;place-items:center;cursor:pointer;padding:0}
+[data-scribex-controls] button[data-scribex-play]{background:var(--sx-accent);border-color:var(--sx-accent);color:var(--sx-on)}
+[data-scribex-replay] button:focus-visible,[data-scribex-slider]:focus-visible{outline:2px solid var(--sx-accent);outline-offset:2px}
+[data-scribex-stage]{padding:20px;min-height:260px;display:grid;place-items:center}
+[data-scribex-stage]>*{width:100%}
+[data-scribex-slider]{display:block;width:calc(100% - 32px);margin:0 16px;accent-color:var(--sx-accent)}
+[data-scribex-versions]{list-style:none;margin:8px 0 0;padding:0 8px 8px;display:grid;gap:2px}
+[data-scribex-versions] li{margin:0}
+[data-scribex-versions] button{width:100%;text-align:left;display:flex;gap:12px;padding:8px;border:0;border-radius:8px;background:none;color:var(--sx-muted);font:14px/1.4 inherit;cursor:pointer}
+[data-scribex-versions] button span{font:12px/1.65 var(--sx-mono);min-width:28px}
+[data-scribex-versions] button[aria-current=true]{background:var(--sx-cur);color:var(--sx-ink)}
+[data-scribex-versions] button[aria-current=true] span{color:var(--sx-accent)}
+[data-scribex-note]{font-size:13px;color:var(--sx-muted);margin:0;padding:10px 16px 14px;border-top:1px solid var(--sx-rule)}
+[data-scribex-note] a{color:var(--sx-accent)}
+[data-scribex-error]{color:#d14343;padding:24px;margin:0}[data-dark] [data-scribex-error]{color:#ff9a9a}
+@media(max-width:640px){[data-scribex-stage]{padding:12px;min-height:0}}`;
+
+const Icon = ({ d, fill }: { d: string; fill?: boolean }) => (
+  <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill={fill ? 'currentColor' : 'none'} stroke={fill ? 'none' : 'currentColor'} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d={d} /></svg>
+);
+
 /**
- * A ready-made player: the diagram, play/step buttons, a slider and the list of versions.
- * Lightly styled; every part has a data-scribex-* attribute to style it from your CSS.
+ * A ready-made player, styled like the one on scribex.dev: a title bar with step and play buttons, the diagram,
+ * a scrubber and the numbered list of versions. It follows `theme`; retune it with the --scribex-* CSS variables,
+ * or pass `unstyled` and style the data-scribex-* parts yourself. Arrow keys step through the versions.
  */
-export function ScribexReplay({ link, interval, start, compare = true, className, style, ...rest }: ScribexReplayProps) {
+export function ScribexReplay({ link, interval, start, compare = true, title, unstyled, theme = 'auto', className, style, onLoad, ...rest }: ScribexReplayProps) {
   const h = useScribexHistory(link, { interval, start });
-  const btn: CSSProperties = { font: 'inherit', padding: '6px 10px', borderRadius: 6, border: '1px solid currentColor', background: 'none', color: 'inherit', cursor: 'pointer', opacity: 0.85 };
-  if (h.error) return <div className={className} style={style} data-scribex-error="">{h.error}</div>;
+  const dark = useDark(theme);
+  const [named, setNamed] = useState<string>();
+  const css = unstyled ? null : <style>{REPLAY_CSS}</style>;
+  const frame = { className, style, 'data-scribex-replay': '', ...(dark ? { 'data-dark': '' } : {}) };
+  if (h.error) return <div {...frame}>{css}<p data-scribex-error="" role="alert">{h.error}</p></div>;
+  const key = (e: { key: string; target: EventTarget; preventDefault(): void }) => {
+    if ((e.target as HTMLElement).tagName === 'INPUT') return;
+    if (e.key === 'ArrowLeft') { e.preventDefault(); h.previous(); }
+    if (e.key === 'ArrowRight') { e.preventDefault(); h.next(); }
+  };
   return (
-    <div className={className} style={style} data-scribex-replay="">
-      <div data-scribex-controls="" style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-        <button type="button" style={btn} onClick={h.previous} aria-label="Previous version">‹</button>
-        <button type="button" style={btn} onClick={h.play} aria-label={h.playing ? 'Pause' : 'Play history'}>{h.playing ? 'Pause' : 'Play'}</button>
-        <button type="button" style={btn} onClick={h.next} aria-label="Next version">›</button>
-        <small aria-live="polite" style={{ marginLeft: 6, opacity: 0.7 }}>{h.versions.length ? `v${h.index + 1} of ${h.versions.length}` : 'Loading…'}</small>
+    <div {...frame} onKeyDown={key}>
+      {css}
+      <div data-scribex-bar="">
+        <b data-scribex-title="">{title ?? named ?? 'Diagram history'}</b>
+        <div data-scribex-controls="">
+          <small data-scribex-pos="" aria-live="polite">{h.versions.length ? `v${h.index + 1} of ${h.versions.length}` : 'Loading…'}</small>
+          <button type="button" onClick={h.previous} aria-label="Previous version" disabled={!h.versions.length}><Icon d="M15 6l-6 6 6 6" /></button>
+          <button type="button" data-scribex-play="" onClick={h.play} aria-label={h.playing ? 'Pause history' : 'Play history'} disabled={!h.versions.length}>
+            <Icon fill d={h.playing ? 'M7 5h3v14H7zM14 5h3v14h-3z' : 'M7 4v16l13-8Z'} />
+          </button>
+          <button type="button" onClick={h.next} aria-label="Next version" disabled={!h.versions.length}><Icon d="M9 6l6 6-6 6" /></button>
+        </div>
       </div>
-      {h.at ? <ScribexDiagram {...rest} src={link} at={h.at} compare={compare} style={{ margin: '16px 0' }} /> : null}
-      <input type="range" min={0} max={Math.max(0, h.versions.length - 1)} value={h.index} onChange={e => h.show(Number(e.target.value))} aria-label="Version" style={{ width: '100%' }} data-scribex-slider="" />
-      <ol data-scribex-versions="" style={{ listStyle: 'none', padding: 0, margin: '8px 0 0', display: 'grid', gap: 2 }}>
+      <div data-scribex-stage="">
+        {h.at ? <ScribexDiagram {...rest} theme={theme} src={link} at={h.at} compare={compare} onLoad={s => { setNamed(s.title || undefined); onLoad?.(s); }} /> : null}
+      </div>
+      <input type="range" min={0} max={Math.max(0, h.versions.length - 1)} value={h.index} onChange={e => h.show(Number(e.target.value))} aria-label="Version" data-scribex-slider="" />
+      <ol data-scribex-versions="">
         {h.versions.map((v, i) => (
           <li key={v.key}>
-            <button type="button" onClick={() => h.show(i)} aria-current={i === h.index} style={{ ...btn, border: 0, width: '100%', textAlign: 'left', fontWeight: i === h.index ? 600 : 400, opacity: i === h.index ? 1 : 0.7 }}>
-              v{i + 1} · {v.msg || 'Untitled change'}
-            </button>
+            <button type="button" onClick={() => h.show(i)} aria-current={i === h.index}><span>v{i + 1}</span>{v.msg || 'Untitled change'}</button>
           </li>
         ))}
       </ol>
+      <p data-scribex-note="">
+        {compare ? 'Changes in each version are highlighted. ' : ''}
+        {h.at ? <a href={viewUrl(link, 'svg', { at: h.at })} target="_blank" rel="noreferrer">Static SVG</a> : null}
+      </p>
     </div>
   );
 }
