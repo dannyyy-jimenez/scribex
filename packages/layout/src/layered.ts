@@ -74,6 +74,36 @@ export function nodeSize(n: Pick<DNode, 'label' | 'shape'>, wrapW: number): { w:
   return out(Math.ceil(Math.max(w, minW) / 16) * 16, Math.ceil(Math.max(h, MIN_H) / 8) * 8);
 }
 
+/**
+ * Nodes of a legend: a group called Legend or Key (by id or title) that no arrow touches. Its keys are drawn as small
+ * chips, so the legend reads as a caption rather than as a step of the flow.
+ */
+export function legendNodes(doc: Pick<Doc, 'nodes' | 'edges' | 'groups'>): Set<string> {
+  const out = new Set<string>();
+  const named = (g: { id: string; label?: string }) => /^(legend|key)$/i.test(g.id) || /^(legend|key)$/i.test(splitGroupLabel(g.label ?? '').label.trim());
+  for (const g of doc.groups.values()) {
+    if (!named(g)) continue;
+    const ids = [...doc.nodes.values()].filter(n => n.group === g.id).map(n => n.id);
+    if (!ids.length || ids.length > 12) continue;
+    const set = new Set(ids);
+    if ([...doc.edges.values()].some(e => set.has(e.from) || set.has(e.to))) continue;
+    if ([...doc.groups.values()].some(c => c.parent === g.id)) continue;
+    for (const id of ids) out.add(id);
+  }
+  return out;
+}
+
+/** A legend key: one short bold line in a small chip. */
+function chipSize(n: Pick<DNode, 'label' | 'shape'>): { w: number; h: number; lines: string[]; sub?: string[] } {
+  const { title } = splitLabel(n.label);
+  const lines = wrap(title, 160, FONT.size, true);
+  let tw = 0;
+  for (const l of lines) tw = Math.max(tw, textWidth(l, FONT.size, true));
+  const round = n.shape === 'circle' || n.shape === 'diamond';
+  const w = Math.max(tw + 24, 48) * (round ? 1.4 : 1), h = lines.length * FONT.lineHeight + 12;
+  return { w: Math.ceil(w / 8) * 8, h: Math.ceil(Math.max(h, 28) / 4) * 4, lines };
+}
+
 function labelSize(label: string) {
   const lines = wrap(label, 140, LABEL_SIZE);
   let tw = 0;
@@ -227,7 +257,10 @@ function packedBlocks(doc: Doc, opts: LayoutOptions): Scene | undefined {
     // a block with no arrows (a legend, a palette) reads as a row whatever the flow direction
     const across = !edges.size && (dir === 'right' || dir === 'left') ? 'down' : dir;
     const { title: _t, ...meta } = doc.meta;
-    return layoutFlow({ meta: { ...meta, direction: across }, groups, nodes, edges }, { ...opts, direction: across });
+    const sub = { meta: { ...meta, direction: across }, groups, nodes, edges };
+    // a legend's chips sit close together
+    const keys = legendNodes(sub).size === nodes.size;
+    return layoutFlow(sub, { ...opts, direction: across, ...(keys ? { nodeSep: 16 } : {}) });
   });
   // content size of each block (layoutOnce leaves MARGIN on every side)
   const size = blocks.map(s => ({ w: s.width - 2 * MARGIN, h: s.height - 2 * MARGIN }));
@@ -374,7 +407,8 @@ function layoutOnce(doc: Doc, opts: LayoutOptions, shared: Shared = {}): Scene {
   const N = nodes.length;
   const index = new Map<string, number>();
   nodes.forEach((n, i) => index.set(n.id, i));
-  const sizes = nodes.map(n => nodeSize(n, wrapW));
+  const legend = legendNodes(doc);
+  const sizes = nodes.map(n => (legend.has(n.id) ? chipSize(n) : nodeSize(n, wrapW)));
 
   // group ancestry paths (outermost first)
   const pathCache = new Map<string, string[]>();
@@ -526,7 +560,7 @@ function layoutOnce(doc: Doc, opts: LayoutOptions, shared: Shared = {}): Scene {
     const SNAP = horiz ? Infinity : 20;
     const along = (i: number) => (horiz ? sizes[i].w : sizes[i].h);
     const byLayer = new Map<number, number[]>();
-    for (let i = 0; i < N; i++) if (BOXY.has(nodes[i].shape)) { const l = byLayer.get(layer[i]) ?? []; l.push(i); byLayer.set(layer[i], l); }
+    for (let i = 0; i < N; i++) if (BOXY.has(nodes[i].shape) && !legend.has(nodes[i].id)) { const l = byLayer.get(layer[i]) ?? []; l.push(i); byLayer.set(layer[i], l); }
     for (const ids of byLayer.values()) {
       ids.sort((a, b) => along(b) - along(a) || a - b);
       for (let k = 0; k < ids.length;) {
@@ -851,6 +885,7 @@ function layoutOnce(doc: Doc, opts: LayoutOptions, shared: Shared = {}): Scene {
     if (kind[a] === 3) return GROUP_PAD + (horiz ? GROUP_HEAD : 0) + (kind[b] === 4 ? 24 : 0);
     if (kind[b] === 4) return GROUP_PAD;
     if (kind[a] === 4 || kind[b] === 3) return nodeSep / 2 + (kind[a] === 0 ? loopExtra[a] : 0);
+    if (kind[a] === 0 && kind[b] === 0 && legend.has(nodes[a].id) && legend.has(nodes[b].id)) return 16; // legend chips sit close
     let g = kind[a] === 0 && kind[b] === 0 ? nodeSep : kind[a] === 1 || kind[b] === 1 ? EDGE_SEP : 20;
     if (kind[a] === 0) g += loopExtra[a];
     return g;

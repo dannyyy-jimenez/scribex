@@ -316,6 +316,22 @@ describe('flowchart exits and unconnected groups', () => {
   const slice = readFileSync(new URL('./fixtures/slice-flow.dgm', import.meta.url), 'utf8');
   const exits = [['d2', 'e1'], ['d3', 'e2'], ['d4', 'e3'], ['d5', 'e4'], ['d6', 'e5']];
 
+  it('draws a legend as a row of small chips, and only a legend', () => {
+    for (const dir of ['right', 'down'] as const) {
+      const s = layout(parse(slice.replace('title: Slice flow: like and dislike', `title: Slice flow: like and dislike\ndirection: ${dir}`)).doc);
+      const at = (id: string) => s.nodes.find(n => n.id === id)!;
+      const keys = ['kn', 'km', 'ke', 'kx'].map(at);
+      for (const k of keys) { expect(k.h, `${dir} ${k.id}`).toBeLessThanOrEqual(32); expect(k.y).toBe(keys[0].y); }
+      for (let i = 1; i < keys.length; i++) expect(keys[i].x - (keys[i - 1].x + keys[i - 1].w)).toBeLessThanOrEqual(24);
+      expect(at('l0').h).toBeGreaterThanOrEqual(44); // steps keep their size
+    }
+    // the same group under another name, or with an arrow into it, is drawn as ordinary steps
+    for (const src of [slice.replace('group legend: Legend', 'group palette: Palette'), slice + '\nl2 -> kn\n']) {
+      const s = layout(parse(src).doc);
+      expect(s.nodes.find(n => n.id === 'kn')!.h).toBeGreaterThanOrEqual(44);
+    }
+  });
+
   it('hangs each exit straight off its step: under it across, beside it down', () => {
     for (const dir of ['right', 'down'] as const) {
       const doc = parse(slice.replace('title: Slice flow: like and dislike', `title: Slice flow: like and dislike\ndirection: ${dir}`)).doc;
