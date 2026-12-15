@@ -1,6 +1,27 @@
 import type { Doc, Style } from '@scribex/core';
+import { checkBudget } from './budget.ts';
 import type { Scene, SceneNode } from './types.ts';
 import { splitLabel, textWidth, wrap } from './measure.ts';
+
+const segmenter: Intl.Segmenter | undefined =
+  typeof Intl !== 'undefined' && typeof Intl.Segmenter === 'function'
+    ? new Intl.Segmenter(undefined, { granularity: 'grapheme' })
+    : undefined;
+
+/** Grapheme clusters (emoji, ZWJ sequences), capped so a huge label is not scanned past the cut. */
+function graphemes(text: string): string[] {
+  let s = text;
+  if (s.length > 512) {
+    let n = 512;
+    const tail = s.charCodeAt(n - 1);
+    if (tail >= 0xd800 && tail <= 0xdbff) n--;
+    s = s.slice(0, n);
+  }
+  if (!segmenter) return [...s];
+  const out: string[] = [];
+  for (const part of segmenter.segment(s)) out.push(part.segment);
+  return out;
+}
 
 interface Item {
   id: string; label: string; desc?: string; value: number; style?: Style; children: Item[];
@@ -48,6 +69,7 @@ function pack(a: Item) {
   const frontier: [Item, Item][] = [];
   let right = disks[0].r;
   for (let i = 1; i < disks.length; i++) {
+    if ((i & 15) === 0) checkBudget();
     const d = disks[i];
     d.x = right + gap + d.r;
     let best = d.x, index = -1;
@@ -96,6 +118,7 @@ function pack(a: Item) {
 }
 
 export function hierarchy(doc: Doc, scene: Scene) {
+  checkBudget();
   const { root, depth } = tree(doc);
   const kind = doc.meta.type;
   scene.width = kind === 'treemap' ? 864 : 704;
@@ -104,7 +127,7 @@ export function hierarchy(doc: Doc, scene: Scene) {
   function mark(a: Item, x: number, y: number, w: number, h: number): SceneNode {
     const branch = !!a.children.length;
     const n: SceneNode = { id: branch ? 'group:' + a.id : a.id, x, y, w, h, shape: 'box', style: a.style,
-      lines: [], mark: { kind, branch, title: a.label + (a.desc ? ' | ' + a.desc : '') + ' · ' + a.value } };
+      lines: [], mark: { kind, branch, title: a.label + (a.desc ? ' | ' + a.desc : '') + ' · ' + displayValue(a) } };
     scene.nodes.push(n);
     return n;
   }
@@ -230,9 +253,24 @@ function fit(text: string, width: number, height: number): string[] | undefined 
     const two = wrap(text, width, 14, true);
     if (two.length === 2 && two.every(l => textWidth(l, 14, true) <= width)) return two;
   }
-  let cut = text;
-  while (cut.length > 2 && textWidth(cut.trimEnd() + '…', 14, true) > width) cut = cut.slice(0, -1);
+  // Longest grapheme prefix whose ellipsis fits. Width is monotone in the prefix, so this matches
+  // dropping one cluster at a time without re-measuring a 40k label once per character.
+  const parts = graphemes(text);
+  let lo = 0, hi = parts.length;
+  while (lo < hi) {
+    const mid = (lo + hi + 1) >> 1;
+    const cut = parts.slice(0, mid).join('');
+    if (textWidth(cut.trimEnd() + '…', 14, true) <= width) lo = mid;
+    else hi = mid - 1;
+  }
+  const cut = parts.slice(0, lo).join('');
   return cut.length >= 3 && cut.length < text.length ? [cut.trimEnd() + '…'] : undefined;
+}
+
+/** Leaf values are already short decimals. A group's sum (0.1 + 0.2) is not. */
+function displayValue(a: Item): string {
+  if (!a.children.length) return String(a.value);
+  return String(Math.round(a.value * 1e10) / 1e10);
 }
 
 function widthOf(a: Item) { return textWidth(a.label, 14, true) + 8; }
@@ -268,16 +306,23 @@ function labelGroup(n: SceneNode, a: Item, r: number, unit: number) {
   n.mark!.label = [r, cy];
 }
 
-/** Break one word so both pieces fit `width`. A hyphen marks the break when it fits. */
+/** Break one word so both pieces fit `width`. A hyphen marks the break when it fits. Splits fall on grapheme boundaries. */
 function splitWord(word: string, width: number): [string, string] | undefined {
+  // Both pieces have to fit a circle's chord. Past this, no split can, and scanning the word is quadratic.
+  if (word.length > 400) return undefined;
+  const g = graphemes(word);
+  if (g.length < 4 || g.length > 180) return undefined;
   let best: [string, string] | undefined, imbalance = Infinity;
-  const consider = (left: string, right: string, delta: number) => {
+  const consider = (i: number, hyphen: boolean) => {
+    const left = g.slice(0, i).join('') + (hyphen ? '-' : '');
+    const right = g.slice(i).join('');
+    const delta = Math.abs((hyphen ? i + 1 : i) - (g.length - i));
     if (textWidth(left, 14, true) > width || textWidth(right, 14, true) > width || delta >= imbalance) return;
     imbalance = delta;
     best = [left, right];
   };
-  for (let i = 2; i <= word.length - 2; i++) consider(word.slice(0, i) + '-', word.slice(i), Math.abs(i + 1 - (word.length - i)));
-  if (!best) for (let i = 2; i <= word.length - 2; i++) consider(word.slice(0, i), word.slice(i), Math.abs(i - (word.length - i)));
+  for (let i = 2; i <= g.length - 2; i++) consider(i, true);
+  if (!best) for (let i = 2; i <= g.length - 2; i++) consider(i, false);
   return best;
 }
 

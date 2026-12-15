@@ -13,20 +13,28 @@ const CHART_TYPES = new Set(['heatmap', 'bubbles', 'pack', 'treemap', 'sunburst'
 /** Bare ids Mermaid 11 treats as syntax. A node named `graph` must not be written as `graph[...]`. */
 const MERMAID_RESERVED = new Set(['graph', 'end', 'flowchart', 'subgraph', 'style', 'class', 'classDef', 'linkStyle', 'click', 'call', 'href', 'interpolate']);
 
+/** Sequence keywords Mermaid 11 treats as syntax. A participant named `loop` must not be written bare. */
+const SEQUENCE_RESERVED = new Set([
+  ...MERMAID_RESERVED,
+  'loop', 'alt', 'else', 'opt', 'par', 'and', 'rect', 'note', 'box', 'critical', 'break',
+  'activate', 'deactivate', 'autonumber', 'title', 'participant', 'actor', 'create', 'destroy',
+  'over', 'link', 'links', 'properties', 'details', 'option', 'accTitle', 'accDescr', 'sequenceDiagram',
+]);
+
 /** Stable aliases for reserved ids, without colliding with an id the diagram already uses. */
-function mermaidIds(ids: Iterable<string>): Map<string, string> {
+function mermaidIds(ids: Iterable<string>, reserved: Set<string> = MERMAID_RESERVED): Map<string, string> {
   const map = new Map<string, string>();
   const taken = new Set<string>();
   const all = [...ids];
   const claim = (id: string, preferred: string) => {
     let name = preferred;
     let n = 2;
-    while (taken.has(name) || MERMAID_RESERVED.has(name)) name = `${preferred}_${n++}`;
+    while (taken.has(name) || reserved.has(name)) name = `${preferred}_${n++}`;
     taken.add(name);
     map.set(id, name);
   };
-  for (const id of all) if (!MERMAID_RESERVED.has(id)) claim(id, id);
-  for (const id of all) if (MERMAID_RESERVED.has(id)) claim(id, 'n_' + id);
+  for (const id of all) if (!reserved.has(id)) claim(id, id);
+  for (const id of all) if (reserved.has(id)) claim(id, 'n_' + id);
   return map;
 }
 
@@ -122,14 +130,14 @@ function toMermaidSequence(doc: Doc): string {
   // Mermaid treats `#` as a comment and `;` as a separator. Its own entity form keeps the characters (`#35;` is `#`).
   const clean = (s: string) => s.replace(/ \| /, '<br/>').replace(/#/g, '\u0000').replace(/;/g, '#59;').replace(/\u0000/g, '#35;');
   const isNote = (n: { shape: string; style?: Record<string, string> }) => n.shape === 'note' && !!n.style?.pin;
-  const pid = mermaidIds(doc.nodes.keys());
+  const pid = mermaidIds(doc.nodes.keys(), SEQUENCE_RESERVED);
   const idOf = (id: string) => pid.get(id) ?? id;
   let open: string | undefined;
   for (const n of doc.nodes.values()) {
     if (isNote(n)) continue;
     if (n.group !== open) {
       if (open) out.push('  end');
-      if (n.group) out.push(`  box ${doc.groups.get(n.group)?.label ?? n.group}`);
+      if (n.group) out.push(`  box ${clean(doc.groups.get(n.group)?.label ?? n.group)}`);
       open = n.group;
     }
     out.push(`  ${open ? '  ' : ''}participant ${idOf(n.id)} as ${clean(n.label) || ' '}`);

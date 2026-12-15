@@ -305,6 +305,8 @@ export function parseOps(text: string, mode: Mode = 'doc', known?: Doc): ParseRe
   const nodeIds = new Set<string>(known ? known.nodes.keys() : []);
   const groupIds = new Set<string>(known ? known.groups.keys() : []);
   const declared = new Map<string, string | undefined>();
+  // Ids declared in this text. A patch's base labels are not "declared again" when the patch changes them (`~ db: Postgres 16`).
+  const declaredHere = new Set<string>();
   if (known) for (const n of known.nodes.values()) declared.set(n.id, n.label);
   const edgeCount = new Map<string, number>();
   const stack: string[] = [];
@@ -538,7 +540,7 @@ export function parseOps(text: string, mode: Mode = 'doc', known?: Doc): ParseRe
         if (label !== undefined && !e.explicit && byLabel.has(label.toLowerCase())) { id = byLabel.get(label.toLowerCase())!; label = undefined; }
       }
       if (groupIds.has(id)) { err(`'${id}' is already a group`, 'node and group ids must differ'); continue; }
-      if (label !== undefined && declared.has(id) && declared.get(id) !== undefined && declared.get(id) !== label)
+      if (label !== undefined && declaredHere.has(id) && declared.get(id) !== undefined && declared.get(id) !== label)
         err(`'${id}' is declared again; the later label replaces '${declared.get(id)}'`, 'keep one declaration per id', 'warning');
       const op: Extract<Op, { op: 'put_node' }> = { op: 'put_node', id };
       if (label !== undefined) op.label = label;
@@ -548,7 +550,7 @@ export function parseOps(text: string, mode: Mode = 'doc', known?: Doc): ParseRe
       push(op);
       used.add(id);
       nodeIds.add(id);
-      if (label !== undefined) declared.set(id, label);
+      if (label !== undefined) { declared.set(id, label); declaredHere.add(id); }
       remember(op);
       continue;
     }

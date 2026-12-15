@@ -416,11 +416,18 @@ it('E-41: initialize echoes a supported protocol version and serves icons, inclu
   const omitted = await scribexRpc({ jsonrpc: '2.0', id: 1, method: 'initialize' }, ctx) as { result: { protocolVersion: string } };
   expect(omitted.result.protocolVersion).toBe('2025-11-25');
 
-  const custom = await scribexRpc(init('2025-11-25'), ctx, { name: 'mine', version: '9', icons: [{ src: 'https://example.com/logo.png', mimeType: 'image/png' }] }) as { result: { serverInfo: { name: string; version: string; icons: { src: string }[]; websiteUrl: string } } };
+  const custom = await scribexRpc(init('2025-11-25'), ctx, { name: 'mine', version: '9', icons: [{ src: 'https://example.com/logo.png', mimeType: 'image/png' }] }) as { result: { serverInfo: { name: string; version: string; title?: string; icons: { src: string }[]; websiteUrl?: string } } };
   expect(custom.result.serverInfo.name).toBe('mine');
   expect(custom.result.serverInfo.version).toBe('9');
   expect(custom.result.serverInfo.icons).toEqual([{ src: 'https://example.com/logo.png', mimeType: 'image/png' }]);
-  expect(custom.result.serverInfo.websiteUrl).toBe('https://scribex.dev');
+  expect(custom.result.serverInfo.title).toBeUndefined();
+  expect(custom.result.serverInfo.websiteUrl).toBeUndefined();
+  const acme = await scribexRpc(init('2025-11-25'), ctx, { name: 'acme-diagrams', version: '1.0.0' }) as { result: { serverInfo: { name: string; title?: string; version: string; websiteUrl?: string; icons: { src: string }[] } } };
+  expect(acme.result.serverInfo.name).toBe('acme-diagrams');
+  expect(acme.result.serverInfo.version).toBe('1.0.0');
+  expect(acme.result.serverInfo.icons.map(i => i.src)).toEqual(icons);
+  expect(acme.result.serverInfo.title).toBeUndefined();
+  expect(acme.result.serverInfo.websiteUrl).toBeUndefined();
   const kept = await scribexRpc(init('2025-06-18'), ctx, { name: 'mine', version: '9' }) as { result: { protocolVersion: string; serverInfo: { icons: { src: string }[] } } };
   expect(kept.result.protocolVersion).toBe('2025-06-18');
   expect(kept.result.serverInfo.icons.map(i => i.src)).toEqual(icons);
@@ -437,4 +444,32 @@ it('E-41: initialize echoes a supported protocol version and serves icons, inclu
   expect(listed.result.tools.find(t => t.name === 'diagram_create')!.inputSchema.properties.ttl).toEqual({ type: 'number' });
   const called = await (await post({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'diagram_check', arguments: { source: 'a -> b' } } }))!.json() as { result: { content: { text: string }[] } };
   expect(called.result.content[0].text).toMatch(/^quality /);
+});
+
+it('B-59: rejects an unsupported MCP-Protocol-Version and batches on the versions that removed them', async () => {
+  const env = { DIAGRAMS: memoryNamespace() };
+  const scribex = createScribex<typeof env>({ diagrams: e => e.DIAGRAMS });
+  const post = (body: unknown, version?: string) => scribex.fetch(new Request('http://localhost:8787/mcp', {
+    method: 'POST',
+    headers: version === undefined ? {} : { 'mcp-protocol-version': version },
+    body: JSON.stringify(body),
+  }), env);
+  const list = { jsonrpc: '2.0', id: 2, method: 'tools/list' };
+  const missing = await post(list);
+  expect(missing?.status).toBe(200);
+  for (const version of ['2025-11-25', '2025-06-18', '2025-03-26']) {
+    const res = await post(list, version);
+    expect(res?.status, version).toBe(200);
+  }
+  for (const version of ['1999-01-01', 'garbage']) {
+    const res = await post(list, version);
+    expect(res?.status, version).toBe(400);
+    const body = await res!.json() as { error: { message: string } };
+    expect(body.error.message).toMatch(/protocol version/i);
+  }
+  const batch = [{ jsonrpc: '2.0', id: 1, method: 'ping' }, { jsonrpc: '2.0', id: 2, method: 'tools/list' }];
+  expect((await post(batch, '2025-11-25'))?.status).toBe(400);
+  expect((await post(batch, '2025-06-18'))?.status).toBe(400);
+  expect((await post(batch, '2025-03-26'))?.status).toBe(200);
+  expect((await post(batch))?.status).toBe(200);
 });

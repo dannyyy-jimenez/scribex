@@ -1,7 +1,13 @@
+import { checkBudget } from './budget.ts';
 import { quality } from './quality.ts';
 import type { Doc, Edge } from '@scribex/core';
 import type { Scene, SceneNode } from './types.ts';
 import { textWidth, wrap } from './measure.ts';
+
+/** Same tenth-pixel rounding the layered layout uses, so CLI and Workers emit the same coordinates. */
+const r1 = (v: number) => Math.round(v * 10) / 10;
+/** Extra air between a circle and a chord it does not belong to. Quality shrinks boxes by 2px, so this stays clear after rounding. */
+const CHORD_PAD = 10;
 
 // One global pixels-per-unit ratio. Extra space between bars gives even small
 // flows a full caption, without changing the width of their ribbons.
@@ -66,17 +72,23 @@ export function sankey(doc: Doc, s: Scene) {
 // is cut; it does not inflate the circle). Small graphs try several starts and
 // keep the one with the fewest crossings once boxes no longer overlap.
 export function force(doc: Doc, s: Scene, prev?: Scene) {
+  checkBudget();
   if (doc.nodes.size > 400) throw Error('Use force on a neighborhood of at most 400 nodes');
-  const seeds = prev || doc.nodes.size > 40 ? [2.399963] : [2.399963, 1.4, 3.61, 0.82, 1.927, 4.6, 2.1, 5.17];
+  // Untangle and a scored start per seed are quadratic in the edges. Past ~150 edges one start is enough.
+  const dense = doc.edges.size > 150;
+  const seeds = prev || doc.nodes.size > 40 || dense ? [2.399963] : [2.399963, 1.4, 3.61, 0.82, 1.927, 4.6, 2.1, 5.17];
   let best = Infinity;
   for (const step of seeds) {
+    checkBudget();
     const candidate = { ...s, nodes: [], edges: [] };
     simulate(doc, candidate, step, prev);
     const q = quality(candidate);
     const overlaps = q.nodeOverlaps + q.labelOverlaps + q.edgeThroughNode;
-    const penalty = 1000 * overlaps + q.crossings;
+    // Lint score first. A tenth of a point does not justify an extra crossing: the service
+    // graph's limit is a hard one, and straight chords have no bends to spend on it.
+    const penalty = -q.score * 100 + overlaps * 50 + q.crossings * 15 + q.bends * 5;
     if (penalty < best) { best = penalty; Object.assign(s, candidate); }
-    if (!overlaps && !q.crossings) break;
+    if (!overlaps && !q.crossings && !q.bends) break;
   }
 }
 
@@ -134,40 +146,6 @@ function hitsBox(p: Pt, q: Pt, n: Body, inset = 3): boolean {
   return t1 - t0 > 1e-6;
 }
 
-/** Straight rim-to-rim, bent around any box the chord would cut. A second sweep catches a waypoint that lands in another box. */
-function routeAround(a: Body, b: Body, obstacles: Body[], inset = 3): Pt[] {
-  let poly = dodge(rim(a, b), rim(b, a), obstacles, inset);
-  if (poly.length > 2) {
-    const again: Pt[] = [poly[0]];
-    for (let i = 0; i + 1 < poly.length; i++) again.push(...dodge(poly[i], poly[i + 1], obstacles, inset).slice(1));
-    poly = again;
-  }
-  return poly;
-}
-
-/** Bend a segment around node boxes so a straight chord does not cut through a neighbour. */
-function dodge(start: Pt, end: Pt, obstacles: Body[], inset = 3): Pt[] {
-  let pts = [start, end];
-  for (let pass = 0; pass < 6; pass++) {
-    const next = [pts[0]];
-    let changed = false;
-    for (let i = 0; i + 1 < pts.length; i++) {
-      const p = pts[i], q = pts[i + 1];
-      const hit = obstacles.find(n => hitsBox(p, q, n, inset));
-      if (!hit) { next.push(q); continue; }
-      changed = true;
-      const dx = q.x - p.x, dy = q.y - p.y, len = Math.hypot(dx, dy) || 1;
-      const px = -dy / len, py = dx / len;
-      const side = (hit.x - (p.x + q.x) / 2) * px + (hit.y - (p.y + q.y) / 2) * py >= 0 ? -1 : 1;
-      next.push({ x: hit.x + px * side * (hit.hw + 16), y: hit.y + py * side * (hit.hh + 16) });
-      next.push(q);
-    }
-    pts = next;
-    if (!changed || pts.length > 10) break;
-  }
-  return pts;
-}
-
 function overlap(a: Body, b: Body) {
   return Math.abs(a.x - b.x) < a.hw + b.hw + 8 && Math.abs(a.y - b.y) < a.hh + b.hh + 8;
 }
@@ -179,23 +157,26 @@ function segmentsCross(p: Pt, q: Pt, r: Pt, s: Pt) {
   return orient(p.x, p.y, q.x, q.y, r.x, r.y) * orient(p.x, p.y, q.x, q.y, s.x, s.y) < 0
     && orient(r.x, r.y, s.x, s.y, p.x, p.y) * orient(r.x, r.y, s.x, s.y, q.x, q.y) < 0;
 }
+/** A node sitting on a chord is much more expensive than one extra crossing. */
 function drawingCost(items: Body[], links: { a: Body; b: Body }[]) {
   const ends = links.map(({ a, b }) => [rim(a, b), rim(b, a)] as [Pt, Pt]);
   let cross = 0, through = 0;
   for (let i = 0; i < ends.length; i++) {
-    for (const n of items) if (n !== links[i].a && n !== links[i].b && hitsBox(ends[i][0], ends[i][1], n)) through++;
+    for (const n of items) if (n !== links[i].a && n !== links[i].b && hitsBox(ends[i][0], ends[i][1], n, 1)) through++;
     for (let j = i + 1; j < ends.length; j++) if (segmentsCross(ends[i][0], ends[i][1], ends[j][0], ends[j][1])) cross++;
   }
-  return cross * 100 + through;
+  return through * 12 + cross;
 }
 /** Move or swap nodes so straight links cross less, without letting boxes overlap again. */
 function untangle(items: Body[], links: { a: Body; b: Body }[]) {
-  if (items.length > 40 || !links.length) return;
+  // Pair swaps rescore every edge pair. Above ~150 edges that blows the layout budget; the force sweep stands.
+  if (items.length > 40 || links.length > 150 || !links.length) return;
   const clear = () => {
     for (let i = 0; i < items.length; i++) for (let j = i + 1; j < items.length; j++) if (overlap(items[i], items[j])) return false;
     return true;
   };
-  for (let pass = 0; pass < 2; pass++) {
+  for (let pass = 0; pass < 3; pass++) {
+    checkBudget();
     let improved = false;
     for (let i = 0; i < items.length; i++) for (let j = i + 1; j < items.length; j++) {
       const a = items[i], b = items[j];
@@ -207,8 +188,9 @@ function untangle(items: Body[], links: { a: Body; b: Body }[]) {
     }
     if (!improved) break;
   }
-  const dirs: [number, number][] = [[32, 0], [-32, 0], [0, 32], [0, -32], [24, 24], [24, -24], [-24, 24], [-24, -24], [56, 0], [0, 56]];
-  for (let pass = 0; pass < 2; pass++) {
+  const dirs: [number, number][] = [[16, 0], [-16, 0], [0, 16], [0, -16], [32, 0], [-32, 0], [0, 32], [0, -32], [24, 24], [24, -24], [-24, 24], [-24, -24]];
+  for (let pass = 0; pass < 3; pass++) {
+    checkBudget();
     let improved = false;
     for (const a of items) {
       const base = drawingCost(items, links);
@@ -227,11 +209,164 @@ function untangle(items: Body[], links: { a: Body; b: Body }[]) {
   }
 }
 
+/** Perpendicular distance from a point to the open segment ab, and the unit normal pointing away from the segment. */
+function offChord(n: Body, a: Body, b: Body): { dist: number; nx: number; ny: number; on: boolean } | undefined {
+  const abx = b.x - a.x, aby = b.y - a.y;
+  const len2 = abx * abx + aby * aby || 1;
+  const len = Math.sqrt(len2);
+  const t = ((n.x - a.x) * abx + (n.y - a.y) * aby) / len2;
+  if (t <= 0.05 || t >= 0.95) return;
+  const cx = a.x + abx * t, cy = a.y + aby * t;
+  let dx = n.x - cx, dy = n.y - cy;
+  const dist = Math.hypot(dx, dy);
+  if (dist < 0.01) { dx = -aby / len; dy = abx / len; }
+  else { dx /= dist; dy /= dist; }
+  return { dist, nx: dx, ny: dy, on: true };
+}
+
+/**
+ * Push every node off chords it is not an endpoint of, up to one radius per pass.
+ * The required gap is the node radius plus padding, so the straight chord misses the circle.
+ */
+function shoveOffChords(items: Body[], links: { a: Body; b: Body }[], gain: number) {
+  if (links.length > 150 || !links.length) return;
+  for (const n of items) {
+    let sx = 0, sy = 0;
+    for (const { a, b } of links) {
+      if (n === a || n === b) continue;
+      const off = offChord(n, a, b);
+      if (!off) continue;
+      const need = Math.max(n.hw, n.hh) + CHORD_PAD;
+      if (off.dist >= need) continue;
+      const push = (need - off.dist) * gain;
+      sx += off.nx * push;
+      sy += off.ny * push;
+    }
+    const mag = Math.hypot(sx, sy);
+    const cap = Math.max(n.hw, n.hh);
+    if (mag > cap) { sx *= cap / mag; sy *= cap / mag; }
+    n.x += sx; n.y += sy;
+  }
+}
+
+/** Exact push onto the free side of a chord that still cuts a circle. */
+function clearChords(items: Body[], links: { a: Body; b: Body }[]) {
+  if (items.length > 40 || links.length > 150 || !links.length) return;
+  for (let pass = 0; pass < 8; pass++) {
+    checkBudget();
+    let moved = false;
+    for (const { a, b } of links) {
+      for (const hit of items) {
+        if (hit === a || hit === b) continue;
+        const p = rim(a, b), q = rim(b, a);
+        if (!hitsBox(p, q, hit, 1)) continue;
+        const off = offChord(hit, a, b);
+        if (!off) continue;
+        const need = Math.max(hit.hw, hit.hh) + CHORD_PAD;
+        const push = Math.max(4, need - off.dist + 1);
+        const x0 = hit.x, y0 = hit.y;
+        const trySide = (sign: number) => {
+          hit.x = x0 + off.nx * sign * push;
+          hit.y = y0 + off.ny * sign * push;
+          return !items.some(o => o !== hit && overlap(hit, o));
+        };
+        if (trySide(1) || trySide(-1)) { moved = true; continue; }
+        hit.x = x0; hit.y = y0;
+        // Neighbours are sitting in the clearance slot. Ease them along the same normal, then retry.
+        const slotX = x0 + off.nx * push, slotY = y0 + off.ny * push;
+        for (const o of items) {
+          if (o === hit || o === a || o === b) continue;
+          if (Math.hypot(slotX - o.x, slotY - o.y) >= o.hw + hit.hw + 8) continue;
+          const ox = o.x, oy = o.y;
+          o.x += off.nx * hit.hw * 0.75;
+          o.y += off.ny * hit.hw * 0.75;
+          if (items.some(p => p !== o && overlap(p, o))) { o.x = ox; o.y = oy; }
+        }
+        if (trySide(1) || trySide(-1)) { moved = true; continue; }
+        hit.x = x0; hit.y = y0;
+        // The circle is boxed in. Rotate the chord by moving an endpoint into free space.
+        const abx = b.x - a.x, aby = b.y - a.y, len = Math.hypot(abx, aby) || 1;
+        const px = -aby / len, py = abx / len;
+        let swung = false;
+        for (const node of [a, b]) {
+          for (const sign of [1, -1]) {
+            const sx = node.x, sy = node.y;
+            node.x += px * sign * hit.hw;
+            node.y += py * sign * hit.hw;
+            const still = hitsBox(rim(a, b), rim(b, a), hit, 1);
+            const bad = items.some(o => o !== node && overlap(o, node));
+            if (!still && !bad) { swung = true; break; }
+            node.x = sx; node.y = sy;
+          }
+          if (swung) break;
+        }
+        if (swung) moved = true;
+      }
+    }
+    if (!moved) return;
+  }
+}
+
 function rim(a: Body, toward: Pt): Pt {
   const dx = toward.x - a.x, dy = toward.y - a.y, len = Math.hypot(dx, dy) || 1;
   const ux = dx / len, uy = dy / len;
   const t = 1 / Math.sqrt((ux / a.hw) ** 2 + (uy / a.hh) ** 2);
   return { x: a.x + ux * t, y: a.y + uy * t };
+}
+
+/** Rest length grows with edges per node, and stops growing once a third circle fits beside a chord. */
+function spreadOf(n: number, m: number): number {
+  const perNode = m / Math.max(1, n);
+  return 1 + 0.18 * Math.min(1.6, Math.max(0, perNode - 1.4));
+}
+
+/** Separate, pull nodes off chords, then untangle crossings without putting a node back on a line. */
+function settle(items: Body[], links: { a: Body; b: Body }[]) {
+  if (links.length > 150) { separate(items); return; }
+  // Near-complete graphs cannot clear every chord without a much larger canvas, and that
+  // canvas costs more in the lint score than the hits it removes. Leave those placements alone.
+  if (links.length / Math.max(1, items.length) > 3.2) return;
+  separate(items);
+  for (let i = 0; i < 5; i++) { checkBudget(); shoveOffChords(items, links, 0.7); }
+  separate(items);
+  untangle(items, links);
+  for (let i = 0; i < 6; i++) { checkBudget(); shoveOffChords(items, links, 1); }
+  separate(items);
+  clearChords(items, links);
+  untangle(items, links);
+  clearChords(items, links);
+}
+
+function paint(s: Scene, items: Body[], links: { e: Edge; a: Body; b: Body }[], labelDy: number) {
+  let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
+  for (const a of items) {
+    left = Math.min(left, a.x - a.hw); top = Math.min(top, a.y - a.hh);
+    right = Math.max(right, a.x + a.hw); bottom = Math.max(bottom, a.y + a.hh);
+  }
+  const dx0 = 32 - left, dy0 = 32 - top;
+  for (const a of items) { a.x += dx0; a.y += dy0; }
+  for (const a of items) {
+    s.nodes.push({ id: a.id, x: r1(a.x - a.hw), y: r1(a.y - a.hh), w: r1(2 * a.hw), h: r1(2 * a.hh),
+      lines: a.lines, style: a.style, shape: 'circle' });
+  }
+  s.width = Math.ceil(right + dx0 + 32);
+  s.height = Math.ceil(bottom + dy0 + 32);
+  for (const { a, b, e } of links) {
+    const p = rim(a, b), q = rim(b, a);
+    const points = [r1(p.x), r1(p.y), r1(q.x), r1(q.y)];
+    let label: Scene['edges'][number]['label'];
+    if (e.label) {
+      const w = textWidth(e.label, 11) + 10;
+      const mx = (points[0] + points[2]) / 2, my = (points[1] + points[3]) / 2;
+      label = { lines: [e.label], x: r1(mx - w / 2), y: r1(my + labelDy), w: r1(w), h: 18 };
+      for (const n of items) {
+        const box = { x: n.x - n.hw, y: n.y - n.hh, w: 2 * n.hw, h: 2 * n.hh };
+        if (label.x < box.x + box.w && box.x < label.x + label.w && label.y < box.y + box.h && box.y < label.y + label.h)
+          label.y = r1(box.y + box.h + 4);
+      }
+    }
+    s.edges.push({ ...e, points, label });
+  }
 }
 
 function simulate(doc: Doc, s: Scene, step: number, prev?: Scene) {
@@ -254,8 +389,10 @@ function simulate(doc: Doc, s: Scene, step: number, prev?: Scene) {
   });
   const n = items.length;
   const steps = n <= 30 ? 220 : n <= 80 ? 100 : 50;
-  const k = 100 + Math.min(n, 24);
+  const k = (100 + Math.min(n, 24)) * spreadOf(n, links.length);
+  const shove = links.length <= 150 && links.length / n <= 3.2 && links.length / n >= 1.15;
   for (let tick = 0; tick < steps; tick++) {
+    if ((tick & 15) === 0) checkBudget();
     for (let i = 0; i < n; i++) for (let j = 0; j < i; j++) {
       const a = items[i], b = items[j];
       const x = b.x - a.x, y = b.y - a.y, d = Math.hypot(x, y) || 0.5;
@@ -277,55 +414,28 @@ function simulate(doc: Doc, s: Scene, step: number, prev?: Scene) {
       a.y += a.dy / d * lim * 0.85 + -a.y * 0.002;
       a.dx = a.dy = 0;
     }
+    if (shove && (tick & 3) === 0) shoveOffChords(items, links, 0.35);
   }
+  // Chord clearance against the plain straight layout. Keep whichever scores higher, so a
+  // graph whose crossings were already low is not opened up for nothing.
+  const snap = items.map(a => ({ x: a.x, y: a.y }));
+  const relink = (bodies: Body[]) => {
+    const by = new Map(bodies.map(b => [b.id, b]));
+    return links.map(({ e, a, b }) => ({ e, a: by.get(a.id)!, b: by.get(b.id)! }));
+  };
+  const opened = items.map(a => ({ ...a }));
+  const openedLinks = relink(opened);
+  settle(opened, openedLinks);
+  const openScene: Scene = { ...s, nodes: [], edges: [], width: 0, height: 0 };
+  paint(openScene, opened, openedLinks, -20);
+  items.forEach((a, i) => { a.x = snap[i].x; a.y = snap[i].y; });
   separate(items);
   untangle(items, links);
   separate(items);
-  let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
-  for (const a of items) {
-    left = Math.min(left, a.x - a.hw); top = Math.min(top, a.y - a.hh);
-    right = Math.max(right, a.x + a.hw); bottom = Math.max(bottom, a.y + a.hh);
-  }
-  const dx0 = 32 - left, dy0 = 32 - top;
-  for (const a of items) { a.x += dx0; a.y += dy0; }
-  for (const a of items) {
-    const node: SceneNode = { id: a.id, x: a.x - a.hw, y: a.y - a.hh, w: 2 * a.hw, h: 2 * a.hh,
-      lines: a.lines, style: a.style, shape: 'circle' };
-    s.nodes.push(node);
-  }
-  s.width = Math.ceil(right + dx0 + 32);
-  s.height = Math.ceil(bottom + dy0 + 32);
-  const dodgeEdges = n <= 60;
-  for (const { a, b, e } of links) {
-    const obstacles = dodgeEdges ? items.filter(n => n !== a && n !== b) : [];
-    let poly = dodge(rim(a, b), rim(b, a), obstacles);
-    // a waypoint can land inside a box the first pass missed; one more sweep
-    if (dodgeEdges && poly.length > 2) {
-      const again: Pt[] = [poly[0]];
-      for (let i = 0; i + 1 < poly.length; i++) again.push(...dodge(poly[i], poly[i + 1], obstacles).slice(1));
-      poly = again;
-    }
-    const points: number[] = [];
-    for (const p of poly) points.push(p.x, p.y);
-    let label: Scene['edges'][number]['label'];
-    if (e.label) {
-      const w = textWidth(e.label, 11) + 10;
-      let best = 0, bestLen = -1;
-      for (let i = 0; i + 3 < points.length; i += 2) {
-        const len = Math.hypot(points[i + 2] - points[i], points[i + 3] - points[i + 1]);
-        if (len > bestLen) { bestLen = len; best = i; }
-      }
-      const mx = (points[best] + points[best + 2]) / 2, my = (points[best + 1] + points[best + 3]) / 2;
-      label = { lines: [e.label], x: mx - w / 2, y: my - 20, w, h: 18 };
-      for (const n of items) {
-        const box = { x: n.x - n.hw, y: n.y - n.hh, w: 2 * n.hw, h: 2 * n.hh };
-        const L = label;
-        if (L.x < box.x + box.w && box.x < L.x + L.w && L.y < box.y + box.h && box.y < L.y + L.h)
-          L.y = box.y + box.h + 4;
-      }
-    }
-    s.edges.push({ ...e, points, label });
-  }
+  const plainScene: Scene = { ...s, nodes: [], edges: [], width: 0, height: 0 };
+  paint(plainScene, items, links, -20);
+  const winner = quality(openScene).score >= quality(plainScene).score ? openScene : plainScene;
+  s.nodes = winner.nodes; s.edges = winner.edges; s.width = winner.width; s.height = winner.height;
 }
 
 function simulateCompact(doc: Doc, s: Scene, step: number, prev?: Scene) {
@@ -338,28 +448,41 @@ function simulateCompact(doc: Doc, s: Scene, step: number, prev?: Scene) {
       y: p ? p.y + p.h / 2 - prev!.height / 2 : ring * Math.sin(a), dx: 0, dy: 0 };
   });
   const index = new Map(items.map(a => [a.id, a]));
-  const links = [...doc.edges.values()].map(e => {
+  const raw = [...doc.edges.values()].map(e => {
     if (e.from === e.to) throw Error('Use a flowchart for self loops');
     return { e, a: index.get(e.from)!, b: index.get(e.to)! };
   });
+  const perNode = raw.length / items.length;
+  // Denser than about 1.2 edges per node needs a longer rest length so a third circle
+  // fits beside a chord. Near-complete graphs stay at the short rest length: opening them
+  // up adds crossings faster than it removes hits.
+  const ideal = perNode > 3.2 ? 56 : 56 + 28 * Math.min(1.5, Math.max(0, perNode - 1.2));
+  const shove = perNode <= 3.2 && raw.length <= 150;
   const move = (a: typeof items[number], b: typeof a, spring: boolean) => {
     const x = b.x - a.x, y = b.y - a.y, d = Math.hypot(x, y) || 1;
     const gap = d - a.r - b.r;
-    const f = (spring ? (gap - 56) * 0.08 : Math.min(0, gap - 24) * 0.32 - 2000 / d ** 1.6) / d;
+    const f = (spring ? (gap - ideal) * 0.08 : Math.min(0, gap - 24) * 0.32 - 2000 / d ** 1.6) / d;
     a.dx += f * x; b.dx -= f * x; a.dy += f * y; b.dy -= f * y;
   };
+  const bodiesOf = () => items.map(a => ({ id: a.id, lines: [a.label], style: a.style, hw: a.r, hh: a.r, x: a.x, y: a.y, dx: 0, dy: 0 }));
   for (let tick = 0; tick < 96; tick++) {
+    if ((tick & 15) === 0) checkBudget();
     for (let i = 0; i < items.length; i++) for (let j = 0; j < i; j++) move(items[i], items[j], false);
-    for (const { a, b } of links) move(a, b, true);
+    for (const { a, b } of raw) move(a, b, true);
     for (const a of items) {
       const t = (96 - tick) / 96;
       a.x += (a.dx - a.x * 0.008) * t; a.y += (a.dy - a.y * 0.008) * t;
       a.dx = a.dy = 0;
     }
+    if (shove && (tick & 3) === 0) {
+      const bodies = bodiesOf();
+      const by = new Map(bodies.map(b => [b.id, b]));
+      shoveOffChords(bodies, raw.map(({ a, b }) => ({ a: by.get(a.id)!, b: by.get(b.id)! })), 0.45);
+      for (const body of bodies) { const item = index.get(body.id)!; item.x = body.x; item.y = body.y; }
+    }
   }
   const placed: typeof items = [];
-  let left = Infinity, top = Infinity;
-  for (const a of items.sort((a, b) => a.y - b.y || a.x - b.x)) {
+  for (const a of items.sort((p, q) => p.y - q.y || p.x - q.x)) {
     for (const b of placed) {
       const gapX = a.r + b.r + 8 - Math.abs(a.x - b.x);
       const gapY = a.r + b.r + 8 - Math.abs(a.y - b.y);
@@ -369,32 +492,10 @@ function simulateCompact(doc: Doc, s: Scene, step: number, prev?: Scene) {
       }
     }
     placed.push(a);
-    left = Math.min(left, a.x - a.r); top = Math.min(top, a.y - a.r);
   }
-  for (const a of items) {
-    a.x += 32 - left; a.y += 32 - top;
-    s.nodes.push({ id: a.id, x: a.x - a.r, y: a.y - a.r, w: 2 * a.r, h: 2 * a.r, lines: [a.label], style: a.style, shape: 'circle' });
-    s.width = Math.max(s.width, Math.ceil(a.x + a.r + 32));
-    s.height = Math.max(s.height, Math.ceil(a.y + a.r + 32));
-  }
-  const bodies: Body[] = items.map(a => ({ id: a.id, lines: [a.label], style: a.style, hw: a.r, hh: a.r, x: a.x, y: a.y, dx: 0, dy: 0 }));
-  const byId = new Map(bodies.map(b => [b.id, b]));
-  for (const { a, b, e } of links) {
-    const A = byId.get(a.id)!, B = byId.get(b.id)!;
-    // Inset 1 sits inside quality()'s 2px shrink, so a small graph's detour is not still counted as a hit.
-    const poly = routeAround(A, B, bodies.filter(n => n !== A && n !== B), 1);
-    const points: number[] = [];
-    for (const p of poly) points.push(p.x, p.y);
-    let label: Scene['edges'][number]['label'];
-    if (e.label) {
-      const w = textWidth(e.label, 11) + 10;
-      let best = 0, bestLen = -1;
-      for (let i = 0; i + 3 < points.length; i += 2) {
-        const len = Math.hypot(points[i + 2] - points[i], points[i + 3] - points[i + 1]);
-        if (len > bestLen) { bestLen = len; best = i; }
-      }
-      label = { lines: [e.label], x: (points[best] + points[best + 2] - w) / 2, y: (points[best + 1] + points[best + 3]) / 2 - 9, w, h: 18 };
-    }
-    s.edges.push({ ...e, points, label });
-  }
+  const bodies = bodiesOf();
+  const by = new Map(bodies.map(b => [b.id, b]));
+  const links = raw.map(({ e, a, b }) => ({ e, a: by.get(a.id)!, b: by.get(b.id)! }));
+  settle(bodies, links);
+  paint(s, bodies, links, -9);
 }

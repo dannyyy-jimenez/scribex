@@ -38,4 +38,21 @@ describe('Mermaid export parses with Mermaid 11', () => {
     }
     expect(failed, failed.join('\n\n')).toEqual([]);
   }, 120_000);
+
+  it('parses sequence keyword ids and a group label that contains a semicolon (B-58)', async () => {
+    const { JSDOM } = await import('jsdom');
+    const dom = new JSDOM('<!doctype html><body></body>');
+    const g = globalThis as unknown as { window: unknown; document: unknown };
+    g.window = dom.window;
+    g.document = dom.window.document;
+    const mermaid = (await import('mermaid')).default;
+    mermaid.initialize({ startOnLoad: false });
+    const words = ['loop', 'alt', 'else', 'opt', 'par', 'and', 'rect', 'note', 'box', 'critical', 'break', 'activate', 'deactivate', 'autonumber', 'title', 'participant', 'actor', 'create', 'destroy', 'over', 'link', 'links', 'properties', 'details', 'option', 'accTitle', 'accDescr', 'sequenceDiagram'];
+    const lines = ['type: sequence', ...words.map(w => `"${w}": ${w} service`), 'z: Z', ...words.map(w => `${w} -> z: hi`), 'group g: "Edge; tier" {', '  e: Edge', '}', 'e -> z: x'];
+    const text = toMermaid(parse(lines.join('\n')).doc);
+    expect(text).not.toMatch(/^ {2}participant (loop|note|sequenceDiagram) /m);
+    expect(text).toContain('box Edge#59; tier');
+    expect(text).toContain('participant n_loop as');
+    await mermaid.parse(text);
+  });
 });

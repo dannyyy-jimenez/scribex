@@ -6,7 +6,8 @@ import { membershipOf, quality } from './quality.ts';
 import { networkSimplex } from './nsimplex.ts';
 import { placeNotes } from './notes.ts';
 import { countCrossings, sift } from './order.ts';
-import { DiagramError, assertDiagram } from './diagnose.ts';
+import { checkBudget, withBudget } from './budget.ts';
+import { assertDiagram } from './diagnose.ts';
 
 const PAD_X = 20, PAD_Y = 12, MIN_W = 64, MIN_H = 44, BOX_MIN_W = 120;
 const BOXY = new Set(['box', 'round', 'note', 'hexagon', 'pill', 'cylinder']);
@@ -35,11 +36,6 @@ function softLoop(a: SceneNode): number[] {
   return [x, y - 8, x + 18, y - 8, x + 18, y + 8, x, y + 8];
 }
 const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
-/** Set from layoutWith. A diagram that passes the density cap can still not run for minutes. */
-let layoutDeadline = Number.POSITIVE_INFINITY;
-function checkBudget() {
-  if (now() >= layoutDeadline) throw new DiagramError('Layout stopped: this diagram exceeded the time budget. Split it or remove edges.', []);
-}
 
 /** Size of a pinned sticky note: one block of regular text, left-aligned, behind an accent bar. */
 export function noteSize(label: string, wrapW = 220): { w: number; h: number; lines: string[] } {
@@ -128,9 +124,8 @@ export function layoutFlowchart(doc: Doc, opts: LayoutOptions = {}): Scene {
 export function layoutWith(kinds: Kinds, doc: Doc, opts: LayoutOptions = {}): Scene {
   assertDiagram(doc);
   const started = now();
-  const previousDeadline = layoutDeadline;
-  layoutDeadline = started + (opts.budgetMs ?? 12_000);
-  try {
+  // A caller that already started the clock (lint, diagram_check) keeps that deadline.
+  return withBudget(opts.budgetMs ?? 12_000, () => {
   const flow = !doc.meta.type || ['flowchart', 'flow', 'state', 'heatgraph'].includes(doc.meta.type);
   const reading = flow && opts.reading !== false;
   const display = reading ? displayDoc(doc) : doc;
@@ -166,7 +161,7 @@ export function layoutWith(kinds: Kinds, doc: Doc, opts: LayoutOptions = {}): Sc
   if (focus?.length) scene.focus = focus;
   scene.stats.ms = Math.round((now() - started) * 100) / 100;
   return scene;
-  } finally { layoutDeadline = previousDeadline; }
+  });
 }
 
 function layoutKind(kinds: Kinds, doc: Doc, opts: LayoutOptions): Scene {

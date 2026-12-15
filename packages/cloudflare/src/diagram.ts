@@ -5,7 +5,7 @@ import {
   HLC, apply, clone, commit, diffText, emptyDoc, parseOps, print, replay, versionOf,
   type Commit, type Doc, type Op,
 } from '@scribex/core';
-import { aspectFix, caption, diagnose, layout, membershipOf, quality, readingHints, type Scene } from '@scribex/layout';
+import { aspectFix, caption, diagnose, layout, membershipOf, quality, readingHints, withBudget, type Scene } from '@scribex/layout';
 import { headingHeight, renderSvg } from '@scribex/render-svg';
 import { toExcalidraw } from '@scribex/excalidraw';
 import { readDiagram, queryDiagram } from './read.ts';
@@ -163,8 +163,10 @@ export class Diagram {
     if (errors.length) return { error: 'diagram has errors', diagnostics };
     this.setKv('owner', owner);
     this.newKeys();
-    const r = this.write(p.ops, 'create');
-    return { version: r.commit.version, key: r.commit.key, diagnostics, report: report(r.doc, this.scene!) };
+    return withBudget(12_000, () => {
+      const r = this.write(p.ops, 'create');
+      return { version: r.commit.version, key: r.commit.key, diagnostics, report: report(r.doc, this.scene!) };
+    });
   }
 
   patch(text: string, message?: string) {
@@ -182,11 +184,13 @@ export class Diagram {
     const chart = diagnose(next).filter(d => d.severity === 'error' && !p.diagnostics.some(p0 => p0.message === d.message));
     if (chart.length) return { ok: false, version: current, diagnostics: [...p.diagnostics, ...chart], problems };
     if (versionOf(next) === current) {
-      return { ok: true, version: current, applied: '', problems, diagnostics: p.diagnostics, report: this.scene ? report(doc, this.scene) : '' };
+      return withBudget(12_000, () => ({ ok: true, version: current, applied: '', problems, diagnostics: p.diagnostics, report: this.scene ? report(doc, this.scene) : '' }));
     }
     const before = doc;
-    const r = this.write(p.ops, message);
-    return { ok: true, version: r.commit.version, key: r.commit.key, applied: diffText(before, r.doc).split('\n').slice(1).join('\n').trim(), problems: r.problems, diagnostics: p.diagnostics, report: report(r.doc, this.scene!) };
+    return withBudget(12_000, () => {
+      const r = this.write(p.ops, message);
+      return { ok: true, version: r.commit.version, key: r.commit.key, applied: diffText(before, r.doc).split('\n').slice(1).join('\n').trim(), problems: r.problems, diagnostics: p.diagnostics, report: report(r.doc, this.scene!) };
+    });
   }
 
   read(view: string, around?: string[], depth?: number) {
