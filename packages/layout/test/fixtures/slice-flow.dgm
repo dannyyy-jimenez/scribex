@@ -1,0 +1,44 @@
+title: Slice flow: like and dislike
+group legend: Legend {
+  kn: New [compute]
+  km: Modified [infra]
+  ke: Existing
+  kx: Error or stop [error]
+}
+group like: Like {
+  l0: User likes a post
+  l1: CP1 · A small animation plays once [infra]
+  l2: Nothing is sent, saved or counted [compute]
+  l0 -> l1
+  l1 -> l2
+}
+group dislike: Dislike {
+  d0: User dislikes a post
+  d1: CP3 · A dialog opens. The user types a reason and submits. Submit stays disabled while the server works. [infra]
+  d2: CP2 · Signed in from the web app? [diamond, infra]
+  d3: CP2 · Known reason and a non-blank comment? [diamond, infra]
+  d4: CP2 · Allowed to send feedback? [diamond, compute]
+  d5: CP4 · Tracker connection usable? [diamond, compute]
+  d6: CP5 · Look for a matching report from the last 30 days [compute]
+  d7: CP6 · File the report and link the comment [compute]
+  d8: The dialog closes and says the report was filed [compute]
+  e1: 401 or 403. The comment stays in the dialog. [error]
+  e2: Validation error, comment kept | An unknown reason returns success and files nothing. [error]
+  e3: 403, and nothing is read. Comment kept. [error]
+  e4: Connect-tracker error, or try again when the tracker is briefly down. Comment kept. [error]
+  e5: Search failed. Try again; comment kept. [error]
+  d0 -> d1
+  d1 -> d2
+  d2 -> d3: yes
+  d2 -> e1: no
+  d3 -> d4: yes
+  d3 -> e2: no
+  d4 -> d5: yes
+  d4 -> e3: no
+  d5 -> d6: yes
+  d5 -> e4: no
+  d6 -> d7
+  d6 -.-> e5: fails
+  d7 -> d8
+}
+note on l2: CP1 to CP6 = the checkpoint that builds the step

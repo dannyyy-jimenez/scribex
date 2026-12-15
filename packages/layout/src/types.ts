@@ -66,6 +66,8 @@ export interface Scene {
 }
 
 export interface LayoutOptions {
+  /** internal: lay the diagram out as one piece, without packing its unconnected groups */
+  unpacked?: boolean;
   legend?: boolean;
   /** Turn off automatic flow labels, decision recap and fitting. */
   reading?: boolean;

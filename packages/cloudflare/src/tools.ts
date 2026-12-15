@@ -27,6 +27,8 @@ Calls answered by a reply get activation bars automatically. Bind a message to c
   note over web, api: text    note right of api: text    // placed after the previous message
   loop retry: every 5s {  ...messages...  }              // also opt, par, critical, break
   alt ok: valid {  ...  } else bad: invalid {  ...  }    // par ... } and label { ... }
+Step-by-step flows (user journeys, slice flows, pipelines with checks) read best with direction: right, each lane a
+row and its error exits hanging under their checks; architectures and hierarchies with the default down.
 For a first draft, use the reader’s vocabulary and a specific title. Give each step a short name,
 put its action or units after | and label decision exits with known conditions. Keep IDs stable
 when renaming. The renderer recaps one labelled fork, or the main path plus a branch and loop count when there are several. Avoid guessing missing facts.
