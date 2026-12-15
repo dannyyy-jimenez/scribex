@@ -93,15 +93,23 @@ export function legendNodes(doc: Pick<Doc, 'nodes' | 'edges' | 'groups'>): Set<s
   return out;
 }
 
-/** A legend key: one short bold line in a small chip. */
+/** A legend key: a 14px swatch in the key's role colour, then its label in caption text, on one line. */
 function chipSize(n: Pick<DNode, 'label' | 'shape'>): { w: number; h: number; lines: string[]; sub?: string[] } {
-  const { title } = splitLabel(n.label);
-  const lines = wrap(title, 160, FONT.size, true);
-  let tw = 0;
-  for (const l of lines) tw = Math.max(tw, textWidth(l, FONT.size, true));
-  const round = n.shape === 'circle' || n.shape === 'diamond';
-  const w = Math.max(tw + 24, 48) * (round ? 1.4 : 1), h = lines.length * FONT.lineHeight + 12;
-  return { w: Math.ceil(w / 8) * 8, h: Math.ceil(Math.max(h, 28) / 4) * 4, lines };
+  const label = splitLabel(n.label).title.replace(/\s+/g, ' ').trim();
+  return { w: Math.ceil(KEY_SWATCH + 8 + textWidth(label, KEY_FONT)), h: 20, lines: [label] };
+}
+const KEY_SWATCH = 14, KEY_FONT = 13;
+
+/**
+ * The mark a legend key carries, borrowed from the change caption: + for something new, a dot for something changed,
+ * − for something removed or failing; a plain swatch for anything else.
+ */
+export function keyGlyph(n: Pick<DNode, 'label' | 'style'>): 'added' | 'changed' | 'removed' | 'plain' {
+  const t = splitLabel(n.label).title.toLowerCase();
+  if (/\b(new|add(ed|s)?|creat(e|ed|es))\b/.test(t)) return 'added';
+  if (/\b(modif(y|ied|ies)|chang(e|ed|es)|updat(e|ed|es)|edit(ed|s)?)\b/.test(t)) return 'changed';
+  if (/\b(remov(e|ed|es)|delet(e|ed|es)|drop(ped|s)?|errors?|fail(s|ed|ure)?|stop(s|ped)?)\b/.test(t) || n.style?.role === 'error') return 'removed';
+  return 'plain';
 }
 
 function labelSize(label: string) {
@@ -220,7 +228,7 @@ function layoutKind(kinds: Kinds, doc: Doc, opts: LayoutOptions): Scene {
 const SCREEN_W = 1600, SCREEN_H = 1000, BLOCK_GAP = 24;
 const fitScale = (s: { width: number; height: number }) => Math.min(SCREEN_W / s.width, SCREEN_H / s.height, 1);
 
-const LANE_GAP = 24, KEY_GAP = 12;
+const LANE_GAP = 24, KEY_GAP = 22;
 const laneScenes = new WeakSet<Scene>();
 
 /** A legend as a borderless key strip: its title, then its keys as small chips in one row. */
@@ -233,7 +241,7 @@ function legendStrip(doc: Doc, gid: string, ids: string[]): Scene {
   let x = MARGIN + lw + 16;
   const nodes: SceneNode[] = chips.map(c => {
     const node: SceneNode = { id: c.n.id, x, y: MARGIN + (h - c.h) / 2, w: c.w, h: c.h, shape: c.n.shape, lines: c.lines };
-    if (c.n.style) node.style = c.n.style;
+    node.style = { ...(c.n.style ?? {}), key: keyGlyph(c.n) };
     x += c.w + KEY_GAP;
     return node;
   });
@@ -959,7 +967,7 @@ function layoutOnce(doc: Doc, opts: LayoutOptions, shared: Shared = {}): Scene {
     if (kind[a] === 3) return GROUP_PAD + (horiz ? GROUP_HEAD : 0) + (kind[b] === 4 ? 24 : 0);
     if (kind[b] === 4) return GROUP_PAD;
     if (kind[a] === 4 || kind[b] === 3) return nodeSep / 2 + (kind[a] === 0 ? loopExtra[a] : 0);
-    if (kind[a] === 0 && kind[b] === 0 && legend.has(nodes[a].id) && legend.has(nodes[b].id)) return 16; // legend chips sit close
+    if (kind[a] === 0 && kind[b] === 0 && legend.has(nodes[a].id) && legend.has(nodes[b].id)) return KEY_GAP; // legend keys sit close
     let g = kind[a] === 0 && kind[b] === 0 ? nodeSep : kind[a] === 1 || kind[b] === 1 ? EDGE_SEP : 20;
     if (kind[a] === 0) g += loopExtra[a];
     return g;
@@ -1655,6 +1663,7 @@ function layoutOnce(doc: Doc, opts: LayoutOptions, shared: Shared = {}): Scene {
     const s: SceneNode = { id: n.id, x: cx - sizes[i].w / 2, y: cyy - sizes[i].h / 2, w: sizes[i].w, h: sizes[i].h, shape: n.shape, lines: sizes[i].lines };
     if (sizes[i].sub) s.sub = sizes[i].sub;
     if (n.style) s.style = n.style;
+    if (legend.has(n.id)) s.style = { ...(n.style ?? {}), key: keyGlyph(n) };
     return s;
   });
   const simplify = (p: number[]): number[] => {
