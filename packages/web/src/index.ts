@@ -1,5 +1,5 @@
 import type { Scene, SceneEdge, SceneNode } from '@scribex/layout';
-import { THEMES, codeCss, contractTable, fieldInner, heading, headingHeight, css, edgeInner, esc, focusSets, groupInner, labelInner, nodeInner } from '@scribex/render-svg';
+import { THEMES, codeCss, scopeCss, themeClass, contractTable, fieldInner, heading, headingHeight, css, edgeInner, esc, focusSets, groupInner, labelInner, nodeInner } from '@scribex/render-svg';
 
 const NS = 'http://www.w3.org/2000/svg';
 const FAMILY = "Geist, Helvetica, Arial, 'Liberation Sans', sans-serif";
@@ -37,7 +37,10 @@ export function mount(container: Element, scene: Scene, opts: ViewOptions = {}):
     if (t !== theme || s.contracts || s.goal) {
       theme = t;
       const palette = THEMES[t] ?? THEMES.light;
-      style.textContent = css(palette) + (s.contracts || s.goal ? codeCss(palette) : '') + (ms ? `.dn{transition:transform ${ms}ms ease,opacity ${ms}ms}` : '');
+      // an inlined SVG's <style> reaches the whole page: scope it to this palette's SVGs
+      const cls = themeClass(palette);
+      svg.setAttribute('class', cls);
+      style.textContent = scopeCss(css(palette) + (s.contracts || s.goal ? codeCss(palette) : '') + (ms ? `.dn{transition:transform ${ms}ms ease,opacity ${ms}ms}` : ''), cls);
     }
     titleEl.textContent = s.title || 'Diagram';
     descEl.textContent = s.nodes.filter(n => n.lines.length && !n.style?.activation).slice(0, 12).map(n => n.lines[0]).join(', ');
