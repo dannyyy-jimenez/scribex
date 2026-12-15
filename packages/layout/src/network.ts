@@ -84,9 +84,11 @@ export function force(doc: Doc, s: Scene, prev?: Scene) {
     simulate(doc, candidate, step, prev);
     const q = quality(candidate);
     const overlaps = q.nodeOverlaps + q.labelOverlaps + q.edgeThroughNode;
-    const penalty = 1000 * overlaps + q.crossings;
+    // The lint score, not the raw hit count: a detour that clears a node by crossing
+    // everything else loses to the straighter drawing.
+    const penalty = -q.score * 1000 + overlaps * 10 + q.crossings + q.bends;
     if (penalty < best) { best = penalty; Object.assign(s, candidate); }
-    if (!overlaps && !q.crossings) break;
+    if (!overlaps && !q.crossings && !q.bends) break;
   }
 }
 
@@ -144,27 +146,66 @@ function hitsBox(p: Pt, q: Pt, n: Body, inset = 3): boolean {
   return t1 - t0 > 1e-6;
 }
 
+/** A tenth-pixel round can drag a cleared chord back into a circle. Keep a nudge only when the lint score rises. */
+function repairRounding(scene: Scene) {
+  const items: Body[] = scene.nodes.map(n => ({ id: n.id, lines: n.lines, hw: n.w / 2, hh: n.h / 2, x: n.x + n.w / 2, y: n.y + n.h / 2, dx: 0, dy: 0 }));
+  let score = quality(scene).score;
+  for (const e of scene.edges) {
+    for (let i = 0; i + 3 < e.points.length; i += 2) {
+      const p = { x: e.points[i], y: e.points[i + 1] }, q = { x: e.points[i + 2], y: e.points[i + 3] };
+      const clip = items.some(n => n.id !== e.from && n.id !== e.to && hitsBox(p, q, n, 2));
+      if (!clip) continue;
+      const dx = q.x - p.x, dy = q.y - p.y, len = Math.hypot(dx, dy) || 1;
+      const px = -dy / len, py = dx / len;
+      const saved = e.points.slice(i, i + 4);
+      let kept = false;
+      for (const dist of [0.1, 0.2, 0.4, 0.8]) {
+        for (const side of [1, -1]) {
+          // Shift both ends, then each end on its own. The smallest move that raises the score wins.
+          const shifts: [number, number][] = [[side * dist, side * dist], [side * dist, 0], [0, side * dist]];
+          for (const [ds, dt] of shifts) {
+            e.points[i] = r1(p.x + px * ds);
+            e.points[i + 1] = r1(p.y + py * ds);
+            e.points[i + 2] = r1(q.x + px * dt);
+            e.points[i + 3] = r1(q.y + py * dt);
+            const next = quality(scene).score;
+            if (next > score + 1e-9) { score = next; kept = true; break; }
+          }
+          if (kept) break;
+        }
+        if (kept) break;
+      }
+      if (!kept) e.points.splice(i, 4, ...saved);
+    }
+  }
+}
+
 function polyHits(poly: Pt[], obstacles: Body[], inset: number): number {
   let n = 0;
   for (let i = 0; i + 1 < poly.length; i++) for (const o of obstacles) if (hitsBox(poly[i], poly[i + 1], o, inset)) n++;
   return n;
 }
 
-/**
- * Straight rim-to-rim, bent around any box the chord would cut.
- * A waypoint just outside one circle can land inside the next, so a detour is kept only when it
- * cuts fewer nodes than the straight chord, and only while it stays under the point cap.
- */
-function routeAround(a: Body, b: Body, obstacles: Body[], inset = 3): Pt[] {
+function polyCross(a: Pt[], b: Pt[]): number {
+  let n = 0;
+  for (let i = 0; i + 1 < a.length; i++)
+    for (let j = 0; j + 1 < b.length; j++)
+      if (segmentsCross(a[i], a[i + 1], b[j], b[j + 1])) n++;
+  return n;
+}
+
+/** Hits dominate, then crossings, then bends, so a wiggle is kept only when the picture is actually cleaner. */
+function routeCost(poly: Pt[], obstacles: Body[], others: Pt[][], inset: number): number {
+  let cross = 0;
+  for (const other of others) cross += polyCross(poly, other);
+  return polyHits(poly, obstacles, inset) * 100 + cross * 8 + Math.max(0, poly.length - 2) * 3;
+}
+
+function bendCandidates(a: Body, b: Body, obstacles: Body[], inset: number): Pt[][] {
   const straight = [rim(a, b), rim(b, a)];
-  let best = straight, bestHits = polyHits(straight, obstacles, inset);
-  const consider = (poly: Pt[]) => {
-    if (poly.length < 2 || poly.length > MAX_EDGE_POINTS) return;
-    const hits = polyHits(poly, obstacles, inset);
-    if (hits < bestHits || (hits === bestHits && poly.length < best.length)) { best = poly; bestHits = hits; }
-  };
+  const out = [straight];
   const once = dodge(straight[0], straight[1], obstacles, inset);
-  consider(once);
+  if (once.length > 2 && once.length <= MAX_EDGE_POINTS) out.push(once);
   if (once.length > 2 && once.length <= MAX_EDGE_POINTS) {
     const again: Pt[] = [once[0]];
     let capped = false;
@@ -172,9 +213,33 @@ function routeAround(a: Body, b: Body, obstacles: Body[], inset = 3): Pt[] {
       again.push(...dodge(once[i], once[i + 1], obstacles, inset).slice(1));
       if (again.length > MAX_EDGE_POINTS) { capped = true; break; }
     }
-    if (!capped) consider(again);
+    if (!capped && again.length > 2 && again.length <= MAX_EDGE_POINTS) out.push(again);
   }
-  return best;
+  return out;
+}
+
+/**
+ * Straight chords first. A detour replaces one only when it lowers the edge's own cost
+ * (fewer nodes cut, without a spray of new crossings). Two passes let a later edge see the routes already chosen.
+ */
+function routeAll(links: { a: Body; b: Body }[], obstaclesOf: (a: Body, b: Body) => Body[], inset: number): Pt[][] {
+  const routes = links.map(({ a, b }) => [rim(a, b), rim(b, a)]);
+  if (links.length > 150) return routes;
+  for (let pass = 0; pass < 2; pass++) {
+    checkBudget();
+    for (let i = 0; i < links.length; i++) {
+      const { a, b } = links[i];
+      const obstacles = obstaclesOf(a, b);
+      const others = routes.filter((_, j) => j !== i);
+      let best = routes[i], bestCost = routeCost(best, obstacles, others, inset);
+      for (const poly of bendCandidates(a, b, obstacles, inset)) {
+        const cost = routeCost(poly, obstacles, others, inset);
+        if (cost < bestCost || (cost === bestCost && poly.length < best.length)) { best = poly; bestCost = cost; }
+      }
+      routes[i] = best;
+    }
+  }
+  return routes;
 }
 
 /** Bend a segment around node boxes so a straight chord does not cut through a neighbour. */
@@ -262,6 +327,36 @@ function untangle(items: Body[], links: { a: Body; b: Body }[]) {
   }
 }
 
+/** Slide a node off a straight chord when the gap is free, so the edge can stay straight. */
+function clearChords(items: Body[], links: { a: Body; b: Body }[]) {
+  if (items.length > 40 || links.length > 80 || !links.length) return;
+  for (let pass = 0; pass < 4; pass++) {
+    checkBudget();
+    let moved = false;
+    for (const { a, b } of links) {
+      const p = rim(a, b), q = rim(b, a);
+      const hit = items.find(n => n !== a && n !== b && hitsBox(p, q, n, 2));
+      if (!hit) continue;
+      const dx = q.x - p.x, dy = q.y - p.y, len = Math.hypot(dx, dy) || 1;
+      const px = -dy / len, py = dx / len;
+      const along = (hit.x - p.x) * (dx / len) + (hit.y - p.y) * (dy / len);
+      if (along <= 0 || along >= len) continue;
+      const signed = (hit.x - p.x) * px + (hit.y - p.y) * py;
+      const side = signed >= 0 ? 1 : -1;
+      const gap = Math.abs(signed);
+      const need = Math.max(hit.hw, hit.hh) + 8;
+      if (gap >= need) continue;
+      const push = need - gap + 1;
+      const x0 = hit.x, y0 = hit.y;
+      hit.x += px * side * push;
+      hit.y += py * side * push;
+      if (items.some(o => o !== hit && overlap(hit, o))) { hit.x = x0; hit.y = y0; continue; }
+      moved = true;
+    }
+    if (!moved) return;
+  }
+}
+
 function rim(a: Body, toward: Pt): Pt {
   const dx = toward.x - a.x, dy = toward.y - a.y, len = Math.hypot(dx, dy) || 1;
   const ux = dx / len, uy = dy / len;
@@ -332,11 +427,11 @@ function simulate(doc: Doc, s: Scene, step: number, prev?: Scene) {
   s.width = Math.ceil(right + dx0 + 32);
   s.height = Math.ceil(bottom + dy0 + 32);
   // Dodging every edge of a near-complete graph builds the long polylines quality() then rescores.
+  // Past 12 nodes this is the same dodge the service graph was tuned with.
   const dodgeEdges = n <= 60 && links.length <= 150;
   for (const { a, b, e } of links) {
-    const obstacles = dodgeEdges ? items.filter(n => n !== a && n !== b) : [];
+    const obstacles = dodgeEdges ? items.filter(node => node !== a && node !== b) : [];
     let poly = dodge(rim(a, b), rim(b, a), obstacles);
-    // a waypoint can land inside a box the first pass missed; one more sweep
     if (dodgeEdges && poly.length > 2) {
       const again: Pt[] = [poly[0]];
       for (let i = 0; i + 1 < poly.length; i++) again.push(...dodge(poly[i], poly[i + 1], obstacles).slice(1));
@@ -363,6 +458,9 @@ function simulate(doc: Doc, s: Scene, step: number, prev?: Scene) {
     }
     s.edges.push({ ...e, points, label });
   }
+  // Rounding can pull one chord back into a circle. Keep a nudge only when the lint score rises.
+  // A near-complete graph is all crossings; searching them blows the time budget.
+  if (s.edges.length <= 150) repairRounding(s);
 }
 
 function simulateCompact(doc: Doc, s: Scene, step: number, prev?: Scene) {
@@ -409,18 +507,49 @@ function simulateCompact(doc: Doc, s: Scene, step: number, prev?: Scene) {
     placed.push(a);
     left = Math.min(left, a.x - a.r); top = Math.min(top, a.y - a.r);
   }
-  for (const a of items) {
-    a.x += 32 - left; a.y += 32 - top;
-    s.nodes.push({ id: a.id, x: r1(a.x - a.r), y: r1(a.y - a.r), w: r1(2 * a.r), h: r1(2 * a.r), lines: [a.label], style: a.style, shape: 'circle' });
-    s.width = Math.max(s.width, Math.ceil(a.x + a.r + 32));
-    s.height = Math.max(s.height, Math.ceil(a.y + a.r + 32));
-  }
-  const bodies: Body[] = items.map(a => ({ id: a.id, lines: [a.label], style: a.style, hw: a.r, hh: a.r, x: a.x, y: a.y, dx: 0, dy: 0 }));
+  const snapshot = items.map(a => ({ x: a.x, y: a.y }));
+  // Plain keeps the packed places and the shortest detour that cuts fewer nodes (the #19 routing).
+  // Tuned slides nodes off chords first, then keeps a bend only when the edge's own cost drops.
+  // The higher lint score wins, so a sparse graph that was already clean is left alone.
+  const plain = drawCompact(items, links, snapshot, false);
+  const tuned = drawCompact(items, links, snapshot, true);
+  const qp = quality(plain), qt = quality(tuned);
+  const winner = qt.score > qp.score || (qt.score === qp.score && qt.edgeThroughNode <= qp.edgeThroughNode) ? tuned : plain;
+  s.nodes = winner.nodes;
+  s.edges = winner.edges;
+  s.width = winner.width;
+  s.height = winner.height;
+}
+
+function drawCompact(items: { id: string; label: string; style?: SceneNode['style']; r: number; x: number; y: number }[], links: { e: { label?: string; from: string; to: string; id: string; line: Scene['edges'][number]['line']; arrow: Scene['edges'][number]['arrow']; style?: Scene['edges'][number]['style'] }; a: { id: string }; b: { id: string } }[], snapshot: { x: number; y: number }[], tuned: boolean): Scene {
+  const local = items.map((a, i) => ({ ...a, x: snapshot[i].x, y: snapshot[i].y }));
+  const bodies: Body[] = local.map(a => ({ id: a.id, lines: [a.label], style: a.style, hw: a.r, hh: a.r, x: a.x, y: a.y, dx: 0, dy: 0 }));
   const byId = new Map(bodies.map(b => [b.id, b]));
-  for (const { a, b, e } of links) {
-    const A = byId.get(a.id)!, B = byId.get(b.id)!;
-    // Inset 1 sits inside quality()'s 2px shrink, so a small graph's detour is not still counted as a hit.
-    const poly = routeAround(A, B, bodies.filter(n => n !== A && n !== B), 1);
+  const pairs = links.map(({ a, b }) => ({ a: byId.get(a.id)!, b: byId.get(b.id)! }));
+  if (tuned) {
+    untangle(bodies, pairs);
+    clearChords(bodies, pairs);
+    for (const body of bodies) {
+      const item = local.find(n => n.id === body.id)!;
+      item.x = body.x; item.y = body.y;
+    }
+  }
+  let left = Infinity, top = Infinity;
+  for (const a of local) { left = Math.min(left, a.x - a.r); top = Math.min(top, a.y - a.r); }
+  const scene: Scene = { direction: 'down', nodes: [], edges: [], groups: [], width: 0, height: 0, stats: { ms: 0, crossings: 0 } };
+  for (const a of local) {
+    a.x += 32 - left; a.y += 32 - top;
+    scene.nodes.push({ id: a.id, x: r1(a.x - a.r), y: r1(a.y - a.r), w: r1(2 * a.r), h: r1(2 * a.r), lines: [a.label], style: a.style, shape: 'circle' });
+    scene.width = Math.max(scene.width, Math.ceil(a.x + a.r + 32));
+    scene.height = Math.max(scene.height, Math.ceil(a.y + a.r + 32));
+  }
+  const placed: Body[] = local.map(a => ({ id: a.id, lines: [a.label], style: a.style, hw: a.r, hh: a.r, x: a.x, y: a.y, dx: 0, dy: 0 }));
+  const placedBy = new Map(placed.map(b => [b.id, b]));
+  const placedPairs = links.map(({ a, b }) => ({ a: placedBy.get(a.id)!, b: placedBy.get(b.id)! }));
+  const obstaclesOf = (a: Body, b: Body) => placed.filter(n => n !== a && n !== b);
+  const routed = tuned ? routeAll(placedPairs, obstaclesOf, 1) : routeMinHits(placedPairs, obstaclesOf, 1);
+  links.forEach(({ e }, li) => {
+    const poly = routed[li];
     const points: number[] = [];
     for (const p of poly) points.push(r1(p.x), r1(p.y));
     let label: Scene['edges'][number]['label'];
@@ -433,6 +562,20 @@ function simulateCompact(doc: Doc, s: Scene, step: number, prev?: Scene) {
       }
       label = { lines: [e.label], x: r1((points[best] + points[best + 2] - w) / 2), y: r1((points[best + 1] + points[best + 3]) / 2 - 9), w: r1(w), h: 18 };
     }
-    s.edges.push({ ...e, points, label });
-  }
+    scene.edges.push({ ...e, points, label });
+  });
+  return scene;
+}
+
+function routeMinHits(links: { a: Body; b: Body }[], obstaclesOf: (a: Body, b: Body) => Body[], inset: number): Pt[][] {
+  return links.map(({ a, b }) => {
+    const obstacles = obstaclesOf(a, b);
+    const candidates = bendCandidates(a, b, obstacles, inset);
+    let best = candidates[0], hits = polyHits(best, obstacles, inset);
+    for (const poly of candidates) {
+      const h = polyHits(poly, obstacles, inset);
+      if (h < hits || (h === hits && poly.length < best.length)) { best = poly; hits = h; }
+    }
+    return best;
+  });
 }

@@ -73,14 +73,14 @@ describe('pass 5', () => {
     expect(() => layout(parse('type: force\na: A\nb: B\na -- b\n').doc, { budgetMs: 0 })).toThrow(/time budget/);
   });
 
-  it('keeps a straight chord when a detour does not reduce hits (B-52)', () => {
+  it('lays the 10-node force repro out above the pre-#19 score (B-52)', () => {
     const scene = layout(parse(DENSE).doc);
     const q = quality(scene, membershipOf(parse(DENSE).doc));
-    const overlaps = q.nodeOverlaps + q.labelOverlaps + q.edgeThroughNode + q.groupViolations;
-    expect(q.edgeThroughNode).toBeLessThan(30);
-    expect(q.bends).toBeLessThan(40);
-    expect(overlaps).toBeLessThan(30);
-    expect(q.score).toBeGreaterThan(40);
+    // 2cc0880 scored 53.7 with 12 edges through nodes and no bends. Straight chords that miss
+    // the circles, plus a bend only when it actually helps, should clear that.
+    expect(q.score).toBeGreaterThanOrEqual(70);
+    expect(q.edgeThroughNode).toBe(0);
+    expect(q.nodeOverlaps).toBe(0);
     expect(Math.max(...scene.edges.map(e => e.points.length / 2))).toBeLessThanOrEqual(10);
 
     const sparse = parse(`type: force
@@ -119,6 +119,59 @@ e -- g
     expect(mq.edgeThroughNode).toBe(0);
     expect(mq.score).toBeGreaterThanOrEqual(85);
   });
+
+  it('does not score a force graph below 2cc0880 or the previous branch', () => {
+    const mulberry32 = (seed: number) => {
+      let s = seed >>> 0;
+      return () => {
+        s = (s + 0x6d2b79f5) >>> 0;
+        let t = Math.imul(s ^ (s >>> 15), 1 | s);
+        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+      };
+    };
+    const graph = (n: number, m: number, seed: number) => {
+      const rand = mulberry32(seed);
+      const lines = ['type: force'];
+      for (let i = 0; i < n; i++) lines.push(`n${i}: N${i}`);
+      const seen = new Set<string>();
+      const edges: [number, number][] = [];
+      for (let i = 0; i < n - 1 && edges.length < m; i++) { edges.push([i, i + 1]); seen.add(`${i},${i + 1}`); }
+      let guard = 0;
+      while (edges.length < m && guard < 100000) {
+        guard++;
+        const a = Math.floor(rand() * n), b = Math.floor(rand() * n);
+        if (a === b) continue;
+        const lo = Math.min(a, b), hi = Math.max(a, b), key = `${lo},${hi}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        edges.push([lo, hi]);
+      }
+      for (const [a, b] of edges) lines.push(`n${a} -- n${b}`);
+      return lines.join('\n');
+    };
+    // Floors are the better of 2cc0880 and the branch before this placement pass, per graph.
+    const floor: Record<string, number> = {
+      'n10m15#1': 88.3, 'n10m15#2': 86.9, 'n10m15#3': 87.9, 'n10m15#4': 90.2, 'n10m15#5': 86.8,
+      'n10m25#1': 53, 'n10m25#2': 55.3, 'n10m25#3': 60.5, 'n10m25#4': 53.4, 'n10m25#5': 55,
+      'n10m45#1': 38.2, 'n10m45#2': 38.2, 'n10m45#3': 38.2, 'n10m45#4': 38.2, 'n10m45#5': 38.2,
+      'n12m40#1': 45.2, 'n12m40#2': 50.4, 'n12m40#3': 48.5, 'n12m40#4': 44.9, 'n12m40#5': 44.5,
+      'n20m40#1': 75.8, 'n20m40#2': 79.5, 'n20m40#3': 74.8, 'n20m40#4': 75.4, 'n20m40#5': 74.6,
+      'n30m60#1': 66.8, 'n30m60#2': 78, 'n30m60#3': 70.8, 'n30m60#4': 67, 'n30m60#5': 66.6,
+      monorepo: 90.3, 'service-calls': 80.9, 'docs-force': 98.8,
+    };
+    const sources: Record<string, string> = {};
+    for (const [name, n, m] of [['n10m15', 10, 15], ['n10m25', 10, 25], ['n10m45', 10, 45], ['n12m40', 12, 40], ['n20m40', 20, 40], ['n30m60', 30, 60]] as const) {
+      for (let seed = 1; seed <= 5; seed++) sources[`${name}#${seed}`] = graph(n, m, seed * 1000 + n * 17 + m);
+    }
+    sources.monorepo = readFileSync(new URL('./fixtures/monorepo.dgm', import.meta.url), 'utf8');
+    sources['service-calls'] = readFileSync(new URL('./fixtures/service-calls.dgm', import.meta.url), 'utf8').replace('type: heatgraph', 'type: force');
+    sources['docs-force'] = readFileSync(new URL('../../../docs/views/force.dgm', import.meta.url), 'utf8');
+    for (const [name, src] of Object.entries(sources)) {
+      const q = quality(layout(parse(src).doc));
+      expect(q.score, name).toBeGreaterThanOrEqual(floor[name]);
+    }
+  }, 30_000);
 
   it('shares one deadline across layout and hints (B-53)', () => {
     const doc = parse('a: A\nb: B\na -> b\n').doc;
