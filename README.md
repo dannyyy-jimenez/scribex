@@ -71,7 +71,7 @@ The workspace packages below are bundled into the three npm packages above.
 | `@scribex/layout` | layered + sequence layout with font metrics, orthogonal routing, groups, stable re-layout, quality metrics | (in full engine) |
 | `@scribex/render-svg` | scene → SVG string (no DOM; Workers-safe) | 6.5 KB |
 | `@scribex/web` | browser renderer: mounts a pre-laid-out scene, keyed minimal updates, animated transitions | 6.8 KB |
-| `@scribex/react` | React and Next.js: `<ScribexDiagram>` (server-renders a given scene), `useScribexHistory`, `<ScribexReplay>`. Published as `scribex-react` | 11.4 KB |
+| `@scribex/react` | React and Next.js: `<ScribexDiagram>` (server-renders a given scene), `useScribexHistory`, `<ScribexReplay>`. Published as `scribex-react` | 11.8 KB |
 | `@scribex/cli` | `scribex render/fmt/lint/outline/query/diff/patch/commit/replay/history`, PNG via resvg | — |
 | `@scribex/cloudflare` | the server, for any Cloudflare account: `DiagramDO` (one Durable Object per diagram, commits in DO SQLite), MCP tools, share links and the replay viewer. Published as `scribex/cloudflare` | — |
 | `@scribex/mcp` | scribex.dev: `@scribex/cloudflare` plus rate limits and the site | — |

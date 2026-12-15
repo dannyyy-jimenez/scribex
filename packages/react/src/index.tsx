@@ -240,88 +240,119 @@ export interface ScribexReplayProps extends Omit<ScribexDiagramProps, 'src' | 'a
   start?: 'first' | 'last';
   /** Highlight what each version changed. Default true. */
   compare?: boolean;
-  /** The bar's title. Default: the diagram's own title, or "Diagram history". */
+  /** A small label above the diagram, such as the intent or the agent's name. None by default: the diagram shows its own title. */
   title?: string;
   /** Leave out the built-in styles and style the data-scribex-* parts yourself. */
   unstyled?: boolean;
 }
 
-// The scribex.dev player: a card with a title bar, step and play buttons, the diagram, a scrubber and the numbered
-// list of versions. Colours are CSS variables, so a page can retune them: --scribex-accent, --scribex-ink,
-// --scribex-muted, --scribex-rule, --scribex-bg, --scribex-mono.
-const REPLAY_CSS = `[data-scribex-replay]{--sx-ink:var(--scribex-ink,#16161d);--sx-muted:var(--scribex-muted,#5f5f6e);--sx-rule:var(--scribex-rule,#e2e2ea);--sx-bg:var(--scribex-bg,#fff);--sx-accent:var(--scribex-accent,#6e56cf);--sx-on:var(--scribex-on-accent,#fff);--sx-cur:#0000000a;--sx-mono:var(--scribex-mono,ui-monospace,'SFMono-Regular',Consolas,monospace);border:1px solid var(--sx-rule);border-radius:12px;overflow:hidden;background:var(--sx-bg);color:var(--sx-ink);font:inherit}
-[data-scribex-replay][data-dark]{--sx-ink:var(--scribex-ink,#f7f7ff);--sx-muted:var(--scribex-muted,#aaaabc);--sx-rule:var(--scribex-rule,#282833);--sx-bg:var(--scribex-bg,#0b0b12);--sx-accent:var(--scribex-accent,#bcadff);--sx-on:var(--scribex-on-accent,#000);--sx-cur:#ffffff0d}
-[data-scribex-bar]{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 10px 8px 16px;border-bottom:1px solid var(--sx-rule)}
-[data-scribex-title]{font-size:14px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-[data-scribex-controls]{display:flex;align-items:center;gap:6px}
-[data-scribex-pos]{font:12px var(--sx-mono);color:var(--sx-muted);margin-right:6px;white-space:nowrap}
-[data-scribex-controls] button{width:34px;height:34px;border-radius:8px;border:1px solid var(--sx-rule);background:none;color:var(--sx-ink);display:grid;place-items:center;cursor:pointer;padding:0}
-[data-scribex-controls] button[data-scribex-play]{background:var(--sx-accent);border-color:var(--sx-accent);color:var(--sx-on)}
-[data-scribex-replay] button:focus-visible,[data-scribex-slider]:focus-visible{outline:2px solid var(--sx-accent);outline-offset:2px}
-[data-scribex-stage]{padding:20px;min-height:260px;display:grid;place-items:center}
-[data-scribex-stage]>*{width:100%}
-[data-scribex-slider]{display:block;width:calc(100% - 32px);margin:0 16px;accent-color:var(--sx-accent)}
-[data-scribex-versions]{list-style:none;margin:8px 0 0;padding:0 8px 8px;display:grid;gap:2px}
+// The player reads like an agent's run: the diagram, what the current step did, a track with one segment per step
+// (the current one fills while playing) and a run log of done, current and upcoming steps. Colours are CSS
+// variables, so a page can retune them: --scribex-accent, --scribex-ink, --scribex-muted, --scribex-rule,
+// --scribex-bg, --scribex-mono.
+const REPLAY_CSS = `[data-scribex-replay]{--sx-ink:var(--scribex-ink,#16161d);--sx-muted:var(--scribex-muted,#6b6b7b);--sx-rule:var(--scribex-rule,#e6e6ee);--sx-bg:var(--scribex-bg,transparent);--sx-accent:var(--scribex-accent,#6e56cf);--sx-on:var(--scribex-on-accent,#fff);--sx-hover:#00000008;--sx-mono:var(--scribex-mono,ui-monospace,'SFMono-Regular',Consolas,monospace);background:var(--sx-bg);color:var(--sx-ink);font:inherit;display:grid;gap:14px}
+[data-scribex-replay][data-dark]{--sx-ink:var(--scribex-ink,#f7f7ff);--sx-muted:var(--scribex-muted,#9a9aae);--sx-rule:var(--scribex-rule,#26262f);--sx-accent:var(--scribex-accent,#bcadff);--sx-on:var(--scribex-on-accent,#0b0b12);--sx-hover:#ffffff0a}
+[data-scribex-title]{font-size:13px;font-weight:600;color:var(--sx-muted)}
+[data-scribex-stage]{display:grid;place-items:center;min-height:200px}[data-scribex-stage]>*{width:100%}
+[data-scribex-dock]{display:flex;align-items:center;gap:12px}
+[data-scribex-now]{flex:1;min-width:0;display:flex;align-items:center;gap:10px;font-size:14px}
+[data-scribex-dot]{width:8px;height:8px;border-radius:50%;background:var(--sx-accent);flex:none}
+[data-playing] [data-scribex-dot]{animation:sx-pulse 1.2s ease-in-out infinite}
+[data-scribex-pos]{font:12px var(--sx-mono);color:var(--sx-muted);white-space:nowrap}
+[data-scribex-msg]{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+[data-scribex-controls]{display:flex;align-items:center;gap:2px;flex:none}
+[data-scribex-controls] button{width:32px;height:32px;border-radius:50%;border:0;background:none;color:var(--sx-muted);display:grid;place-items:center;cursor:pointer;padding:0}
+[data-scribex-controls] button:hover:not(:disabled):not([data-scribex-play]){background:var(--sx-hover);color:var(--sx-ink)}
+[data-scribex-controls] button[data-scribex-play]:hover{filter:brightness(1.08)}
+[data-scribex-controls] button[data-scribex-play]{width:36px;height:36px;background:var(--sx-accent);color:var(--sx-on);margin:0 2px}
+[data-scribex-controls] button:disabled{opacity:.4;cursor:default}
+[data-scribex-track]{display:flex;gap:4px}
+[data-scribex-track] button{flex:1;height:14px;padding:5px 0;border:0;background:none;cursor:pointer;display:block}
+[data-scribex-track] button i{display:block;height:4px;border-radius:2px;background:var(--sx-rule);overflow:hidden}
+[data-scribex-track] button[data-state=done] i{background:var(--sx-accent);opacity:.55}
+[data-scribex-track] button[data-state=current] i{background:var(--sx-rule)}
+[data-scribex-track] button[data-state=current] i b{display:block;height:100%;width:100%;background:var(--sx-accent)}
+[data-playing] [data-scribex-track] button[data-state=current] i b{animation:sx-fill var(--sx-step,1600ms) linear both}
+[data-scribex-versions]{list-style:none;margin:0;padding:0;display:grid;max-height:240px;overflow:auto;border-top:1px solid var(--sx-rule);padding-top:8px}
 [data-scribex-versions] li{margin:0}
-[data-scribex-versions] button{width:100%;text-align:left;display:flex;gap:12px;padding:8px;border:0;border-radius:8px;background:none;color:var(--sx-muted);font:14px/1.4 inherit;cursor:pointer}
-[data-scribex-versions] button span{font:12px/1.65 var(--sx-mono);min-width:28px}
-[data-scribex-versions] button[aria-current=true]{background:var(--sx-cur);color:var(--sx-ink)}
-[data-scribex-versions] button[aria-current=true] span{color:var(--sx-accent)}
-[data-scribex-note]{font-size:13px;color:var(--sx-muted);margin:0;padding:10px 16px 14px;border-top:1px solid var(--sx-rule)}
-[data-scribex-note] a{color:var(--sx-accent)}
-[data-scribex-error]{color:#d14343;padding:24px;margin:0}[data-dark] [data-scribex-error]{color:#ff9a9a}
-@media(max-width:640px){[data-scribex-stage]{padding:12px;min-height:0}}`;
+[data-scribex-versions] button{width:100%;display:flex;align-items:center;gap:10px;padding:6px 8px;border:0;border-radius:6px;background:none;color:var(--sx-muted);font:13px/1.4 inherit;text-align:left;cursor:pointer}
+[data-scribex-versions] button:hover{background:var(--sx-hover)}
+[data-scribex-versions] button>svg{flex:none}
+[data-scribex-versions] button[data-state=done]{color:var(--sx-ink)}
+[data-scribex-versions] button[data-state=done]>svg{color:var(--sx-accent)}
+[data-scribex-versions] button[data-state=current]{color:var(--sx-ink);font-weight:600;background:var(--sx-hover)}
+[data-scribex-versions] button[data-state=current]>svg{color:var(--sx-accent)}
+[data-scribex-versions] button[data-state=next]{opacity:.6}
+[data-scribex-versions] small{margin-left:auto;font:11px var(--sx-mono);color:var(--sx-muted);font-weight:400}
+[data-scribex-svg]{font-size:12px;color:var(--sx-muted);text-decoration:none;white-space:nowrap}[data-scribex-svg]:hover{color:var(--sx-accent)}
+[data-scribex-replay] button:focus-visible,[data-scribex-svg]:focus-visible{outline:2px solid var(--sx-accent);outline-offset:2px}
+[data-scribex-error]{color:#d14343;margin:0}[data-dark] [data-scribex-error]{color:#ff9a9a}
+@keyframes sx-fill{from{width:0}to{width:100%}}@keyframes sx-pulse{50%{opacity:.35;transform:scale(.8)}}
+@media(prefers-reduced-motion:reduce){[data-scribex-replay] *{animation:none!important}}`;
 
-const Icon = ({ d, fill }: { d: string; fill?: boolean }) => (
-  <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill={fill ? 'currentColor' : 'none'} stroke={fill ? 'none' : 'currentColor'} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d={d} /></svg>
+const Icon = ({ d, fill, size = 16 }: { d: string; fill?: boolean; size?: number }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" fill={fill ? 'currentColor' : 'none'} stroke={fill ? 'none' : 'currentColor'} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d={d} /></svg>
 );
+const STEP_ICON = { done: 'M5 12.5l4.5 4.5L19 7.5', current: 'M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10Z', next: 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8Z' } as const;
 
 /**
- * A ready-made player, styled like the one on scribex.dev: a title bar with step and play buttons, the diagram,
- * a scrubber and the numbered list of versions. It follows `theme`; retune it with the --scribex-* CSS variables,
- * or pass `unstyled` and style the data-scribex-* parts yourself. Arrow keys step through the versions.
+ * A ready-made player that replays a diagram the way an agent built it: the diagram, what the current step did, a
+ * track with one segment per step and a run log. It follows `theme`; retune it with the --scribex-* CSS variables,
+ * or pass `unstyled` and style the data-scribex-* parts yourself. Arrow keys step, space plays and pauses.
  */
-export function ScribexReplay({ link, interval, start, compare = true, title, unstyled, theme = 'auto', className, style, onLoad, ...rest }: ScribexReplayProps) {
+export function ScribexReplay({ link, interval = 1600, start, compare = true, title, unstyled, theme = 'auto', className, style, onLoad, ...rest }: ScribexReplayProps) {
   const h = useScribexHistory(link, { interval, start });
   const dark = useDark(theme);
-  const [named, setNamed] = useState<string>();
   const css = unstyled ? null : <style>{REPLAY_CSS}</style>;
-  const frame = { className, style, 'data-scribex-replay': '', ...(dark ? { 'data-dark': '' } : {}) };
+  const frame = { className, style: { ...style, ['--sx-step' as string]: `${interval}ms` }, 'data-scribex-replay': '', ...(dark ? { 'data-dark': '' } : {}), ...(h.playing ? { 'data-playing': '' } : {}) };
   if (h.error) return <div {...frame}>{css}<p data-scribex-error="" role="alert">{h.error}</p></div>;
+  const n = h.versions.length;
+  const state = (i: number) => (i < h.index ? 'done' : i === h.index ? 'current' : 'next');
   const key = (e: { key: string; target: EventTarget; preventDefault(): void }) => {
     if ((e.target as HTMLElement).tagName === 'INPUT') return;
     if (e.key === 'ArrowLeft') { e.preventDefault(); h.previous(); }
     if (e.key === 'ArrowRight') { e.preventDefault(); h.next(); }
+    if (e.key === ' ' && (e.target as HTMLElement).tagName !== 'BUTTON') { e.preventDefault(); h.play(); }
   };
+  const label = (i: number) => h.versions[i]?.msg || 'Untitled change';
   return (
-    <div {...frame} onKeyDown={key}>
+    <div {...frame} onKeyDown={key} tabIndex={-1}>
       {css}
-      <div data-scribex-bar="">
-        <b data-scribex-title="">{title ?? named ?? 'Diagram history'}</b>
+      {title ? <div data-scribex-title="">{title}</div> : null}
+      <div data-scribex-stage="">
+        {h.at ? <ScribexDiagram {...rest} theme={theme} src={link} at={h.at} compare={compare} onLoad={onLoad} /> : null}
+      </div>
+      <div data-scribex-dock="">
+        <div data-scribex-now="" aria-live="polite">
+          <span data-scribex-dot="" aria-hidden="true" />
+          <span data-scribex-pos="">{n ? `Step ${h.index + 1} of ${n}` : 'Loading…'}</span>
+          {n ? <span data-scribex-msg="">{label(h.index)}</span> : null}
+        </div>
+        {h.at ? <a data-scribex-svg="" href={viewUrl(link, 'svg', { at: h.at })} target="_blank" rel="noreferrer">SVG</a> : null}
         <div data-scribex-controls="">
-          <small data-scribex-pos="" aria-live="polite">{h.versions.length ? `v${h.index + 1} of ${h.versions.length}` : 'Loading…'}</small>
-          <button type="button" onClick={h.previous} aria-label="Previous version" disabled={!h.versions.length}><Icon d="M15 6l-6 6 6 6" /></button>
-          <button type="button" data-scribex-play="" onClick={h.play} aria-label={h.playing ? 'Pause history' : 'Play history'} disabled={!h.versions.length}>
-            <Icon fill d={h.playing ? 'M7 5h3v14H7zM14 5h3v14h-3z' : 'M7 4v16l13-8Z'} />
+          <button type="button" onClick={h.previous} aria-label="Previous step" disabled={!n || h.index === 0}><Icon d="M15 6l-6 6 6 6" /></button>
+          <button type="button" data-scribex-play="" onClick={h.play} aria-label={h.playing ? 'Pause' : 'Play the build'} disabled={!n}>
+            <Icon fill size={14} d={h.playing ? 'M7 5h3v14H7zM14 5h3v14h-3z' : 'M8 5v14l11-7Z'} />
           </button>
-          <button type="button" onClick={h.next} aria-label="Next version" disabled={!h.versions.length}><Icon d="M9 6l6 6-6 6" /></button>
+          <button type="button" onClick={h.next} aria-label="Next step" disabled={!n || h.index === n - 1}><Icon d="M9 6l6 6-6 6" /></button>
         </div>
       </div>
-      <div data-scribex-stage="">
-        {h.at ? <ScribexDiagram {...rest} theme={theme} src={link} at={h.at} compare={compare} onLoad={s => { setNamed(s.title || undefined); onLoad?.(s); }} /> : null}
+      <div data-scribex-track="" role="group" aria-label="Steps">
+        {h.versions.map((v, i) => (
+          <button key={v.key} type="button" data-state={state(i)} onClick={() => h.show(i)} aria-label={`Step ${i + 1}: ${label(i)}`} aria-current={i === h.index ? 'step' : undefined}>
+            <i>{i === h.index ? <b key={h.playing ? `p${i}` : `s${i}`} /> : null}</i>
+          </button>
+        ))}
       </div>
-      <input type="range" min={0} max={Math.max(0, h.versions.length - 1)} value={h.index} onChange={e => h.show(Number(e.target.value))} aria-label="Version" data-scribex-slider="" />
-      <ol data-scribex-versions="">
+      <ol data-scribex-versions="" aria-label="Run log">
         {h.versions.map((v, i) => (
           <li key={v.key}>
-            <button type="button" onClick={() => h.show(i)} aria-current={i === h.index}><span>v{i + 1}</span>{v.msg || 'Untitled change'}</button>
+            <button type="button" data-state={state(i)} onClick={() => h.show(i)} aria-current={i === h.index ? 'step' : undefined}>
+              <Icon size={14} fill={state(i) === 'current'} d={STEP_ICON[state(i)]} />{label(i)}<small>v{i + 1}</small>
+            </button>
           </li>
         ))}
       </ol>
-      <p data-scribex-note="">
-        {compare ? 'Changes in each version are highlighted. ' : ''}
-        {h.at ? <a href={viewUrl(link, 'svg', { at: h.at })} target="_blank" rel="noreferrer">Static SVG</a> : null}
-      </p>
     </div>
   );
 }

@@ -17,9 +17,10 @@ import { ScribexDiagram, ScribexReplay } from 'scribex-react';
 <ScribexReplay link="https://scribex.dev/d/ID.html?k=KEY" />
 ```
 
-`<ScribexReplay>` is the player from scribex.dev: a title bar with step and play buttons, the diagram, a scrubber and
-the numbered list of versions, in light or dark to match `theme`. Arrow keys step through versions. Retune its colours
-with CSS variables on any ancestor, or pass `unstyled` and style the `data-scribex-*` parts yourself:
+`<ScribexReplay>` replays a diagram the way an agent built it: the diagram, what the current step did, a track with
+one segment per step that fills while it plays, and a run log of done, current and upcoming steps. It is light or dark
+to match `theme`; arrow keys step and space plays. `title` adds a small label above, such as the agent or intent.
+Retune its colours with CSS variables on any ancestor, or pass `unstyled` and style the `data-scribex-*` parts yourself:
 
 ```css
 .my-page { --scribex-accent: #0a7cff; --scribex-rule: #e5e7eb; --scribex-bg: transparent; }

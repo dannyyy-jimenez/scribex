@@ -34,10 +34,11 @@ it('ships a styled replay player that can be retitled or left unstyled', () => {
   expect(html).toContain('data-dark=""');
   expect(html).toContain('<style>');
   expect(html).toContain('Checkout history');
-  for (const label of ['Previous version', 'Play history', 'Next version']) expect(html).toContain(`aria-label="${label}"`);
+  for (const label of ['Previous step', 'Play the build', 'Next step', 'Steps', 'Run log']) expect(html).toContain(`aria-label="${label}"`);
   const bare = renderToString(<ScribexReplay link="https://scribex.dev/d/ID.html?k=K" unstyled />);
   expect(bare).not.toContain('<style>');
-  expect(bare).toContain('Diagram history');
+  expect(bare).toContain('Loading…');
+  expect(bare).not.toContain('Checkout history');
 });
 
 it('scopes a server-rendered diagram\'s styles to its own theme', () => {

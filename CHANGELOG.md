@@ -2,7 +2,7 @@
 
 ## 0.2.7
 
-`<ScribexReplay>` in `scribex-react` is now the scribex.dev player: a title bar with step and play buttons, the diagram, a scrubber and the numbered versions, in light or dark to match `theme`, retunable with `--scribex-*` CSS variables, with `title` and `unstyled` props and arrow-key stepping. A diagram inlined in a page (by `scribex-web`, `<ScribexDiagram>`, or `renderSvg(scene, { scoped: true })`) scopes its styles to its own theme, so a light and a dark diagram on one page no longer restyle each other.
+`<ScribexReplay>` in `scribex-react` replays a diagram the way an agent built it: the diagram, a status line with the current step and what it did, a track with one segment per step that fills while it plays, and a run log of done, current and upcoming steps. It is light or dark to match `theme`, retunable with `--scribex-*` CSS variables, takes `title` and `unstyled`, and steps with the arrow keys and plays with space. A diagram inlined in a page (by `scribex-web`, `<ScribexDiagram>`, or `renderSvg(scene, { scoped: true })`) scopes its styles to its own theme, so a light and a dark diagram on one page no longer restyle each other.
 
 `scribex-web` and `scribex-react` are 0.1.8. The MCP `serverInfo.version` is read from `packages/scribex/package.json`, so it reports 0.2.7.
 
