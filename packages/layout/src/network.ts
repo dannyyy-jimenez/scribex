@@ -4,6 +4,37 @@ import type { Doc, Edge } from '@scribex/core';
 import type { Scene, SceneNode } from './types.ts';
 import { textWidth, wrap } from './measure.ts';
 
+/**
+ * Distance from +, *, / and Math.sqrt. Math.hypot is not correctly rounded and follows libm, so Node and workerd
+ * disagree in the last bit and a force simulation diverges. Math.sqrt is correctly rounded, so this matches on both.
+ */
+function hypot(x: number, y: number): number {
+  const ax = Math.abs(x), ay = Math.abs(y);
+  const max = ax > ay ? ax : ay, min = ax > ay ? ay : ax;
+  if (max === 0) return 0;
+  const q = min / max;
+  return max * Math.sqrt(1 + q * q);
+}
+
+const TAU = 6.283185307179586;
+const PI = 3.141592653589793;
+/**
+ * cos and sin from a fixed Taylor series on a reduced argument. Math.cos and Math.sin call libm and differ between
+ * Node and workerd; every step here is an IEEE-754 operation, so the start positions match.
+ */
+function cosSin(rad: number): { c: number; s: number } {
+  let x = rad % TAU;
+  if (x < 0) x += TAU;
+  if (x > PI) x -= TAU;
+  const x2 = x * x;
+  let sin = 0, term = x;
+  for (let k = 1; k <= 19; k += 2) { sin += term; term *= -x2 / ((k + 1) * (k + 2)); }
+  let cos = 0;
+  term = 1;
+  for (let k = 0; k <= 18; k += 2) { cos += term; term *= -x2 / ((k + 1) * (k + 2)); }
+  return { c: cos, s: sin };
+}
+
 /** Same tenth-pixel rounding the layered layout uses, so CLI and Workers emit the same coordinates. */
 const r1 = (v: number) => Math.round(v * 10) / 10;
 /** Extra air between a circle and a chord it does not belong to. Quality shrinks boxes by 2px, so this stays clear after rounding. */
@@ -89,6 +120,17 @@ export function force(doc: Doc, s: Scene, prev?: Scene) {
     const penalty = -q.score * 100 + overlaps * 50 + q.crossings * 15 + q.bends * 5;
     if (penalty < best) { best = penalty; Object.assign(s, candidate); }
     if (!overlaps && !q.crossings && !q.bends) break;
+  }
+  // Near-complete graphs up to 16 nodes cannot be shoved off their chords. A regular polygon keeps every straight
+  // chord clear of the other nodes. Keep it when it scores at least as well, so a sparser graph stays on the force layout.
+  if (doc.nodes.size >= 4 && doc.nodes.size <= 16 && doc.edges.size / doc.nodes.size > 3.2) {
+    const circle: Scene = { ...s, nodes: [], edges: [], width: 0, height: 0 };
+    if (placeOnCircle(doc, circle)) {
+      const qc = quality(circle), qf = quality(s);
+      if (qc.bends === 0 && qc.nodeOverlaps === 0 && qc.edgeThroughNode <= qf.edgeThroughNode && qc.score >= qf.score) {
+        s.nodes = circle.nodes; s.edges = circle.edges; s.width = circle.width; s.height = circle.height;
+      }
+    }
   }
 }
 
@@ -218,7 +260,7 @@ function offChord(n: Body, a: Body, b: Body): { dist: number; nx: number; ny: nu
   if (t <= 0.05 || t >= 0.95) return;
   const cx = a.x + abx * t, cy = a.y + aby * t;
   let dx = n.x - cx, dy = n.y - cy;
-  const dist = Math.hypot(dx, dy);
+  const dist = hypot(dx, dy);
   if (dist < 0.01) { dx = -aby / len; dy = abx / len; }
   else { dx /= dist; dy /= dist; }
   return { dist, nx: dx, ny: dy, on: true };
@@ -242,7 +284,7 @@ function shoveOffChords(items: Body[], links: { a: Body; b: Body }[], gain: numb
       sx += off.nx * push;
       sy += off.ny * push;
     }
-    const mag = Math.hypot(sx, sy);
+    const mag = hypot(sx, sy);
     const cap = Math.max(n.hw, n.hh);
     if (mag > cap) { sx *= cap / mag; sy *= cap / mag; }
     n.x += sx; n.y += sy;
@@ -276,7 +318,7 @@ function clearChords(items: Body[], links: { a: Body; b: Body }[]) {
         const slotX = x0 + off.nx * push, slotY = y0 + off.ny * push;
         for (const o of items) {
           if (o === hit || o === a || o === b) continue;
-          if (Math.hypot(slotX - o.x, slotY - o.y) >= o.hw + hit.hw + 8) continue;
+          if (hypot(slotX - o.x, slotY - o.y) >= o.hw + hit.hw + 8) continue;
           const ox = o.x, oy = o.y;
           o.x += off.nx * hit.hw * 0.75;
           o.y += off.ny * hit.hw * 0.75;
@@ -285,7 +327,7 @@ function clearChords(items: Body[], links: { a: Body; b: Body }[]) {
         if (trySide(1) || trySide(-1)) { moved = true; continue; }
         hit.x = x0; hit.y = y0;
         // The circle is boxed in. Rotate the chord by moving an endpoint into free space.
-        const abx = b.x - a.x, aby = b.y - a.y, len = Math.hypot(abx, aby) || 1;
+        const abx = b.x - a.x, aby = b.y - a.y, len = hypot(abx, aby) || 1;
         const px = -aby / len, py = abx / len;
         let swung = false;
         for (const node of [a, b]) {
@@ -308,7 +350,7 @@ function clearChords(items: Body[], links: { a: Body; b: Body }[]) {
 }
 
 function rim(a: Body, toward: Pt): Pt {
-  const dx = toward.x - a.x, dy = toward.y - a.y, len = Math.hypot(dx, dy) || 1;
+  const dx = toward.x - a.x, dy = toward.y - a.y, len = hypot(dx, dy) || 1;
   const ux = dx / len, uy = dy / len;
   const t = 1 / Math.sqrt((ux / a.hw) ** 2 + (uy / a.hh) ** 2);
   return { x: a.x + ux * t, y: a.y + uy * t };
@@ -369,6 +411,55 @@ function paint(s: Scene, items: Body[], links: { e: Edge; a: Body; b: Body }[], 
   }
 }
 
+/** Regular polygon. The radius is the smallest one whose straight chords miss every other node. */
+function placeOnCircle(doc: Doc, s: Scene): boolean {
+  const list = [...doc.nodes.values()];
+  const n = list.length;
+  const items: Body[] = list.map(node => {
+    if (n > 12) {
+      const body = forceBody(node.label);
+      return { id: node.id, lines: body.lines, style: node.style, hw: body.hw, hh: body.hh, x: 0, y: 0, dx: 0, dy: 0 };
+    }
+    const r = Math.max(32, textWidth(node.label, 14, true) / 2 + 12);
+    return { id: node.id, lines: [node.label], style: node.style, hw: r, hh: r, x: 0, y: 0, dx: 0, dy: 0 };
+  });
+  const index = new Map(items.map(a => [a.id, a]));
+  const links: { e: Edge; a: Body; b: Body }[] = [];
+  for (const e of doc.edges.values()) {
+    if (e.from === e.to) throw Error('Use a flowchart for self loops');
+    const a = index.get(e.from), b = index.get(e.to);
+    if (a && b) links.push({ e, a, b });
+  }
+  if (links.length < n) return false;
+  const reach = Math.max(...items.map(a => Math.max(a.hw, a.hh)));
+  const gap = cosSin(PI / n).s;
+  let lo = gap > 0 ? (2 * reach + 16) / (2 * gap) : reach * 4;
+  let hi = Math.max(lo * 8, reach * 16);
+  const place = (R: number) => {
+    for (let i = 0; i < n; i++) {
+      const t = cosSin((TAU * i) / n);
+      items[i].x = R * t.c; items[i].y = R * t.s;
+    }
+  };
+  const clear = (R: number) => {
+    place(R);
+    for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) if (overlap(items[i], items[j])) return false;
+    for (const { a, b } of links) {
+      const p = rim(a, b), q = rim(b, a);
+      for (const node of items) if (node !== a && node !== b && hitsBox(p, q, node, 2)) return false;
+    }
+    return true;
+  };
+  if (!clear(hi)) return false;
+  for (let i = 0; i < 18; i++) {
+    const mid = (lo + hi) / 2;
+    if (clear(mid)) hi = mid; else lo = mid;
+  }
+  if (!clear(hi)) return false;
+  paint(s, items, links, n > 12 ? -20 : -9);
+  return s.nodes.length === n;
+}
+
 function simulate(doc: Doc, s: Scene, step: number, prev?: Scene) {
   // The docs example and other tiny graphs already score near 100 with a short sweep.
   // The heavier search below is for the graphs that fall apart past about 10 nodes.
@@ -377,10 +468,10 @@ function simulate(doc: Doc, s: Scene, step: number, prev?: Scene) {
   const items: Body[] = [...doc.nodes.values()].map((n, i) => {
     const body = forceBody(n.label);
     const p = old.get(n.id);
-    const ang = i * step, rad = 48 + Math.sqrt(i) * (body.hw + body.hh + 28);
+    const ang = cosSin(i * step), rad = 48 + Math.sqrt(i) * (body.hw + body.hh + 28);
     return { id: n.id, lines: body.lines, style: n.style, hw: body.hw, hh: body.hh,
-      x: p ? p.x + p.w / 2 - prev!.width / 2 : rad * Math.cos(ang),
-      y: p ? p.y + p.h / 2 - prev!.height / 2 : rad * Math.sin(ang), dx: 0, dy: 0 };
+      x: p ? p.x + p.w / 2 - prev!.width / 2 : rad * ang.c,
+      y: p ? p.y + p.h / 2 - prev!.height / 2 : rad * ang.s, dx: 0, dy: 0 };
   });
   const index = new Map(items.map(a => [a.id, a]));
   const links = [...doc.edges.values()].map(e => {
@@ -395,20 +486,20 @@ function simulate(doc: Doc, s: Scene, step: number, prev?: Scene) {
     if ((tick & 15) === 0) checkBudget();
     for (let i = 0; i < n; i++) for (let j = 0; j < i; j++) {
       const a = items[i], b = items[j];
-      const x = b.x - a.x, y = b.y - a.y, d = Math.hypot(x, y) || 0.5;
+      const x = b.x - a.x, y = b.y - a.y, d = hypot(x, y) || 0.5;
       const rep = (k * k) / d;
       const ux = x / d, uy = y / d;
       a.dx -= ux * rep; a.dy -= uy * rep; b.dx += ux * rep; b.dy += uy * rep;
     }
     for (const { a, b } of links) {
-      const x = b.x - a.x, y = b.y - a.y, d = Math.hypot(x, y) || 0.5;
+      const x = b.x - a.x, y = b.y - a.y, d = hypot(x, y) || 0.5;
       const att = (d * d) / k;
       const ux = x / d, uy = y / d;
       a.dx += ux * att; a.dy += uy * att; b.dx -= ux * att; b.dy -= uy * att;
     }
     const temp = k * (1 - tick / steps);
     for (const a of items) {
-      const d = Math.hypot(a.dx, a.dy) || 1;
+      const d = hypot(a.dx, a.dy) || 1;
       const lim = Math.min(d, temp);
       a.x += a.dx / d * lim * 0.85 + -a.x * 0.002;
       a.y += a.dy / d * lim * 0.85 + -a.y * 0.002;
@@ -441,11 +532,11 @@ function simulate(doc: Doc, s: Scene, step: number, prev?: Scene) {
 function simulateCompact(doc: Doc, s: Scene, step: number, prev?: Scene) {
   const old = new Map(prev?.nodes.map(n => [n.id, n]));
   const items = [...doc.nodes.values()].map((n, i) => {
-    const p = old.get(n.id), a = i * step, ring = Math.sqrt(i) * 72;
+    const p = old.get(n.id), a = cosSin(i * step), ring = Math.sqrt(i) * 72;
     const r = Math.max(32, textWidth(n.label, 14, true) / 2 + 12);
     return { id: n.id, label: n.label, style: n.style, r,
-      x: p ? p.x + p.w / 2 - prev!.width / 2 : ring * Math.cos(a),
-      y: p ? p.y + p.h / 2 - prev!.height / 2 : ring * Math.sin(a), dx: 0, dy: 0 };
+      x: p ? p.x + p.w / 2 - prev!.width / 2 : ring * a.c,
+      y: p ? p.y + p.h / 2 - prev!.height / 2 : ring * a.s, dx: 0, dy: 0 };
   });
   const index = new Map(items.map(a => [a.id, a]));
   const raw = [...doc.edges.values()].map(e => {
@@ -459,7 +550,7 @@ function simulateCompact(doc: Doc, s: Scene, step: number, prev?: Scene) {
   const ideal = perNode > 3.2 ? 56 : 56 + 28 * Math.min(1.5, Math.max(0, perNode - 1.2));
   const shove = perNode <= 3.2 && raw.length <= 150;
   const move = (a: typeof items[number], b: typeof a, spring: boolean) => {
-    const x = b.x - a.x, y = b.y - a.y, d = Math.hypot(x, y) || 1;
+    const x = b.x - a.x, y = b.y - a.y, d = hypot(x, y) || 1;
     const gap = d - a.r - b.r;
     const f = (spring ? (gap - ideal) * 0.08 : Math.min(0, gap - 24) * 0.32 - 2000 / d ** 1.6) / d;
     a.dx += f * x; b.dx -= f * x; a.dy += f * y; b.dy -= f * y;

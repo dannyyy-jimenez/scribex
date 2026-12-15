@@ -152,15 +152,17 @@ e -- g
       return lines.join('\n');
     };
     // Floors are the 2cc0880 straight-or-bent scores. n30m60#2 scored 78 there with 15 bends
-    // and 25 crossings; straight chords on that seed score 75.9 with 33 crossings. The crossing
-    // term outweighs the bend term, so matching 78 would mean putting the bends back.
+    // and 25 crossings; straight chords on that seed score 75.8 with the libm-free distance
+    // (75.9 while Math.hypot still followed libm). The crossing term outweighs the bend term,
+    // so matching 78 would mean putting the bends back.
     const floor: Record<string, number> = {
       'n10m15#1': 70.1, 'n10m15#2': 67.3, 'n10m15#3': 77.8, 'n10m15#4': 83.5, 'n10m15#5': 65.5,
       'n10m25#1': 53, 'n10m25#2': 52.2, 'n10m25#3': 57, 'n10m25#4': 53.4, 'n10m25#5': 55,
       'n10m45#1': 38.2, 'n10m45#2': 38.2, 'n10m45#3': 38.2, 'n10m45#4': 38.2, 'n10m45#5': 38.2,
       'n12m40#1': 45.2, 'n12m40#2': 50.4, 'n12m40#3': 48.5, 'n12m40#4': 44.9, 'n12m40#5': 44.5,
       'n20m40#1': 75.8, 'n20m40#2': 79.5, 'n20m40#3': 74.8, 'n20m40#4': 75.4, 'n20m40#5': 74.6,
-      'n30m60#1': 66.8, 'n30m60#2': 75.9, 'n30m60#3': 70.8, 'n30m60#4': 67, 'n30m60#5': 66.6,
+      // n30m60#2 was 75.9 with libm hypot/sin. The engine-independent distance lands at 75.8.
+      'n30m60#1': 66.8, 'n30m60#2': 75.8, 'n30m60#3': 70.8, 'n30m60#4': 67, 'n30m60#5': 66.6,
       monorepo: 83.9, 'service-calls': 80.9, 'docs-force': 98.8,
     };
     const sources: Record<string, string> = {};
