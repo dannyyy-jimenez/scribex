@@ -70,7 +70,7 @@ The workspace packages below are bundled into the three npm packages above.
 | `@scribex/core` | parser (DSL + common Mermaid flowchart syntax), ops, diff/patch, HLC op log, replay, outline and graph queries | 16.1 KB (22.5 KB with queries) |
 | `@scribex/layout` | layered + sequence layout with font metrics, orthogonal routing, groups, stable re-layout, quality metrics | (in full engine) |
 | `@scribex/render-svg` | scene → SVG string (no DOM; Workers-safe) | 6.5 KB |
-| `@scribex/web` | browser renderer: mounts a pre-laid-out scene, keyed minimal updates, animated transitions | 6.8 KB |
+| `@scribex/web` | browser renderer: mounts a pre-laid-out scene, keyed minimal updates, animated transitions | 7.0 KB |
 | `@scribex/react` | React and Next.js: `<ScribexDiagram>` (server-renders a given scene), `useScribexHistory`, `<ScribexReplay>`. Published as `scribex-react` | 11.8 KB |
 | `@scribex/cli` | `scribex render/fmt/lint/outline/query/diff/patch/commit/replay/history`, PNG via resvg | — |
 | `@scribex/cloudflare` | the server, for any Cloudflare account: `DiagramDO` (one Durable Object per diagram, commits in DO SQLite), MCP tools, share links and the replay viewer. Published as `scribex/cloudflare` | — |
