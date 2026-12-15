@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.11
+
+`diagram_check` rejects a non-boolean `svg` (`"yes"`, `"true"`, `1`) with `svg must be a boolean`, the same way a non-string `source` is rejected. Omitting `svg`, or passing `true` or `false`, is unchanged. An unknown tool name is a JSON-RPC error with code -32602, including when a prefix is set. A bad argument or a missing diagram is still a tool result with `isError`. Arguments are checked against the types declared on each tool.
+
+`scribex-web` and `scribex-react` stay 0.1.10. Their shipped code is unchanged. The MCP `serverInfo.version` is read from `packages/scribex/package.json`, so it reports 0.2.11.
+
 ## 0.2.10
 
 Copy buttons on the landing page name what they copied. The Claude Code command says "Command copied", the JSON config says "Config copied", and diagram source, including every example, says "Source copied". The MCP URL still says "MCP URL copied". A button can set its own message with `data-copied`; otherwise the message follows `data-copy`.

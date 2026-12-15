@@ -54,7 +54,12 @@ it('a prefix renames the tools and their cross-references', async () => {
   expect(tools.every(t => !/(^|[^_])diagram_(patch|query|read)\b/.test(t.description.replace(/scribex_diagram_/g, '')))).toBe(true);
   const ctx = { diagrams: memoryNamespace(), user: 'u', baseUrl: 'https://x.test', prefix: 'scribex_' };
   expect(textOf(await callScribexTool('scribex_diagram_check', { source: 'a -> b' }, ctx))).toContain('quality');
-  expect((await callScribexTool('diagram_check', { source: 'a -> b' }, ctx)).isError).toBe(true);
+  // callScribexTool still returns a tool result for a name this server does not expose.
+  // scribexRpc (and the Worker) reports that same name as JSON-RPC -32602. See B-75.
+  const bare = await callScribexTool('diagram_check', { source: 'a -> b' }, ctx);
+  expect([bare.isError, textOf(bare)]).toEqual([true, "unknown tool 'diagram_check'"]);
+  expect(await scribexRpc({ jsonrpc: '2.0', id: 4, method: 'tools/call', params: { name: 'diagram_check', arguments: { source: 'a -> b' } } }, ctx))
+    .toEqual({ jsonrpc: '2.0', id: 4, error: { code: -32602, message: "unknown tool 'diagram_check'" } });
 });
 
 it('bearerUser matches name=token pairs and ignores short tokens', () => {
@@ -472,4 +477,86 @@ it('B-59: rejects an unsupported MCP-Protocol-Version and batches on the version
   expect((await post(batch, '2025-06-18'))?.status).toBe(400);
   expect((await post(batch, '2025-03-26'))?.status).toBe(200);
   expect((await post(batch))?.status).toBe(200);
+});
+
+it('B-74: diagram_check rejects a non-boolean svg and still accepts omitted, true and false', async () => {
+  const ctx = { diagrams: memoryNamespace(), user: 'alice', baseUrl: 'https://diagrams.example.com' };
+  for (const svg of ['yes', 'true', 1]) {
+    const r = await callScribexTool('diagram_check', { source: 'a -> b', svg }, ctx);
+    expect(r.isError, JSON.stringify(svg)).toBe(true);
+    expect(textOf(r)).toBe('error: svg must be a boolean');
+    expect(textOf(r)).not.toMatch(/<svg|quality/);
+  }
+  const omitted = textOf(await callScribexTool('diagram_check', { source: 'a -> b' }, ctx));
+  const off = textOf(await callScribexTool('diagram_check', { source: 'a -> b', svg: false }, ctx));
+  expect(omitted).toMatch(/^quality /);
+  expect(omitted).not.toMatch(/<svg/);
+  expect(off).toBe(omitted);
+  const on = textOf(await callScribexTool('diagram_check', { source: 'a -> b', svg: true }, ctx));
+  expect(on.startsWith(omitted + '\n<svg')).toBe(true);
+
+  const env = { DIAGRAMS: memoryNamespace() };
+  const scribex = createScribex<typeof env>({ diagrams: e => e.DIAGRAMS });
+  const post = (svg: unknown) => scribex.fetch(new Request('http://localhost:8787/mcp', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'diagram_check', arguments: { source: 'a -> b', svg } } }),
+  }), env);
+  const bad = await (await post('yes'))!.json() as { result: { content: { text: string }[]; isError?: boolean }; error?: unknown };
+  expect(bad.error).toBeUndefined();
+  expect(bad.result.isError).toBe(true);
+  expect(bad.result.content[0].text).toBe('error: svg must be a boolean');
+  const kept = await (await post(false))!.json() as { result: { content: { text: string }[]; isError?: boolean } };
+  expect(kept.result.isError).toBeUndefined();
+  expect(kept.result.content[0].text).toBe(omitted);
+});
+
+it('B-75: an unknown tool is a JSON-RPC -32602 error; bad arguments stay tool results', async () => {
+  const diagrams = memoryNamespace();
+  const ctx = { diagrams, user: 'alice', baseUrl: 'https://diagrams.example.com' };
+  const nope = await scribexRpc({ jsonrpc: '2.0', id: 8, method: 'tools/call', params: { name: 'nope', arguments: {} } }, ctx);
+  expect(nope).toEqual({ jsonrpc: '2.0', id: 8, error: { code: -32602, message: "unknown tool 'nope'" } });
+  const prefixed = { ...ctx, prefix: 'scribex_' };
+  expect(await scribexRpc({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'scribex_nope' } }, prefixed))
+    .toEqual({ jsonrpc: '2.0', id: 1, error: { code: -32602, message: "unknown tool 'scribex_nope'" } });
+  const real = await scribexRpc({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'scribex_diagram_check', arguments: { source: 'a -> b' } } }, prefixed) as { result: { content: { text: string }[]; isError?: boolean }; error?: unknown };
+  expect(real.error).toBeUndefined();
+  expect(real.result.isError).toBeUndefined();
+  expect(real.result.content[0].text).toMatch(/^quality /);
+
+  const bad = await scribexRpc({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'diagram_check', arguments: { source: 1 } } }, ctx) as { result: { content: { text: string }[]; isError?: boolean }; error?: unknown };
+  expect(bad.error).toBeUndefined();
+  expect(bad.result).toEqual({ content: [{ type: 'text', text: 'error: source must be a string' }], isError: true });
+  const missing = await scribexRpc({ jsonrpc: '2.0', id: 4, method: 'tools/call', params: { name: 'diagram_read', arguments: { id: 'x'.repeat(20) } } }, ctx) as { result: { content: { text: string }[]; isError?: boolean }; error?: unknown };
+  expect(missing.error).toBeUndefined();
+  expect(missing.result.isError).toBe(true);
+  expect(missing.result.content[0].text).toBe(`no diagram '${'x'.repeat(20)}'`);
+
+  const env = { DIAGRAMS: diagrams };
+  const scribex = createScribex<typeof env>({ diagrams: e => e.DIAGRAMS });
+  const res = await scribex.fetch(new Request('http://localhost:8787/mcp', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 8, method: 'tools/call', params: { name: 'nope', arguments: {} } }),
+  }), env);
+  expect(res!.status).toBe(200);
+  expect(await res!.json()).toEqual({ jsonrpc: '2.0', id: 8, error: { code: -32602, message: "unknown tool 'nope'" } });
+});
+
+it('E-66: declared input schema types are enforced', async () => {
+  const ctx = { diagrams: memoryNamespace(), user: 'alice', baseUrl: 'https://diagrams.example.com' };
+  const sample = (type: string): unknown => type === 'string' ? 'ok' : type === 'number' ? 1 : type === 'boolean' ? false : ['ok'];
+  const wrong = (type: string): unknown => type === 'string' ? 1 : type === 'number' ? '1' : type === 'boolean' ? 'yes' : 'ok';
+  for (const tool of scribexTools()) {
+    const props = tool.inputSchema.properties as Record<string, { type: string }>;
+    for (const [key, schema] of Object.entries(props)) {
+      const args: Record<string, unknown> = {};
+      for (const req of tool.inputSchema.required ?? []) args[req] = sample(props[req].type);
+      args[key] = wrong(schema.type);
+      const r = await callScribexTool(tool.name, args, ctx);
+      const phrase = schema.type === 'array' ? `${key} must be a list of strings` : `${key} must be a ${schema.type}`;
+      expect(r.isError, `${tool.name}.${key}`).toBe(true);
+      expect(textOf(r), `${tool.name}.${key}`).toBe(`error: ${phrase}`);
+    }
+  }
 });

@@ -116,6 +116,13 @@ function appliedNote(sent: string, applied: string): string {
 
 const renamed = (s: string, prefix: string) => prefix ? s.replace(/\bdiagram_(check|create|patch|read|query|history|at|share|plan)\b/g, `${prefix}diagram_$1`) : s;
 
+/** The tool `name` names, after `prefix`, or null when this server does not expose it. */
+function resolveTool(name: string, prefix: string): string | null {
+  if (prefix && !name.startsWith(prefix)) return null;
+  const tool = name.slice(prefix.length);
+  return TOOLS.some(t => t.name === tool) ? tool : null;
+}
+
 export interface ToolDef { name: string; description: string; inputSchema: { type: 'object'; properties: Record<string, Json>; required?: readonly string[] } }
 
 /** The tool definitions (JSON Schema), for tools/list. With a prefix, names and cross-references are renamed. */
@@ -128,11 +135,13 @@ export function scribexTools(opts: { prefix?: string; anonymous?: boolean } = {}
   }));
 }
 
-/** Run one tool call. Returns an MCP CallToolResult; failures are results with isError, never exceptions. */
+/** Run one tool call. Returns an MCP CallToolResult; failures are results with isError, never exceptions.
+ *  An unknown name is also an isError result here. scribexRpc turns that into a JSON-RPC -32602 error. */
 export async function callScribexTool(name: string, a: Json, ctx: ToolContext): Promise<ReturnType<typeof text>> {
   const prefix = ctx.prefix ?? '';
-  if (prefix && !name.startsWith(prefix)) return text(`unknown tool '${name}'`, true);
-  const tool = name.slice(prefix.length), who = ctx.user, ns = ctx.diagrams;
+  const tool = resolveTool(name, prefix);
+  if (!tool) return text(`unknown tool '${name}'`, true);
+  const who = ctx.user, ns = ctx.diagrams;
   const out = (t: string, isError = false) => text(renamed(t, prefix), isError);
   const fmt = (o: unknown) => JSON.stringify(o, null, 1);
   const owned = async (id: unknown): Promise<DiagramApi | null> => idOk(id) && (await stub(ns, id).owns(who)) ? stub(ns, id) : null;
@@ -149,17 +158,36 @@ export async function callScribexTool(name: string, a: Json, ctx: ToolContext): 
     if (typeof v !== 'number' || !Number.isFinite(v)) throw new TypeError(`${name} must be a number`);
     return v;
   };
+  const optBoolean = (v: unknown, name: string): boolean | undefined => {
+    if (v === undefined) return undefined;
+    if (typeof v !== 'boolean') throw new TypeError(`${name} must be a boolean`);
+    return v;
+  };
   const stringList = (v: unknown, name: string): string[] | undefined => {
     if (v === undefined) return undefined;
     if (!Array.isArray(v) || v.some(x => typeof x !== 'string')) throw new TypeError(`${name} must be a list of strings`);
     return v;
   };
+  // Reject a value whose JSON type is not the one the tool's input schema declares (E-66).
+  const checkInput = () => {
+    const props = TOOLS.find(t => t.name === tool)!.inputSchema.properties as Record<string, { type?: string }>;
+    for (const [key, value] of Object.entries(a)) {
+      const schema = props[key];
+      if (!schema) continue;
+      if (schema.type === 'boolean') optBoolean(value, key);
+      else if (schema.type === 'string') optString(value, key);
+      else if (schema.type === 'number') optNumber(value, key);
+      else if (schema.type === 'array') stringList(value, key);
+    }
+  };
   const diagLine = (d: { line: number; severity: string; message: string; hint?: string }) =>
     `line ${d.line}: ${d.severity}: ${d.message}${d.hint ? ` (${d.hint})` : ''}`;
   try {
+    checkInput();
     switch (tool) {
       case 'diagram_check': {
         const source = needString(a.source, 'source');
+        const svg = optBoolean(a.svg, 'svg') === true;
         const { doc, diagnostics } = parse(source);
         const extra = diagnose(doc).filter(d => !diagnostics.some(p => p.line === d.line && p.message === d.message));
         const all = [...diagnostics, ...extra];
@@ -167,7 +195,7 @@ export async function callScribexTool(name: string, a: Json, ctx: ToolContext): 
         if (all.some(d => d.severity === 'error')) return out(lines.join('\n') || 'diagram has errors', true);
         const text = withBudget(12_000, () => {
           const scene = layout(doc);
-          return [...lines, report(doc, scene), ...(a.svg === true ? [renderSvg(scene)] : [])].join('\n');
+          return [...lines, report(doc, scene), ...(svg ? [renderSvg(scene)] : [])].join('\n');
         });
         return out(text);
       }
@@ -312,7 +340,11 @@ export async function scribexRpc(msg: Json | null, ctx: ToolContext, info: Serve
     case 'tools/list': return ok({ tools: scribexTools({ prefix: ctx.prefix, anonymous: ctx.anonymous }) });
     case 'tools/call': {
       const p = (msg.params ?? {}) as Json;
-      return ok(await callScribexTool(String(p.name), (p.arguments ?? {}) as Json, ctx));
+      const name = typeof p.name === 'string' ? p.name : String(p.name ?? '');
+      // Unknown tools are protocol errors. A bad argument or a missing diagram stays a tool result with isError.
+      if (!resolveTool(name, ctx.prefix ?? ''))
+        return { jsonrpc: '2.0', id, error: { code: -32602, message: `unknown tool '${name}'` } };
+      return ok(await callScribexTool(name, (p.arguments ?? {}) as Json, ctx));
     }
   }
   if (typeof msg.method === 'string' && msg.method.startsWith('notifications/')) return null;
