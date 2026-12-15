@@ -8,7 +8,7 @@
 //                    including Cloudflare's McpAgent)
 //   scribexTools() / callScribexTool() / scribexRpc(): the pieces, for any other MCP framework
 import { parse, planIntent, planSource, planText, PlanError } from '@scribex/core';
-import { diagnose, layout } from '@scribex/layout';
+import { diagnose, layout, withBudget } from '@scribex/layout';
 import { renderSvg } from '@scribex/render-svg';
 import { report, same, secret, type Share, type ViewQuery } from './diagram.ts';
 import { TOOLS, createDescription } from './tools.ts';
@@ -165,8 +165,11 @@ export async function callScribexTool(name: string, a: Json, ctx: ToolContext): 
         const all = [...diagnostics, ...extra];
         const lines = all.map(diagLine);
         if (all.some(d => d.severity === 'error')) return out(lines.join('\n') || 'diagram has errors', true);
-        const scene = layout(doc);
-        return out([...lines, report(doc, scene), ...(a.svg === true ? [renderSvg(scene)] : [])].join('\n'));
+        const text = withBudget(12_000, () => {
+          const scene = layout(doc);
+          return [...lines, report(doc, scene), ...(a.svg === true ? [renderSvg(scene)] : [])].join('\n');
+        });
+        return out(text);
       }
       case 'diagram_create': {
         const source = needString(a.source, 'source');
@@ -286,8 +289,9 @@ const defaultInfo: ServerInfo = {
 };
 
 function serverInfo(info?: ServerInfo): ServerInfo {
-  if (!info) return defaultInfo;
-  return { ...defaultInfo, ...info, icons: info.icons ?? DEFAULT_ICONS };
+  // A caller that names its own server keeps its title and website. Only the icon defaults to Scribex.
+  if (!info || info === defaultInfo) return defaultInfo;
+  return { ...info, icons: info.icons ?? DEFAULT_ICONS };
 }
 
 function protocolOf(params: unknown): string {
@@ -467,6 +471,10 @@ export function createScribex<E>(opts: ScribexOptions<E>) {
 
       if (rest === '/mcp' && opts.mcp !== false) {
         if (req.method !== 'POST') return new Response('POST JSON-RPC here', { status: 405, headers: { allow: 'POST' } });
+        // Since 2025-06-18 an unsupported MCP-Protocol-Version is a 400. A missing header stays on the old behaviour.
+        const protocolHeader = req.headers.get('mcp-protocol-version');
+        if (protocolHeader !== null && !(PROTOCOLS as readonly string[]).includes(protocolHeader.trim()))
+          return Response.json({ jsonrpc: '2.0', id: null, error: { code: -32600, message: 'Unsupported protocol version' } }, { status: 400 });
         const who = await user(req, env);
         if (who instanceof Response) return who;
         if (!who) return new Response('unauthorized', { status: 401, headers: { 'www-authenticate': 'Bearer' } });
@@ -478,6 +486,10 @@ export function createScribex<E>(opts: ScribexOptions<E>) {
           body = JSON.parse(raw);
         } catch { return Response.json({ jsonrpc: '2.0', id: null, error: { code: -32700, message: 'parse error' } }, { status: 400 }); }
         if (body === null) return Response.json({ jsonrpc: '2.0', id: null, error: { code: -32600, message: 'Invalid Request' } }, { status: 400 });
+        // JSON-RPC batches were removed in 2025-06-18. A missing header still accepts them, as 2025-03-26 did.
+        const batchesRemoved = protocolHeader !== null && protocolHeader.trim() !== '2025-03-26';
+        if (Array.isArray(body) && batchesRemoved)
+          return Response.json({ jsonrpc: '2.0', id: null, error: { code: -32600, message: 'JSON-RPC batches are not supported' } }, { status: 400 });
         if (Array.isArray(body) && body.length > 20) return new Response('too many messages in one batch', { status: 413 });
         const ctx = ctxFor(req, env, who);
         const msgs = Array.isArray(body) ? body : [body];

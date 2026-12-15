@@ -1,7 +1,13 @@
+import { checkBudget } from './budget.ts';
 import { quality } from './quality.ts';
 import type { Doc, Edge } from '@scribex/core';
 import type { Scene, SceneNode } from './types.ts';
 import { textWidth, wrap } from './measure.ts';
+
+/** Same tenth-pixel rounding the layered layout uses, so CLI and Workers emit the same coordinates. */
+const r1 = (v: number) => Math.round(v * 10) / 10;
+/** A detour past this many points is a scribble, not a route. */
+const MAX_EDGE_POINTS = 10;
 
 // One global pixels-per-unit ratio. Extra space between bars gives even small
 // flows a full caption, without changing the width of their ribbons.
@@ -66,10 +72,14 @@ export function sankey(doc: Doc, s: Scene) {
 // is cut; it does not inflate the circle). Small graphs try several starts and
 // keep the one with the fewest crossings once boxes no longer overlap.
 export function force(doc: Doc, s: Scene, prev?: Scene) {
+  checkBudget();
   if (doc.nodes.size > 400) throw Error('Use force on a neighborhood of at most 400 nodes');
-  const seeds = prev || doc.nodes.size > 40 ? [2.399963] : [2.399963, 1.4, 3.61, 0.82, 1.927, 4.6, 2.1, 5.17];
+  // Untangle and a scored start per seed are quadratic in the edges. Past ~150 edges one start is enough.
+  const dense = doc.edges.size > 150;
+  const seeds = prev || doc.nodes.size > 40 || dense ? [2.399963] : [2.399963, 1.4, 3.61, 0.82, 1.927, 4.6, 2.1, 5.17];
   let best = Infinity;
   for (const step of seeds) {
+    checkBudget();
     const candidate = { ...s, nodes: [], edges: [] };
     simulate(doc, candidate, step, prev);
     const q = quality(candidate);
@@ -134,15 +144,37 @@ function hitsBox(p: Pt, q: Pt, n: Body, inset = 3): boolean {
   return t1 - t0 > 1e-6;
 }
 
-/** Straight rim-to-rim, bent around any box the chord would cut. A second sweep catches a waypoint that lands in another box. */
+function polyHits(poly: Pt[], obstacles: Body[], inset: number): number {
+  let n = 0;
+  for (let i = 0; i + 1 < poly.length; i++) for (const o of obstacles) if (hitsBox(poly[i], poly[i + 1], o, inset)) n++;
+  return n;
+}
+
+/**
+ * Straight rim-to-rim, bent around any box the chord would cut.
+ * A waypoint just outside one circle can land inside the next, so a detour is kept only when it
+ * cuts fewer nodes than the straight chord, and only while it stays under the point cap.
+ */
 function routeAround(a: Body, b: Body, obstacles: Body[], inset = 3): Pt[] {
-  let poly = dodge(rim(a, b), rim(b, a), obstacles, inset);
-  if (poly.length > 2) {
-    const again: Pt[] = [poly[0]];
-    for (let i = 0; i + 1 < poly.length; i++) again.push(...dodge(poly[i], poly[i + 1], obstacles, inset).slice(1));
-    poly = again;
+  const straight = [rim(a, b), rim(b, a)];
+  let best = straight, bestHits = polyHits(straight, obstacles, inset);
+  const consider = (poly: Pt[]) => {
+    if (poly.length < 2 || poly.length > MAX_EDGE_POINTS) return;
+    const hits = polyHits(poly, obstacles, inset);
+    if (hits < bestHits || (hits === bestHits && poly.length < best.length)) { best = poly; bestHits = hits; }
+  };
+  const once = dodge(straight[0], straight[1], obstacles, inset);
+  consider(once);
+  if (once.length > 2 && once.length <= MAX_EDGE_POINTS) {
+    const again: Pt[] = [once[0]];
+    let capped = false;
+    for (let i = 0; i + 1 < once.length; i++) {
+      again.push(...dodge(once[i], once[i + 1], obstacles, inset).slice(1));
+      if (again.length > MAX_EDGE_POINTS) { capped = true; break; }
+    }
+    if (!capped) consider(again);
   }
-  return poly;
+  return best;
 }
 
 /** Bend a segment around node boxes so a straight chord does not cut through a neighbour. */
@@ -190,12 +222,14 @@ function drawingCost(items: Body[], links: { a: Body; b: Body }[]) {
 }
 /** Move or swap nodes so straight links cross less, without letting boxes overlap again. */
 function untangle(items: Body[], links: { a: Body; b: Body }[]) {
-  if (items.length > 40 || !links.length) return;
+  // Pair swaps rescore every edge pair. Above ~150 edges that blows the layout budget; the force sweep stands.
+  if (items.length > 40 || links.length > 150 || !links.length) return;
   const clear = () => {
     for (let i = 0; i < items.length; i++) for (let j = i + 1; j < items.length; j++) if (overlap(items[i], items[j])) return false;
     return true;
   };
   for (let pass = 0; pass < 2; pass++) {
+    checkBudget();
     let improved = false;
     for (let i = 0; i < items.length; i++) for (let j = i + 1; j < items.length; j++) {
       const a = items[i], b = items[j];
@@ -209,6 +243,7 @@ function untangle(items: Body[], links: { a: Body; b: Body }[]) {
   }
   const dirs: [number, number][] = [[32, 0], [-32, 0], [0, 32], [0, -32], [24, 24], [24, -24], [-24, 24], [-24, -24], [56, 0], [0, 56]];
   for (let pass = 0; pass < 2; pass++) {
+    checkBudget();
     let improved = false;
     for (const a of items) {
       const base = drawingCost(items, links);
@@ -256,6 +291,7 @@ function simulate(doc: Doc, s: Scene, step: number, prev?: Scene) {
   const steps = n <= 30 ? 220 : n <= 80 ? 100 : 50;
   const k = 100 + Math.min(n, 24);
   for (let tick = 0; tick < steps; tick++) {
+    if ((tick & 15) === 0) checkBudget();
     for (let i = 0; i < n; i++) for (let j = 0; j < i; j++) {
       const a = items[i], b = items[j];
       const x = b.x - a.x, y = b.y - a.y, d = Math.hypot(x, y) || 0.5;
@@ -289,13 +325,14 @@ function simulate(doc: Doc, s: Scene, step: number, prev?: Scene) {
   const dx0 = 32 - left, dy0 = 32 - top;
   for (const a of items) { a.x += dx0; a.y += dy0; }
   for (const a of items) {
-    const node: SceneNode = { id: a.id, x: a.x - a.hw, y: a.y - a.hh, w: 2 * a.hw, h: 2 * a.hh,
+    const node: SceneNode = { id: a.id, x: r1(a.x - a.hw), y: r1(a.y - a.hh), w: r1(2 * a.hw), h: r1(2 * a.hh),
       lines: a.lines, style: a.style, shape: 'circle' };
     s.nodes.push(node);
   }
   s.width = Math.ceil(right + dx0 + 32);
   s.height = Math.ceil(bottom + dy0 + 32);
-  const dodgeEdges = n <= 60;
+  // Dodging every edge of a near-complete graph builds the long polylines quality() then rescores.
+  const dodgeEdges = n <= 60 && links.length <= 150;
   for (const { a, b, e } of links) {
     const obstacles = dodgeEdges ? items.filter(n => n !== a && n !== b) : [];
     let poly = dodge(rim(a, b), rim(b, a), obstacles);
@@ -306,7 +343,7 @@ function simulate(doc: Doc, s: Scene, step: number, prev?: Scene) {
       poly = again;
     }
     const points: number[] = [];
-    for (const p of poly) points.push(p.x, p.y);
+    for (const p of poly) points.push(r1(p.x), r1(p.y));
     let label: Scene['edges'][number]['label'];
     if (e.label) {
       const w = textWidth(e.label, 11) + 10;
@@ -316,7 +353,7 @@ function simulate(doc: Doc, s: Scene, step: number, prev?: Scene) {
         if (len > bestLen) { bestLen = len; best = i; }
       }
       const mx = (points[best] + points[best + 2]) / 2, my = (points[best + 1] + points[best + 3]) / 2;
-      label = { lines: [e.label], x: mx - w / 2, y: my - 20, w, h: 18 };
+      label = { lines: [e.label], x: r1(mx - w / 2), y: r1(my - 20), w: r1(w), h: 18 };
       for (const n of items) {
         const box = { x: n.x - n.hw, y: n.y - n.hh, w: 2 * n.hw, h: 2 * n.hh };
         const L = label;
@@ -349,6 +386,7 @@ function simulateCompact(doc: Doc, s: Scene, step: number, prev?: Scene) {
     a.dx += f * x; b.dx -= f * x; a.dy += f * y; b.dy -= f * y;
   };
   for (let tick = 0; tick < 96; tick++) {
+    if ((tick & 15) === 0) checkBudget();
     for (let i = 0; i < items.length; i++) for (let j = 0; j < i; j++) move(items[i], items[j], false);
     for (const { a, b } of links) move(a, b, true);
     for (const a of items) {
@@ -373,7 +411,7 @@ function simulateCompact(doc: Doc, s: Scene, step: number, prev?: Scene) {
   }
   for (const a of items) {
     a.x += 32 - left; a.y += 32 - top;
-    s.nodes.push({ id: a.id, x: a.x - a.r, y: a.y - a.r, w: 2 * a.r, h: 2 * a.r, lines: [a.label], style: a.style, shape: 'circle' });
+    s.nodes.push({ id: a.id, x: r1(a.x - a.r), y: r1(a.y - a.r), w: r1(2 * a.r), h: r1(2 * a.r), lines: [a.label], style: a.style, shape: 'circle' });
     s.width = Math.max(s.width, Math.ceil(a.x + a.r + 32));
     s.height = Math.max(s.height, Math.ceil(a.y + a.r + 32));
   }
@@ -384,7 +422,7 @@ function simulateCompact(doc: Doc, s: Scene, step: number, prev?: Scene) {
     // Inset 1 sits inside quality()'s 2px shrink, so a small graph's detour is not still counted as a hit.
     const poly = routeAround(A, B, bodies.filter(n => n !== A && n !== B), 1);
     const points: number[] = [];
-    for (const p of poly) points.push(p.x, p.y);
+    for (const p of poly) points.push(r1(p.x), r1(p.y));
     let label: Scene['edges'][number]['label'];
     if (e.label) {
       const w = textWidth(e.label, 11) + 10;
@@ -393,7 +431,7 @@ function simulateCompact(doc: Doc, s: Scene, step: number, prev?: Scene) {
         const len = Math.hypot(points[i + 2] - points[i], points[i + 3] - points[i + 1]);
         if (len > bestLen) { bestLen = len; best = i; }
       }
-      label = { lines: [e.label], x: (points[best] + points[best + 2] - w) / 2, y: (points[best + 1] + points[best + 3]) / 2 - 9, w, h: 18 };
+      label = { lines: [e.label], x: r1((points[best] + points[best + 2] - w) / 2), y: r1((points[best + 1] + points[best + 3]) / 2 - 9), w: r1(w), h: 18 };
     }
     s.edges.push({ ...e, points, label });
   }

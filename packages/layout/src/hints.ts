@@ -1,7 +1,17 @@
-import { META_KEYS, type Doc } from '@scribex/core';
+import { META_KEYS, quote, type Doc } from '@scribex/core';
+import { DiagramError } from './diagnose.ts';
 import { textWidth } from './measure.ts';
 import { membershipOf, quality, type Quality } from './quality.ts';
 import type { Scene } from './types.ts';
+
+/** A hint layout that hits the shared deadline is skipped. It must not fail a request whose drawing is already stored. */
+function tryLayout(relayout: (doc: Doc) => Scene, doc: Doc): Scene | undefined {
+  try { return relayout(doc); }
+  catch (e) {
+    if (e instanceof DiagramError && /time budget/.test(e.message)) return undefined;
+    throw e;
+  }
+}
 
 /** Defects the score line folds into one overlaps total, named so lint can say which. */
 export function layoutNotes(q: Pick<Quality, 'edgeThroughNode'>): string[] {
@@ -31,7 +41,8 @@ export function directionHint(doc: Doc, scene: Scene, relayout: (doc: Doc) => Sc
   const wide = !down && ratio >= 4;
   if (doc.nodes.size < (wide ? Math.min(minNodes, 8) : minNodes)) return;
   const other = down ? 'right' : 'down';
-  const alt = relayout({ ...doc, meta: { ...doc.meta, direction: other } });
+  const alt = tryLayout(relayout, { ...doc, meta: { ...doc.meta, direction: other } });
+  if (!alt) return;
   const b = quality(alt, members);
   const clean = !b.nodeOverlaps && !b.labelOverlaps && !b.edgeThroughNode && !b.groupViolations;
   if (!clean || b.crossings > a.crossings || b.score < a.score + 3) return;
@@ -76,7 +87,8 @@ export function aspectFix(doc: Doc, scene: Scene, relayout: (doc: Doc) => Scene)
   let patch: string | undefined;
   if (flow) {
     const flip = scene.direction === 'right' || scene.direction === 'left' ? 'down' : 'right';
-    const alt = relayout({ ...doc, meta: { ...doc.meta, direction: flip } });
+    const alt = tryLayout(relayout, { ...doc, meta: { ...doc.meta, direction: flip } });
+    if (!alt) return `aspect ${q.aspect}: very ${wide ? 'wide' : 'tall'}.`;
     const aq = quality(alt, members);
     // directionHint already judges wide flowcharts of 8+ nodes and other flowcharts of 20+.
     // There, a direction patch has to clear the same bar (cleaner score, no extra crossings), so a pipeline it leaves alone is not given a contradictory patch.
@@ -94,13 +106,15 @@ export function aspectFix(doc: Doc, scene: Scene, relayout: (doc: Doc) => Scene)
       if (META.has(n.id) || /[\[\]#{}]|\n/.test(n.label)) continue;
       const label = splitWide(n.label);
       if (!label) continue;
-      lines.push(`~ ${n.id}: ${label}`);
+      lines.push(`~ ${n.id}: ${quote(label)}`);
       next = withLabel(next, n.id, label);
     }
     if (lines.length) {
-      const alt = relayout(next);
-      const aq = quality(alt, membershipOf(next));
-      if (aq.aspect < q.aspect - 0.2) patch = capPatch(lines);
+      const alt = tryLayout(relayout, next);
+      if (alt) {
+        const aq = quality(alt, membershipOf(next));
+        if (aq.aspect < q.aspect - 0.2) patch = capPatch(lines);
+      }
     }
   }
   const issue = `aspect ${q.aspect}: very ${wide ? 'wide' : 'tall'}.`;

@@ -7,7 +7,7 @@ import {
   planIntent, planSource, planText, PlanError,
   type Commit, type Doc,
 } from '@scribex/core';
-import { DiagramError, aspectFix, diagnose, directionHint, layout, layoutNotes, membershipOf, quality, readingHints, type Direction, type Scene } from '@scribex/layout';
+import { DiagramError, aspectFix, diagnose, directionHint, layout, layoutNotes, membershipOf, quality, readingHints, withBudget, type Direction, type Scene } from '@scribex/layout';
 import { headingHeight, renderSvg } from '@scribex/render-svg';
 import { toMermaid } from './mermaid.ts';
 
@@ -173,12 +173,16 @@ async function main() {
         process.exitCode = 2;
         break;
       }
-      const scene = layout(doc, { direction: dir, reading: !flags.plain });
-      const q = quality(scene, membershipOf(doc));
-      const height = scene.height + headingHeight(scene);
       const relayout = (d: Doc) => layout(d, { reading: !flags.plain });
-      const advice = dir ? undefined : directionHint(doc, scene, relayout);
-      const aspect = aspectFix(doc, scene, relayout);
+      // One 12s clock for the drawing and the hint layouts. A hint that runs out of time is skipped.
+      const { scene, q, advice, aspect } = withBudget(12_000, () => {
+        const scene = layout(doc, { direction: dir, reading: !flags.plain });
+        const q = quality(scene, membershipOf(doc));
+        const advice = dir ? undefined : directionHint(doc, scene, relayout);
+        const aspect = aspectFix(doc, scene, relayout);
+        return { scene, q, advice, aspect };
+      });
+      const height = scene.height + headingHeight(scene);
       const notes = layoutNotes(q);
       if (flags.json) { process.stdout.write(JSON.stringify({ diagnostics, readingHints: readingHints(doc, scene), ...(notes.length ? { layoutNotes: notes } : {}), ...(advice ? { directionHint: advice } : {}), ...(aspect ? { aspectHint: aspect } : {}), quality: q, width: scene.width, height, layoutMs: scene.stats.ms }, null, 2) + '\n'); break; }
       for (const d of diagnostics) console.log(`${file}:${d.line}: ${d.severity}: ${d.message}${d.hint ? ` (${d.hint})` : ''}`);

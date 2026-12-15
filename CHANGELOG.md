@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.5
+
+Force layout skips the pairwise untangle above about 150 edges and stops when the 12 second budget is spent, so a dense graph no longer runs for a minute. Small force graphs keep a straight edge when a detour does not clear more nodes, and force coordinates are rounded to a tenth of a pixel. Lint, `diagram_check`, `diagram_create` and `diagram_patch` share one layout deadline: a hint that would run past it is skipped instead of failing a change that was already stored. Aspect-ratio patches quote labels the way `print` does, and a patch that only changes a label no longer warns that the id was declared again. Pack, sunburst and treemap labels break on grapheme boundaries, long labels are cut by a search instead of one character at a time, and a pack group's total is rounded the same way as a leaf value. Sequence Mermaid exports alias sequence keywords and escape `;` in a box label. The MCP endpoint rejects an unsupported `MCP-Protocol-Version` and rejects JSON-RPC batches on the protocol versions that removed them. A self-hosted server keeps its own title and website, and still shows the Scribex icon unless one is set.
+
+`scribex-web` and `scribex-react` are 0.1.6. Both bundle the layout that changed in 0.2.3 and 0.2.4, and again here. The MCP `serverInfo.version` is read from `packages/scribex/package.json`, so it reports 0.2.5.
+
 ## 0.2.4
 
 Quality reports from `diagram_create`, `diagram_patch`, `diagram_check` and `scribex lint` include a short patch when a hint has a mechanical fix: missing roles (`~ id [role=compute]`, first three, then `# and N more`) and an aspect ratio that another direction or a label split improves. `diagram_create` and `diagram_patch` take `ttl` (seconds, default 1 hour, up to 30 days) and say when the view link expires; `diagram_share` still issues a permanent link or a longer one. The MCP server negotiates protocol versions 2025-11-25, 2025-06-18 and 2025-03-26, and a self-hosted toolkit advertises the Scribex icon unless one is set.
