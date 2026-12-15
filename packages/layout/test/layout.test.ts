@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import fc from 'fast-check';
+import { renderSvg } from '@scribex/render-svg';
 import { emptyDoc, apply, parse, type Op } from '@scribex/core';
 import { displacement, layout, membershipOf, quality, textWidth, wrap } from '@scribex/layout';
 
@@ -330,6 +331,18 @@ describe('flowchart exits and unconnected groups', () => {
       const s = layout(parse(src).doc);
       expect(s.nodes.find(n => n.id === 'kn')!.h).toBeGreaterThanOrEqual(44);
     }
+  });
+
+  it('draws legend keys as swatches carrying the change marks', () => {
+    const s = layout(parse(slice.replace('title: Slice flow: like and dislike', 'title: Slice flow: like and dislike\ndirection: right')).doc);
+    const key = (id: string) => s.nodes.find(n => n.id === id)!.style?.key;
+    expect(['kn', 'km', 'ke', 'kx'].map(key)).toEqual(['added', 'changed', 'plain', 'removed']);
+    const svg = renderSvg(s);
+    expect(svg).toContain('class="kg r-compute" d="M3.5');
+    expect(svg).toContain('class="kd r-infra"');
+    expect(svg).toMatch(/<text class="cp" x="22"[^>]*>Existing<\/text>/);
+    // a step outside the legend is never drawn as a key
+    expect(s.nodes.find(n => n.id === 'l0')!.style?.key).toBeUndefined();
   });
 
   it('hangs each exit straight off its step: under it across, beside it down', () => {
