@@ -128,7 +128,7 @@ view.addEventListener('scribex-error', e => console.warn(e.detail.message));
 view.setAttribute('at', commitKey); // show a past version, animated
 view.scene = sceneYouAlreadyHave;   // draw a scene without fetching`;
 
-export const reactVersion = '0.1.8';
+export const reactVersion = '0.1.9';
 
 const serverExample = `import { ScribexDiagram, ScribexReplay, type Scene } from 'scribex-react';
 
@@ -234,8 +234,8 @@ ${code('JSON config · Cursor, Claude Desktop and others', `{\n  "mcpServers": {
 <p>Clients that only start local servers can bridge with <code>bunx mcp-remote ${site}/mcp</code> (or <code>npx mcp-remote</code>). Then ask: <em>“Diagram our checkout flow, then add a retry queue.”</em></p>
 
 <h2 id="replay">2. Watch a diagram change</h2>
-<p>Every patch is a version. This is a built-in demo in the same format a shared diagram uses. Press play, or pick a version: the engine animates the move and highlights what changed.</p>
-${player('/demo/checkout', 'Checkout service · 5 versions')}
+<p>Every patch is a version, so a diagram's history replays the way an agent built it. This is a built-in demo in the same format a shared diagram uses. Press play, or pick a step: the engine animates the move and highlights what changed. <code>&lt;ScribexReplay&gt;</code> in <code>scribex-react</code> is the same player.</p>
+${player('/demo/checkout', 'Checkout service · 5 steps')}
 <p>Agents get this page as the first view link from <code>diagram_create</code> and <code>diagram_share</code>: <code>${site}/d/ID.html?k=KEY</code>. Open the <a href="/demo/checkout.html">demo on its own page</a>.</p>
 
 <h2 id="links">3. Share links</h2>
@@ -266,7 +266,7 @@ ${code('app/diagram/page.tsx · Server Component', serverExample)}
 ${code('A custom player · Client Component', hookExample)}
 <table><thead><tr><th>Export</th><th>What it is</th></tr></thead><tbody>
 <tr><td><code>&lt;ScribexDiagram&gt;</code></td><td><code>src</code>, <code>scene</code>, <code>at</code>, <code>compare</code>, <code>theme</code>, <code>live</code>, <code>animate</code>, <code>fallback</code>, <code>onLoad</code>, <code>onSelect</code>, <code>onError</code>, <code>className</code>, <code>style</code></td></tr>
-<tr><td><code>&lt;ScribexReplay&gt;</code></td><td>Player for a share link in any form: play, step, slider and version list. <code>link</code>, <code>interval</code>, <code>start</code>, <code>compare</code>, plus the diagram props. Parts carry <code>data-scribex-*</code> attributes for your CSS</td></tr>
+<tr><td><code>&lt;ScribexReplay&gt;</code></td><td>The player above, for a share link in any form: the diagram, the current step and what it did, a track with one segment per step and a run log. Light or dark to match <code>theme</code>; arrow keys step, space plays. <code>link</code>, <code>interval</code>, <code>start</code>, <code>compare</code>, <code>title</code> (a small label above), <code>unstyled</code>, plus the diagram props. Retune colours with <code>--scribex-accent</code>, <code>--scribex-ink</code>, <code>--scribex-muted</code>, <code>--scribex-rule</code>, <code>--scribex-bg</code>; parts carry <code>data-scribex-*</code> attributes for your CSS</td></tr>
 <tr><td><code>useScribexHistory(link)</code></td><td><code>{ versions, index, at, playing, error, show, next, previous, play, pause }</code></td></tr>
 <tr><td><code>viewUrl(link, kind)</code></td><td>Any view of a share link, e.g. <code>viewUrl(link, 'svg', { at })</code>. Client code only: the package is a client module, so Server Components can render its components but not call its functions</td></tr></tbody></table>
 

@@ -54,11 +54,12 @@ export function css(t: Theme): string {
   let r = '';
   for (const k of ROLE_NAMES) {
     const c = t.roles[k];
+    r += `.kg.r-${k}{stroke:${c.stroke}}.kd.r-${k}{fill:${c.stroke}}`;
     r += `.r-${k}{fill:${c.fill};stroke:${c.stroke}}.g.r-${k}{fill:${c.fill}}.gt.r-${k}{fill:${k === 'external' ? t.groupText : c.stroke};stroke:none}.e.r-${k}{stroke:${c.stroke};fill:none}.a.r-${k}{fill:${c.stroke};stroke:none}`;
   }
   return `.n{stroke-width:1.25}.n.x{fill:none;stroke:none}` +
     `.t{fill:${t.text};font-size:${FS}px;font-weight:600}.s{fill:${t.sub};font-size:${SFS}px}` +
-    `.cp{fill:${t.text};font-size:13px}.cp.mo{fill:${t.sub}}.ar{fill:${t.sub}}.mk{stroke-width:1}.mg{fill:none;stroke-width:1.5;stroke-linecap:round}` +
+    `.cp{fill:${t.text};font-size:13px}.cp.mo{fill:${t.sub}}.ar{fill:${t.sub}}.mk{stroke-width:1}.mg,.kg{fill:none;stroke-width:1.5;stroke-linecap:round}.mkk{stroke-width:1}` +
     `.mk.added{fill:${t.roles.compute.fill};stroke:${t.roles.compute.stroke}}.mg.added{stroke:${t.roles.compute.stroke}}` +
     `.mk.removed{fill:${t.roles.error.fill};stroke:${t.roles.error.stroke}}.mg.removed{stroke:${t.roles.error.stroke}}` +
     `.mk.changed{fill:${t.roles.infra.fill};stroke:${t.roles.infra.stroke}}.md.changed{fill:${t.roles.infra.stroke}}` +
@@ -102,6 +103,14 @@ export function nodeInner(n: SceneNode, theme = THEMES.light): string {
   const hl = st?.highlight ? ' hl' : '';
   const cls = n.shape === 'text' ? 'n x' : st?.pin && !st.role ? `n st${hl}` : `n r-${roleOf(st, n.shape)}${st?.activation ? ' ac' : ''}${hl}`;
   if (n.bar) return `<rect class="${cls}" width="${w}" height="${h}"/>` + textLines(n.lines, w / 2, -15, 't', LH, FS);
+  // a legend key, drawn like a line of the change caption: a swatch in the key's colour, its mark, then the label
+  if (st?.key) {
+    const role = `r-${roleOf(st, n.shape)}`, cy = h / 2, top = cy - 7;
+    const mark = st.key === 'added' ? `<path class="kg ${role}" d="M3.5 ${cy}h7M7 ${cy - 3.5}v7"/>`
+      : st.key === 'removed' ? `<path class="kg ${role}" d="M3.5 ${cy}h7"/>`
+      : st.key === 'changed' ? `<circle class="kd ${role}" cx="7" cy="${cy}" r="2.25"/>` : '';
+    return `<rect class="n ${role} mkk${hl}" y="${top}" width="14" height="14" rx="4"/>${mark}<text class="cp" x="22" y="${n1(cy + 4.5)}">${esc(n.lines[0] ?? '')}</text>`;
+  }
   // A pinned note is commentary: a pale card with an accent bar, smaller regular text, left-aligned
   if (n.shape === 'note' && st?.pin) {
     const role = st.role ? `r-${roleOf(st, n.shape)}` : 'sn';

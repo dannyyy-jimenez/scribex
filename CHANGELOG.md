@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.8
+
+A legend's keys are drawn like the lines of the change caption: a small swatch in the key's colour with + for a key that means new, a dot for modified, − for removed or an error, and a plain swatch otherwise, then the label in caption text. The player on scribex.dev share links, the docs demo and a self-hosted viewer page has the same design.
+
+`scribex-web` and `scribex-react` are 0.1.9. The MCP `serverInfo.version` reports 0.2.8.
+
 ## 0.2.7
 
 `<ScribexReplay>` in `scribex-react` replays a diagram the way an agent built it: the diagram, a status line with the current step and what it did, a track with one segment per step that fills while it plays, and a run log of done, current and upcoming steps. It is light or dark to match `theme`, retunable with `--scribex-*` CSS variables, takes `title` and `unstyled`, and steps with the arrow keys and plays with space. A diagram inlined in a page (by `scribex-web`, `<ScribexDiagram>`, or `renderSvg(scene, { scoped: true })`) scopes its styles to its own theme, so a light and a dark diagram on one page no longer restyle each other.
