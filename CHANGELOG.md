@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.6
+
+Scenarios that no arrow connects are drawn as swimlanes: they stack one under another (side by side when the flow runs down), start on one line and share one length, so their first steps line up. A group called Legend or Key that no arrow touches is a borderless strip above the lanes, its title in line with its keys, drawn as small chips. Other unconnected groups are packed in rows when that shows the drawing larger on a laptop screen. In flowcharts, an error exit, and a decision branch beside a path that carries on, hangs straight under its step (beside it when the flow runs down) on one short arrow. The MCP primer recommends `direction: right` for step-by-step flows. `diagram_plan` never approves a split whose checks ran out of the time budget: it reports that the intent is too large to check and should be split.
+
+`scribex-web` and `scribex-react` are 0.1.7. Both bundle the new layout, and the renderer draws the legend strip. The MCP `serverInfo.version` is read from `packages/scribex/package.json`, so it reports 0.2.6.
+
 ## 0.2.5
 
 Force layout skips the pairwise untangle above about 150 edges and stops when the 12 second budget is spent, so a dense graph no longer runs for a minute. Small force graphs keep a straight edge when a detour does not clear more nodes, and force coordinates are rounded to a tenth of a pixel. Lint, `diagram_check`, `diagram_create` and `diagram_patch` share one layout deadline: a hint that would run past it is skipped instead of failing a change that was already stored. Aspect-ratio patches quote labels the way `print` does, and a patch that only changes a label no longer warns that the id was declared again. Pack, sunburst and treemap labels break on grapheme boundaries, long labels are cut by a search instead of one character at a time, and a pack group's total is rounded the same way as a leaf value. Sequence Mermaid exports alias sequence keywords and escape `;` in a box label. The MCP endpoint rejects an unsupported `MCP-Protocol-Version` and rejects JSON-RPC batches on the protocol versions that removed them. A self-hosted server keeps its own title and website, and still shows the Scribex icon unless one is set.
