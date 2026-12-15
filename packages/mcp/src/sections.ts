@@ -82,9 +82,9 @@ export function start(icon: (k: 'copy') => string) {
 <p>Agents write with <code>diagram_create</code> and <code>diagram_patch</code>, ask with <code>diagram_query</code>, and read a compact outline with <code>diagram_read</code>. <code>diagram_check</code> validates source without saving anything.</p>
 <p id="access"></p></div>
 <div>
-<div class="endpoint"><code id="address">${endpoint}</code><button data-copy="address" aria-label="Copy MCP URL">${icon('copy')}</button></div>
-<div class="setup"><div class="toolbar"><b>Claude Code</b><button data-copy="cc" aria-label="Copy Claude Code command">${icon('copy')}</button></div><pre id="cc">${esc(claudeCode)}</pre></div>
-<div class="setup"><div class="toolbar"><b>JSON config · Cursor, Claude Desktop and others</b><button data-copy="cfg" aria-label="Copy JSON config">${icon('copy')}</button></div><pre id="cfg">${esc(json)}</pre></div>
+<div class="endpoint"><code id="address">${endpoint}</code><button data-copy="address" data-copied="MCP URL copied" aria-label="Copy MCP URL">${icon('copy')}</button></div>
+<div class="setup"><div class="toolbar"><b>Claude Code</b><button data-copy="cc" data-copied="Command copied" aria-label="Copy Claude Code command">${icon('copy')}</button></div><pre id="cc">${esc(claudeCode)}</pre></div>
+<div class="setup"><div class="toolbar"><b>JSON config · Cursor, Claude Desktop and others</b><button data-copy="cfg" data-copied="Config copied" aria-label="Copy JSON config">${icon('copy')}</button></div><pre id="cfg">${esc(json)}</pre></div>
 <p class="caption">Clients that only start local servers can bridge with <code>bunx mcp-remote ${endpoint}</code> or <code>npx mcp-remote ${endpoint}</code>. Share links are read-only.</p>
 </div></section>`;
 }

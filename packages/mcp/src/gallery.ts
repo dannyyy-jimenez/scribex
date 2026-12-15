@@ -93,6 +93,6 @@ export function showcase() {
 <div class="art"><a href="/examples/${g.id}.svg" target="_blank" rel="noopener"><img loading="lazy" src="/examples/${g.id}.svg" alt="${g.name} · ${g.answer}"></a></div>
 <div><h3>${g.question}</h3><p>${g.answer}</p>
 <a class="link" href="/examples/${g.id}.svg" target="_blank" rel="noopener">Open full SVG ↗</a>
-<details><summary>View Scribex source</summary><pre id="src-${g.id}">${g.source.replaceAll('&','&amp;').replaceAll('<','&lt;')}</pre><button data-copy="src-${g.id}">Copy source</button></details></div>
+<details><summary>View Scribex source</summary><pre id="src-${g.id}">${g.source.replaceAll('&','&amp;').replaceAll('<','&lt;')}</pre><button data-copy="src-${g.id}" data-copied="Source copied">Copy source</button></details></div>
 </div>`).join('')}</div></section>`;
 }
