@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import fc from 'fast-check';
 import { emptyDoc, apply, parse, type Op } from '@scribex/core';
@@ -262,9 +263,10 @@ describe('notes, frames, highlight and focus', () => {
       const [cp, sw] = s.nodes.filter(n => n.shape === 'note');
       const like = s.groups.find(g => g.id === 'like')!, legend = s.groups.find(g => g.id === 'legend')!;
       expect(cp.x >= like.x && cp.x + cp.w <= like.x + like.w && cp.y >= like.y && cp.y + cp.h <= like.y + like.h).toBe(true);
-      // the legend note sits next to its swatch, level with it
+      // the legend note sits right next to its swatch
       const k1 = s.nodes.find(n => n.id === 'k1')!;
-      expect(Math.abs(sw.y + sw.h / 2 - (k1.y + k1.h / 2)) < 40 || Math.abs(sw.x + sw.w / 2 - (k1.x + k1.w / 2)) < 40).toBe(true);
+      const gapX = Math.max(0, k1.x - (sw.x + sw.w), sw.x - (k1.x + k1.w)), gapY = Math.max(0, k1.y - (sw.y + sw.h), sw.y - (k1.y + k1.h));
+      expect(Math.max(gapX, gapY)).toBeLessThanOrEqual(32);
       expect(legend.w).toBeGreaterThan(0);
     }
   });
@@ -308,4 +310,93 @@ it('draws unchanged code grey and dashed, and says so in the key', async () => {
   const svg = renderSvg(scene);
   expect(svg).toContain('Grey dashed box = unchanged');
   expect(svg).toContain('class="ct-s ct-x"');
+});
+
+describe('flowchart exits and unconnected groups', () => {
+  const slice = readFileSync(new URL('./fixtures/slice-flow.dgm', import.meta.url), 'utf8');
+  const exits = [['d2', 'e1'], ['d3', 'e2'], ['d4', 'e3'], ['d5', 'e4'], ['d6', 'e5']];
+
+  it('draws a legend as a row of small chips, and only a legend', () => {
+    for (const dir of ['right', 'down'] as const) {
+      const s = layout(parse(slice.replace('title: Slice flow: like and dislike', `title: Slice flow: like and dislike\ndirection: ${dir}`)).doc);
+      const at = (id: string) => s.nodes.find(n => n.id === id)!;
+      const keys = ['kn', 'km', 'ke', 'kx'].map(at);
+      for (const k of keys) { expect(k.h, `${dir} ${k.id}`).toBeLessThanOrEqual(32); expect(k.y).toBe(keys[0].y); }
+      for (let i = 1; i < keys.length; i++) expect(keys[i].x - (keys[i - 1].x + keys[i - 1].w)).toBeLessThanOrEqual(24);
+      expect(at('l0').h).toBeGreaterThanOrEqual(44); // steps keep their size
+    }
+    // the same group under another name, or with an arrow into it, is drawn as ordinary steps
+    for (const src of [slice.replace('group legend: Legend', 'group palette: Palette'), slice + '\nl2 -> kn\n']) {
+      const s = layout(parse(src).doc);
+      expect(s.nodes.find(n => n.id === 'kn')!.h).toBeGreaterThanOrEqual(44);
+    }
+  });
+
+  it('hangs each exit straight off its step: under it across, beside it down', () => {
+    for (const dir of ['right', 'down'] as const) {
+      const doc = parse(slice.replace('title: Slice flow: like and dislike', `title: Slice flow: like and dislike\ndirection: ${dir}`)).doc;
+      const s = layout(doc);
+      const at = (id: string) => s.nodes.find(n => n.id === id)!;
+      for (const [from, to] of exits) {
+        const d = at(from), x = at(to), e = s.edges.find(ed => ed.from === from && ed.to === to)!;
+        expect(e.points, `${dir} ${from} -> ${to}`).toHaveLength(4); // one straight segment
+        if (dir === 'right') { expect(Math.abs(x.x + x.w / 2 - (d.x + d.w / 2))).toBeLessThan(1); expect(x.y).toBeGreaterThan(d.y + d.h); }
+        else { expect(Math.abs(x.y + x.h / 2 - (d.y + d.h / 2))).toBeLessThan(1); expect(x.x).toBeGreaterThan(d.x + d.w); }
+      }
+      const q = quality(s, membershipOf(doc));
+      expect([q.nodeOverlaps, q.groupViolations, q.edgeThroughNode]).toEqual([0, 0, 0]);
+    }
+  });
+
+  it('draws scenarios as swimlanes under a legend strip', () => {
+    for (const dir of ['right', 'down'] as const) {
+      const doc = parse(slice.replace('title: Slice flow: like and dislike', `title: Slice flow: like and dislike\ndirection: ${dir}`)).doc;
+      const s = layout(doc);
+      const g = (id: string) => s.groups.find(x => x.id === id)!;
+      const keys = ['kn', 'km', 'ke', 'kx'].map(id => s.nodes.find(n => n.id === id)!);
+      expect(new Set(keys.map(k => k.y)).size).toBe(1);
+      // the legend is a borderless strip above the lanes, starting where they start
+      expect(g('legend').style?.legend).toBe('true');
+      expect(g('legend').x).toBe(g('like').x);
+      expect(g('legend').y + g('legend').h).toBeLessThan(Math.min(g('like').y, g('dislike').y));
+      // lanes start on one line and run the same length
+      if (dir === 'right') {
+        expect(g('like').x).toBe(g('dislike').x);
+        expect(g('like').w).toBe(g('dislike').w);
+        expect(g('dislike').y).toBeGreaterThan(g('like').y + g('like').h);
+      } else {
+        expect(g('like').y).toBe(g('dislike').y);
+        expect(g('like').h).toBe(g('dislike').h);
+        expect(g('dislike').x).toBeGreaterThan(g('like').x + g('like').w);
+      }
+      const q = quality(s, membershipOf(doc));
+      expect([q.nodeOverlaps, q.groupViolations, q.edgeThroughNode]).toEqual([0, 0, 0]);
+    }
+  });
+
+  it('leaves the stores of an architecture where the layers put them', () => {
+    const s = layout(parse('api: API\ndb: Postgres [cylinder]\ncache: Redis [cylinder]\napi -> db: write\napi -> cache: read').doc);
+    const api = s.nodes.find(n => n.id === 'api')!;
+    for (const id of ['db', 'cache']) expect(s.nodes.find(n => n.id === id)!.y).toBeGreaterThan(api.y + api.h);
+  });
+
+  it('never makes boxes, groups or arrows collide when it hangs exits or packs groups', () => {
+    fc.assert(fc.property(
+      fc.integer({ min: 3, max: 9 }), fc.constantFrom('right', 'down'), fc.array(fc.nat(), { maxLength: 9 }),
+      fc.array(fc.tuple(fc.nat(), fc.boolean()), { minLength: 1, maxLength: 6 }), fc.nat(),
+      (n, dir, groupOf, exitsAt, legend) => {
+        let src = `direction: ${dir}\n`;
+        const lanes = new Map<number, string[]>();
+        const line = (i: number) => `n${i}: Step ${i}${exitsAt.some(([a]) => a % n === i) ? ' [diamond]' : ''}`;
+        for (let i = 0; i < n; i++) { const g = (groupOf[i] ?? 0) % 2; lanes.set(g, [...(lanes.get(g) ?? []), line(i)]); }
+        src += `group main: Main {\n${(lanes.get(0) ?? []).map(l => '  ' + l + '\n').join('')}}\n`;
+        src += (lanes.get(1) ?? []).join('\n') + '\n';
+        for (let i = 0; i + 1 < n; i++) src += `n${i} -> n${i + 1}: next\n`;
+        exitsAt.forEach(([a, err], k) => { src += `x${k}: Exit ${k}${err ? ' [error]' : ''}\nn${a % n} -> x${k}: no\n`; });
+        if (legend % 2) src += 'group key: Key {\n  k1: One [compute]\n  k2: Two [error]\n}\n';
+        const doc = parse(src).doc;
+        const q = quality(layout(doc), membershipOf(doc));
+        expect([q.nodeOverlaps, q.groupViolations, q.edgeThroughNode]).toEqual([0, 0, 0]);
+      }), { numRuns: 200 });
+  }, 60_000);
 });

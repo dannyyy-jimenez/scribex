@@ -41,8 +41,12 @@ function covers(scene: Scene, r: R, home: SceneGroup | undefined): number {
 /** Open a gap of `size` across the drawing at `cut` (a y for 'y', an x for 'x'): what lies past it moves on. */
 function openGap(scene: Scene, axis: 'x' | 'y', cut: number, size: number): void {
   const len = axis === 'y' ? 'h' : 'w';
-  for (const n of scene.nodes) if (n[axis] > cut) n[axis] += size;
+  // a legend strip is a caption above the drawing: a gap neither splits its row of keys nor stretches it
+  const strips = scene.groups.filter(g => g.style?.legend);
+  const inStrip = (n: R) => strips.some(g => inside(n, g));
+  for (const n of scene.nodes) if (n[axis] > cut && !inStrip(n)) n[axis] += size;
   for (const g of scene.groups) {
+    if (g.style?.legend) continue;
     if (g[axis] > cut) g[axis] += size;
     else if (g[axis] + g[len] > cut) g[len] += size;
   }
@@ -119,7 +123,7 @@ export function placeNotes(scene: Scene, notes: Node[], direction = 'down'): voi
         const cut = freeCut(scene, axis, start, dir);
         // what the gap disturbs: other groups it stretches and arrows it lengthens
         const len = axis === 'y' ? 'h' : 'w', off = axis === 'x' ? 0 : 1;
-        const stretched = scene.groups.filter(g => g[axis] < cut && g[axis] + g[len] > cut && !inside(t, g)).length;
+        const stretched = scene.groups.filter(g => !g.style?.legend && g[axis] < cut && g[axis] + g[len] > cut && !inside(t, g)).length;
         const longer = scene.edges.filter(e => {
           const v = e.points.filter((_, i) => i % 2 === off);
           return v.some(p => p < cut) && v.some(p => p > cut);

@@ -262,6 +262,8 @@ function frameInner(g: SceneGroup): string {
 
 export function groupInner(g: SceneGroup): string {
   if (g.style?.frame) return frameInner(g);
+  // a legend is a caption: its title in line with its keys, no box
+  if (g.style?.legend) return `<text class="gt" x="${n1(g.x)}" y="${n1(g.y + g.h / 2 + 4)}">${esc(g.label)}</text>`;
   const role = roleOf(g.style);
   const hl = g.style?.highlight ? ' hl' : '';
   return `<rect class="g r-${role}${hl}" x="${g.x}" y="${g.y}" width="${g.w}" height="${g.h}" rx="12"/>` +

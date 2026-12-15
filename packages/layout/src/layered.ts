@@ -74,6 +74,36 @@ export function nodeSize(n: Pick<DNode, 'label' | 'shape'>, wrapW: number): { w:
   return out(Math.ceil(Math.max(w, minW) / 16) * 16, Math.ceil(Math.max(h, MIN_H) / 8) * 8);
 }
 
+/**
+ * Nodes of a legend: a group called Legend or Key (by id or title) that no arrow touches. Its keys are drawn as small
+ * chips, so the legend reads as a caption rather than as a step of the flow.
+ */
+export function legendNodes(doc: Pick<Doc, 'nodes' | 'edges' | 'groups'>): Set<string> {
+  const out = new Set<string>();
+  const named = (g: { id: string; label?: string }) => /^(legend|key)$/i.test(g.id) || /^(legend|key)$/i.test(splitGroupLabel(g.label ?? '').label.trim());
+  for (const g of doc.groups.values()) {
+    if (!named(g)) continue;
+    const ids = [...doc.nodes.values()].filter(n => n.group === g.id).map(n => n.id);
+    if (!ids.length || ids.length > 12 || ids.some(id => doc.nodes.get(id)!.shape === 'note')) continue;
+    const set = new Set(ids);
+    if ([...doc.edges.values()].some(e => set.has(e.from) || set.has(e.to))) continue;
+    if ([...doc.groups.values()].some(c => c.parent === g.id)) continue;
+    for (const id of ids) out.add(id);
+  }
+  return out;
+}
+
+/** A legend key: one short bold line in a small chip. */
+function chipSize(n: Pick<DNode, 'label' | 'shape'>): { w: number; h: number; lines: string[]; sub?: string[] } {
+  const { title } = splitLabel(n.label);
+  const lines = wrap(title, 160, FONT.size, true);
+  let tw = 0;
+  for (const l of lines) tw = Math.max(tw, textWidth(l, FONT.size, true));
+  const round = n.shape === 'circle' || n.shape === 'diamond';
+  const w = Math.max(tw + 24, 48) * (round ? 1.4 : 1), h = lines.length * FONT.lineHeight + 12;
+  return { w: Math.ceil(w / 8) * 8, h: Math.ceil(Math.max(h, 28) / 4) * 4, lines };
+}
+
 function labelSize(label: string) {
   const lines = wrap(label, 140, LABEL_SIZE);
   let tw = 0;
@@ -186,7 +216,166 @@ function layoutKind(kinds: Kinds, doc: Doc, opts: LayoutOptions): Scene {
   return scene;
 }
 
+// A laptop window: packed layouts are judged by how large they show when fitted to it.
+const SCREEN_W = 1600, SCREEN_H = 1000, BLOCK_GAP = 24;
+const fitScale = (s: { width: number; height: number }) => Math.min(SCREEN_W / s.width, SCREEN_H / s.height, 1);
+
+const LANE_GAP = 24, KEY_GAP = 12;
+const laneScenes = new WeakSet<Scene>();
+
+/** A legend as a borderless key strip: its title, then its keys as small chips in one row. */
+function legendStrip(doc: Doc, gid: string, ids: string[]): Scene {
+  const g = doc.groups.get(gid)!;
+  const label = splitGroupLabel(g.label ?? gid).label;
+  const lw = Math.ceil(textWidth(label, 12, true));
+  const chips = ids.map(id => ({ n: doc.nodes.get(id)!, ...chipSize(doc.nodes.get(id)!) }));
+  const h = Math.max(...chips.map(c => c.h));
+  let x = MARGIN + lw + 16;
+  const nodes: SceneNode[] = chips.map(c => {
+    const node: SceneNode = { id: c.n.id, x, y: MARGIN + (h - c.h) / 2, w: c.w, h: c.h, shape: c.n.shape, lines: c.lines };
+    if (c.n.style) node.style = c.n.style;
+    x += c.w + KEY_GAP;
+    return node;
+  });
+  const w = x - KEY_GAP - MARGIN;
+  const group: SceneGroup = { id: gid, x: MARGIN, y: MARGIN, w, h, label, depth: 0, style: { ...(g.style ?? {}), legend: 'true' } };
+  return { width: w + 2 * MARGIN, height: h + 2 * MARGIN, direction: 'right', nodes, edges: [], groups: [group], stats: { ms: 0, crossings: 0 } };
+}
+
+/**
+ * Swimlanes: each scenario group is a lane. Lanes stack one under another (side by side when the flow runs down),
+ * start on one line and share one length, so their first steps line up. A legend sits above them as a key strip.
+ */
+function laneScene(doc: Doc, dir: Direction, parts: { scene: Scene; size: { w: number; h: number }; legend: boolean; group: string }[]): Scene {
+  const horiz = dir === 'right' || dir === 'left';
+  const scene: Scene = { width: 0, height: 0, direction: dir, nodes: [], edges: [], groups: [], stats: { ms: 0, crossings: 0 } };
+  const lanes = parts.filter(p => !p.legend), keys = parts.filter(p => p.legend);
+  const length = Math.max(...lanes.map(p => (horiz ? p.size.w : p.size.h)));
+  let y = 0, x = 0, keysW = 0;
+  const put = (p: (typeof parts)[number], dx: number, dy: number) => {
+    const s = p.scene;
+    dx -= MARGIN; dy -= MARGIN;
+    for (const n of s.nodes) scene.nodes.push({ ...n, x: n.x + dx, y: n.y + dy });
+    for (const g of s.groups) {
+      const moved = { ...g, x: g.x + dx, y: g.y + dy };
+      // the lane's own box runs the full lane length
+      if (!p.legend && g.id === p.group) { if (horiz) moved.w = length - (g.x - MARGIN); else moved.h = length - (g.y - MARGIN); }
+      scene.groups.push(moved);
+    }
+    for (const e of s.edges) scene.edges.push({ ...e, points: e.points.map((v, j) => v + (j % 2 ? dy : dx)), ...(e.label ? { label: { ...e.label, x: e.label.x + dx, y: e.label.y + dy } } : {}) });
+    scene.stats.crossings += s.stats.crossings;
+  };
+  // key strips in a row above the lanes
+  let keyRowH = 0;
+  for (const k of keys) { put(k, MARGIN + x, MARGIN); x += k.size.w + 32; keyRowH = Math.max(keyRowH, k.size.h); keysW = x - 32; }
+  y = keys.length ? keyRowH + LANE_GAP : 0;
+  x = 0;
+  let extent = 0;
+  for (const p of lanes) {
+    if (horiz) { put(p, MARGIN, MARGIN + y); y += p.size.h + LANE_GAP; }
+    else { put(p, MARGIN + x, MARGIN + y); x += p.size.w + LANE_GAP; extent = Math.max(extent, p.size.h); }
+  }
+  const w = horiz ? Math.max(length, keysW) : Math.max(x - LANE_GAP, keysW);
+  const h = horiz ? y - LANE_GAP : y + length;
+  scene.width = Math.ceil(w + 2 * MARGIN); scene.height = Math.ceil(h + 2 * MARGIN);
+  if (doc.meta.title) scene.title = doc.meta.title;
+  if (doc.meta.theme) scene.theme = doc.meta.theme;
+  laneScenes.add(scene);
+  return scene;
+}
+
+/**
+ * Top-level groups and loose clusters that no arrow connects: each one is laid out on its own (a block with no arrows,
+ * such as a legend, as a row) and the blocks are packed in rows, in source order, at the row width that shows the
+ * drawing largest on a laptop screen. Undefined when the diagram is one connected piece.
+ */
+function packedBlocks(doc: Doc, opts: LayoutOptions): Scene | undefined {
+  const m = membershipOf(doc);
+  // block of a node: its top-level group, or a connected component of loose nodes
+  const parent = new Map<string, string>();
+  const find = (x: string): string => { while (parent.get(x) !== x) { parent.set(x, parent.get(parent.get(x)!)!); x = parent.get(x)!; } return x; };
+  const key = (id: string) => (m.get(id)?.length ? 'g:' + m.get(id)![0] : 'n:' + id);
+  for (const id of doc.nodes.keys()) { const k = key(id); if (!parent.has(k)) parent.set(k, k); }
+  for (const e of doc.edges.values()) {
+    if (!doc.nodes.has(e.from) || !doc.nodes.has(e.to)) continue;
+    const a = find(key(e.from)), b = find(key(e.to));
+    if (a !== b) {
+      // an arrow between two top-level groups ties the drawing together: keep the shared layout
+      if (a.startsWith('g:') && b.startsWith('g:')) return undefined;
+      parent.set(a.startsWith('g:') ? b : a, a.startsWith('g:') ? a : b);
+    }
+  }
+  const order: string[] = [], members = new Map<string, string[]>();
+  for (const id of doc.nodes.keys()) {
+    const b = find(key(id));
+    if (!members.has(b)) { members.set(b, []); order.push(b); }
+    members.get(b)!.push(id);
+  }
+  if (order.length < 2 || order.length > 24) return undefined;
+  const dir: Direction = opts.direction ?? ((doc.meta.direction as Direction) || 'down');
+  const legend = legendNodes(doc);
+  const isLegend = (b: string) => members.get(b)!.every(id => legend.has(id));
+  // lanes: every block but a legend is exactly one top-level group, with every node inside it
+  const lanes = order.filter(b => !isLegend(b));
+  const laneMode = lanes.length >= 1 && lanes.length <= 8 && (lanes.length >= 2 || order.length > lanes.length) &&
+    lanes.every(b => b.startsWith('g:') && members.get(b)!.every(id => (m.get(id)?.length ?? 0) > 0));
+  const blocks = order.map(b => {
+    if (laneMode && isLegend(b)) return legendStrip(doc, b.slice(2), members.get(b)!);
+    const ids = new Set(members.get(b)!);
+    const groups = new Map([...doc.groups].filter(([gid]) => [...ids].some(id => m.get(id)!.includes(gid))));
+    const edges = new Map([...doc.edges].filter(([, e]) => ids.has(e.from) && ids.has(e.to)));
+    const nodes = new Map([...doc.nodes].filter(([id]) => ids.has(id)));
+    // a block with no arrows (a legend, a palette) reads as a row whatever the flow direction
+    const across = !edges.size && (dir === 'right' || dir === 'left') ? 'down' : dir;
+    const { title: _t, ...meta } = doc.meta;
+    const sub = { meta: { ...meta, direction: across }, groups, nodes, edges };
+    // a legend's chips sit close together
+    const keys = legendNodes(sub).size === nodes.size;
+    return layoutFlow(sub, { ...opts, direction: across, ...(keys ? { nodeSep: 16 } : {}) });
+  });
+  // content size of each block (layoutOnce leaves MARGIN on every side)
+  const size = blocks.map(s => ({ w: s.width - 2 * MARGIN, h: s.height - 2 * MARGIN }));
+  if (laneMode) return laneScene(doc, dir, order.map((b, i) => ({ scene: blocks[i], size: size[i], legend: isLegend(b), group: b.slice(2) })));
+  const arrange = (limit: number) => {
+    const at: { x: number; y: number }[] = [];
+    let x = 0, y = 0, rowH = 0, width = 0;
+    size.forEach((b, i) => {
+      if (x > 0 && x + b.w > limit) { y += rowH + BLOCK_GAP; x = 0; rowH = 0; }
+      at[i] = { x, y };
+      x += b.w + BLOCK_GAP; rowH = Math.max(rowH, b.h); width = Math.max(width, x - BLOCK_GAP);
+    });
+    return { at, width: width + 2 * MARGIN, height: y + rowH + 2 * MARGIN };
+  };
+  // try each place a row can break, keep the arrangement that shows largest
+  const limits = new Set<number>([Math.max(...size.map(b => b.w))]);
+  let run = 0;
+  for (const b of size) { run += b.w + BLOCK_GAP; limits.add(run - BLOCK_GAP); }
+  let best = arrange(Infinity);
+  for (const l of limits) { const a = arrange(l); if (fitScale(a) > fitScale(best) + 1e-6) best = a; }
+  const scene: Scene = { width: Math.ceil(best.width), height: Math.ceil(best.height), direction: dir, nodes: [], edges: [], groups: [], stats: { ms: 0, crossings: 0 } };
+  blocks.forEach((s, i) => {
+    const dx = best.at[i].x, dy = best.at[i].y;
+    for (const n of s.nodes) scene.nodes.push({ ...n, x: n.x + dx, y: n.y + dy });
+    for (const g of s.groups) scene.groups.push({ ...g, x: g.x + dx, y: g.y + dy });
+    for (const e of s.edges) scene.edges.push({ ...e, points: e.points.map((v, j) => v + (j % 2 ? dy : dx)), ...(e.label ? { label: { ...e.label, x: e.label.x + dx, y: e.label.y + dy } } : {}) });
+    scene.stats.crossings += s.stats.crossings;
+  });
+  if (doc.meta.title) scene.title = doc.meta.title;
+  if (doc.meta.theme) scene.theme = doc.meta.theme;
+  return scene;
+}
+
 function layoutFlow(doc: Doc, opts: LayoutOptions): Scene {
+  if (!opts.placement && !opts.prev && doc.groups.size && doc.nodes.size <= 150 && !opts.unpacked) {
+    const shared = layoutFlow(doc, { ...opts, unpacked: true });
+    const packed = packedBlocks(doc, { ...opts, unpacked: true });
+    if (!packed) return shared;
+    // swimlanes are the convention for scenarios side by side: kept unless they show clearly smaller on a laptop screen
+    if (laneScenes.has(packed)) return fitScale(packed) >= fitScale(shared) * 0.9 ? packed : shared;
+    // packed when it shows at least as large and wastes clearly less of the canvas, so diagrams that already fit keep their layout
+    const area = (sc: Scene) => sc.width * sc.height;
+    return fitScale(packed) >= fitScale(shared) - 1e-6 && area(packed) < area(shared) * 0.85 ? packed : shared;
+  }
   if (opts.placement || doc.nodes.size > 150) return layoutOnce(doc, opts);
   const t0 = now();
   // both placements share one ordering: it depends only on the graph
@@ -195,8 +384,74 @@ function layoutFlow(doc: Doc, opts: LayoutOptions): Scene {
   const b = layoutOnce(doc, { ...opts, placement: 'qp' }, shared);
   const m = membershipOf(doc);
   const best = quality(b, m).score > quality(a, m).score + 0.05 ? b : a;
+  hangExits(best, doc);
   best.stats.ms = Math.round((now() - t0) * 100) / 100;
   return best;
+}
+
+/**
+ * An exit that only a decision leads to, and that leads nowhere (an error, a stop), hangs right off its decision:
+ * under it when the flow runs across, beside it when the flow runs down, joined by one short straight arrow. It moves
+ * only when that spot is clear of boxes and arrows and stays inside exactly the groups it belongs to.
+ */
+function hangExits(scene: Scene, doc: Doc): void {
+  const across = scene.direction === 'right' || scene.direction === 'left';
+  const byId = new Map(scene.nodes.map(n => [n.id, n]));
+  const outs = new Map<string, number>(), ins = new Map<string, number>();
+  for (const e of doc.edges.values()) { outs.set(e.from, (outs.get(e.from) ?? 0) + 1); ins.set(e.to, (ins.get(e.to) ?? 0) + 1); }
+  const member = membershipOf(doc);
+  const pad = 12, GAP0 = 56;
+  const hits = (a: { x: number; y: number; w: number; h: number }, b: { x: number; y: number; w: number; h: number }, p = 0) =>
+    a.x < b.x + b.w + p && b.x < a.x + a.w + p && a.y < b.y + b.h + p && b.y < a.y + a.h + p;
+  const within = (a: { x: number; y: number; w: number; h: number }, g: { x: number; y: number; w: number; h: number }) =>
+    a.x >= g.x + 8 && a.y >= g.y + 28 && a.x + a.w <= g.x + g.w - 8 && a.y + a.h <= g.y + g.h - 8;
+  for (const e of doc.edges.values()) {
+    const d = byId.get(e.from), x = byId.get(e.to), se = scene.edges.find(s => s.id === e.id);
+    if (!d || !x || !se || d === x || x.shape === 'note' || (outs.get(d.id) ?? 0) < 2 || ins.get(x.id) !== 1 || outs.get(x.id)) continue;
+    // flowchart exits only: out of a decision, or into an error or stop. A store at the end of a service's arrows is a
+    // layer of an architecture, not an exit, and stays where the layout put it.
+    // An error or stop always hangs; any other branch of a decision only beside a path that goes on (when every
+    // branch ends, none of them is the side exit).
+    const goesOn = () => [...doc.edges.values()].some(o => o.from === d.id && o.to !== x.id && ((outs.get(o.to) ?? 0) > 0 || (ins.get(o.to) ?? 0) > 1));
+    if (x.style?.role !== 'error' && !(d.shape === 'diamond' && goesOn())) continue;
+    const cx = d.x + d.w / 2, cy = d.y + d.h / 2;
+    // room for the arrow's label between the two
+    const GAP = Math.max(GAP0, ((across ? se.label?.h : se.label?.w) ?? 0) + 32);
+    const r = across ? { x: cx - x.w / 2, y: d.y + d.h + GAP, w: x.w, h: x.h } : { x: d.x + d.w + GAP, y: cy - x.h / 2, w: x.w, h: x.h };
+    const pts = across ? [cx, d.y + d.h, cx, r.y] : [d.x + d.w, cy, r.x, cy];
+    const seg = { x: Math.min(pts[0], pts[2]), y: Math.min(pts[1], pts[3]), w: Math.abs(pts[2] - pts[0]), h: Math.abs(pts[3] - pts[1]) };
+    if (scene.nodes.some(n => n !== x && n !== d && (hits(r, n, pad) || hits(seg, n, 4)))) continue;
+    const blocked = scene.edges.some(o => {
+      if (o === se || o.from === x.id || o.to === x.id) return false;
+      for (let i = 0; i + 3 < o.points.length; i += 2) {
+        const os = { x: Math.min(o.points[i], o.points[i + 2]), y: Math.min(o.points[i + 1], o.points[i + 3]), w: Math.abs(o.points[i + 2] - o.points[i]), h: Math.abs(o.points[i + 3] - o.points[i + 1]) };
+        if (hits(r, os, 6) || hits(seg, os, 2)) return true;
+      }
+      return !!o.label && hits(r, o.label, 6);
+    });
+    if (blocked) continue;
+    const mine = member.get(x.id) ?? [];
+    if (scene.groups.some(g => !mine.includes(g.id) && hits(r, g, 4))) continue;
+    // its own groups grow to hold it, when the larger box runs into nothing else
+    const grown = new Map<string, { x: number; y: number; w: number; h: number }>();
+    for (const g of scene.groups) if (mine.includes(g.id) && !within(r, g)) {
+      const right = Math.max(g.x + g.w, r.x + r.w + 8 + 12 * (mine.length - 1 - mine.indexOf(g.id)));
+      const bottom = Math.max(g.y + g.h, r.y + r.h + 8 + 12 * (mine.length - 1 - mine.indexOf(g.id)));
+      if (r.x < g.x + 8 || r.y < g.y + 28) { grown.clear(); grown.set('', g); break; }
+      grown.set(g.id, { x: g.x, y: g.y, w: right - g.x, h: bottom - g.y });
+    }
+    if (grown.has('')) continue;
+    const inside = (id: string) => (sid: string) => (member.get(sid) ?? []).includes(id);
+    if ([...grown].some(([id, b]) =>
+      scene.nodes.some(n => n !== x && !inside(id)(n.id) && hits(b, n, 4)) ||
+      scene.groups.some(o => o.id !== id && !mine.includes(o.id) && !(doc.groups.get(o.id)?.parent === id) && hits(b, o, 4)))) continue;
+    for (const g of scene.groups) { const b = grown.get(g.id); if (b) { g.w = b.w; g.h = b.h; } }
+    scene.width = Math.max(scene.width, Math.ceil(Math.max(r.x + r.w, ...[...grown.values()].map(b => b.x + b.w)) + MARGIN));
+    scene.height = Math.max(scene.height, Math.ceil(Math.max(r.y + r.h, ...[...grown.values()].map(b => b.y + b.h)) + MARGIN));
+    x.x = r.x; x.y = r.y;
+    se.points = pts;
+    if (se.label) { se.label.x = (pts[0] + pts[2]) / 2 - se.label.w / 2; se.label.y = (pts[1] + pts[3]) / 2 - se.label.h / 2; }
+  }
 }
 
 interface Shared {
@@ -226,7 +481,8 @@ function layoutOnce(doc: Doc, opts: LayoutOptions, shared: Shared = {}): Scene {
   const N = nodes.length;
   const index = new Map<string, number>();
   nodes.forEach((n, i) => index.set(n.id, i));
-  const sizes = nodes.map(n => nodeSize(n, wrapW));
+  const legend = legendNodes(doc);
+  const sizes = nodes.map(n => (legend.has(n.id) ? chipSize(n) : nodeSize(n, wrapW)));
 
   // group ancestry paths (outermost first)
   const pathCache = new Map<string, string[]>();
@@ -378,7 +634,7 @@ function layoutOnce(doc: Doc, opts: LayoutOptions, shared: Shared = {}): Scene {
     const SNAP = horiz ? Infinity : 20;
     const along = (i: number) => (horiz ? sizes[i].w : sizes[i].h);
     const byLayer = new Map<number, number[]>();
-    for (let i = 0; i < N; i++) if (BOXY.has(nodes[i].shape)) { const l = byLayer.get(layer[i]) ?? []; l.push(i); byLayer.set(layer[i], l); }
+    for (let i = 0; i < N; i++) if (BOXY.has(nodes[i].shape) && !legend.has(nodes[i].id)) { const l = byLayer.get(layer[i]) ?? []; l.push(i); byLayer.set(layer[i], l); }
     for (const ids of byLayer.values()) {
       ids.sort((a, b) => along(b) - along(a) || a - b);
       for (let k = 0; k < ids.length;) {
@@ -703,6 +959,7 @@ function layoutOnce(doc: Doc, opts: LayoutOptions, shared: Shared = {}): Scene {
     if (kind[a] === 3) return GROUP_PAD + (horiz ? GROUP_HEAD : 0) + (kind[b] === 4 ? 24 : 0);
     if (kind[b] === 4) return GROUP_PAD;
     if (kind[a] === 4 || kind[b] === 3) return nodeSep / 2 + (kind[a] === 0 ? loopExtra[a] : 0);
+    if (kind[a] === 0 && kind[b] === 0 && legend.has(nodes[a].id) && legend.has(nodes[b].id)) return 16; // legend chips sit close
     let g = kind[a] === 0 && kind[b] === 0 ? nodeSep : kind[a] === 1 || kind[b] === 1 ? EDGE_SEP : 20;
     if (kind[a] === 0) g += loopExtra[a];
     return g;
