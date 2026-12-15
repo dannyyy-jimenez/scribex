@@ -39,8 +39,11 @@ it('serves docs, the viewer and the sample with scripts from this origin only', 
   const replay = (await get('/replay.js'))!;
   expect(replay.headers.get('content-type')).toContain('javascript');
   const replayJs = await replay.text();
-  expect(replayJs).toContain("setAttribute('aria-label', 'Play history')");
-  expect(replayJs).toContain("setAttribute('aria-label', 'Pause history')");
+  expect(replayJs).toContain("setAttribute('aria-label', 'Play the build')");
+  expect(replayJs).toContain("setAttribute('aria-label', 'Pause')");
+  // the script parses, and the docs page carries the player's parts
+  expect(() => new Function(replayJs)).not.toThrow();
+  for (const part of ['class="rtrack"', 'class="rlog"', 'aria-label="Play the build"', 'class="rlabel"']) expect(html).toContain(part);
 
   const sample = (await get('/docs/sample.html'))!;
   const body = await sample.text();
