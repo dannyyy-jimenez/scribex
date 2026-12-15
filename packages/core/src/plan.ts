@@ -195,6 +195,9 @@ export function planIntent(items: readonly { doc: Doc; ref?: string }[], done: r
   const MAX_LISTED = 40;
   const started = Date.now();
   const BUDGET_MS = 2000;
+  // out of time: stop checking, and never approve a plan whose checks did not all run
+  let stopped = false;
+  const overBudget = () => (stopped ||= Date.now() - started > BUDGET_MS);
   let extra = 0;
   const pushListed = (message: string) => {
     if (problems.length < MAX_LISTED) problems.push(message);
@@ -240,10 +243,10 @@ export function planIntent(items: readonly { doc: Doc; ref?: string }[], done: r
   const ownerOf = (repo: string, file: string): string[] => {
     const out = (exact.get(repo + '\0' + file.toLowerCase()) ?? []).map(r => r.task);
     for (const folder of folders.get(repo) ?? []) if (file.toLowerCase().startsWith(folder.path.toLowerCase())) out.push(folder.task);
-    return out;
+    return [...new Set(out)];
   };
-  for (const a of tasks) for (const f of a.reads) {
-    if (Date.now() - started > BUDGET_MS) { pushListed('planning stopped: this intent is too large to check within the time budget; split it into smaller plans'); break; }
+  reads: for (const a of tasks) for (const f of a.reads) {
+    if (overBudget()) break reads;
     for (const owner of ownerOf(a.repo, f)) {
       if (owner === a.key || before.get(a.key)?.has(owner)) continue;
       pushListed(`${a.key} uses ${where(a.repo, f)}, which ${owner} changes: add needs: ${owner} to ${a.key}`);
@@ -253,7 +256,7 @@ export function planIntent(items: readonly { doc: Doc; ref?: string }[], done: r
   // a call into a file another task owns must use a method that task's design binds to that file
   const methods = new Map([...designs].map(([k, d]) => [k, methodsByFile(d)]));
   for (const a of tasks) {
-    if (Date.now() - started > BUDGET_MS) break;
+    if (overBudget()) break;
     const calls = methodsByFile(designs.get(a.key)!);
     for (const f of a.reads) for (const b of tasks) {
       if (a === b || a.repo !== b.repo || !b.owns.some(x => x.toLowerCase() === f.toLowerCase())) continue;
@@ -299,6 +302,7 @@ export function planIntent(items: readonly { doc: Doc; ref?: string }[], done: r
     else for (const n of byKey.get(k)!.needs) if (!doneSet.has(n)) problems.push(`done: ${k} cannot be done before ${n}, which it needs`);
   }
   if (extra) problems.push(`and ${extra} more`);
+  if (stopped) problems.push('planning stopped before every check ran: this intent is too large to check within the time budget; split it into smaller plans');
   if (problems.length) throw new PlanError([...new Set(problems)]);
   const ready = waves.flat().filter(k => !doneSet.has(k) && byKey.get(k)!.needs.every(n => doneSet.has(n)));
   return {

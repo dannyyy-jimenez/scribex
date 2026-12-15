@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { diffText, parse, patchText, planIntent, planSource, planText, print, PlanError, type Plan } from '@scribex/core';
 
 const example = (f: string) => readFileSync(new URL(`../../../examples/intent/${f}.dgm`, import.meta.url), 'utf8');
@@ -154,4 +154,20 @@ describe('planning keys', () => {
     // a patch to an intent diagram reads planning keys as settings
     expect(patchText(planned, 'needs: b, c').doc.meta.needs).toBe('b, c');
   });
+});
+
+it('never approves a plan whose checks ran out of time', () => {
+  // receipt calls giftLines, which gift's design does not define, so a full check refuses this split
+  const receipt = example('receipt').replace('giftLine(order.gift)', 'giftLines(order.gift)').replace(/method="?giftLine"?/, 'method=giftLines');
+  const items = [spec, intent[0], intent[1], { doc: parse(receipt).doc, ref: 'receipt' }];
+  expect(() => planIntent(items)).toThrow(/calls giftLines/);
+  // wherever the clock runs out, the plan is still refused: by the check that ran, or because the checks stopped
+  for (let k = 1; k < 30; k++) {
+    let n = 0;
+    const clock = vi.spyOn(Date, 'now').mockImplementation(() => (++n > k ? 1e7 : 0));
+    let problems: string[] = [];
+    try { planIntent(items); } catch (e) { problems = (e as PlanError).problems; } finally { clock.mockRestore(); }
+    expect(problems.some(p => /calls giftLines|^planning stopped before every check ran/.test(p))).toBe(true);
+    expect(problems.filter(p => /planning stopped/.test(p)).length).toBeLessThanOrEqual(1);
+  }
 });
