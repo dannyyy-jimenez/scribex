@@ -348,16 +348,30 @@ describe('flowchart exits and unconnected groups', () => {
     }
   });
 
-  it('keeps a legend a row and packs unconnected groups when the flow runs across', () => {
-    const doc = parse(slice.replace('title: Slice flow: like and dislike', 'title: Slice flow: like and dislike\ndirection: right')).doc;
-    const s = layout(doc);
-    const keys = ['kn', 'km', 'ke', 'kx'].map(id => s.nodes.find(n => n.id === id)!);
-    expect(new Set(keys.map(k => k.y)).size).toBe(1);
-    // Legend and Like share the first row; Dislike runs below them
-    const g = (id: string) => s.groups.find(x => x.id === id)!;
-    expect(g('like').y).toBe(g('legend').y);
-    expect(g('dislike').y).toBeGreaterThan(g('like').y + g('like').h);
-    expect(s.height).toBeLessThan(layout(doc, { unpacked: true }).height);
+  it('draws scenarios as swimlanes under a legend strip', () => {
+    for (const dir of ['right', 'down'] as const) {
+      const doc = parse(slice.replace('title: Slice flow: like and dislike', `title: Slice flow: like and dislike\ndirection: ${dir}`)).doc;
+      const s = layout(doc);
+      const g = (id: string) => s.groups.find(x => x.id === id)!;
+      const keys = ['kn', 'km', 'ke', 'kx'].map(id => s.nodes.find(n => n.id === id)!);
+      expect(new Set(keys.map(k => k.y)).size).toBe(1);
+      // the legend is a borderless strip above the lanes, starting where they start
+      expect(g('legend').style?.legend).toBe('true');
+      expect(g('legend').x).toBe(g('like').x);
+      expect(g('legend').y + g('legend').h).toBeLessThan(Math.min(g('like').y, g('dislike').y));
+      // lanes start on one line and run the same length
+      if (dir === 'right') {
+        expect(g('like').x).toBe(g('dislike').x);
+        expect(g('like').w).toBe(g('dislike').w);
+        expect(g('dislike').y).toBeGreaterThan(g('like').y + g('like').h);
+      } else {
+        expect(g('like').y).toBe(g('dislike').y);
+        expect(g('like').h).toBe(g('dislike').h);
+        expect(g('dislike').x).toBeGreaterThan(g('like').x + g('like').w);
+      }
+      const q = quality(s, membershipOf(doc));
+      expect([q.nodeOverlaps, q.groupViolations, q.edgeThroughNode]).toEqual([0, 0, 0]);
+    }
   });
 
   it('leaves the stores of an architecture where the layers put them', () => {

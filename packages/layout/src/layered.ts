@@ -84,7 +84,7 @@ export function legendNodes(doc: Pick<Doc, 'nodes' | 'edges' | 'groups'>): Set<s
   for (const g of doc.groups.values()) {
     if (!named(g)) continue;
     const ids = [...doc.nodes.values()].filter(n => n.group === g.id).map(n => n.id);
-    if (!ids.length || ids.length > 12) continue;
+    if (!ids.length || ids.length > 12 || ids.some(id => doc.nodes.get(id)!.shape === 'note')) continue;
     const set = new Set(ids);
     if ([...doc.edges.values()].some(e => set.has(e.from) || set.has(e.to))) continue;
     if ([...doc.groups.values()].some(c => c.parent === g.id)) continue;
@@ -220,6 +220,70 @@ function layoutKind(kinds: Kinds, doc: Doc, opts: LayoutOptions): Scene {
 const SCREEN_W = 1600, SCREEN_H = 1000, BLOCK_GAP = 24;
 const fitScale = (s: { width: number; height: number }) => Math.min(SCREEN_W / s.width, SCREEN_H / s.height, 1);
 
+const LANE_GAP = 24, KEY_GAP = 12;
+const laneScenes = new WeakSet<Scene>();
+
+/** A legend as a borderless key strip: its title, then its keys as small chips in one row. */
+function legendStrip(doc: Doc, gid: string, ids: string[]): Scene {
+  const g = doc.groups.get(gid)!;
+  const label = splitGroupLabel(g.label ?? gid).label;
+  const lw = Math.ceil(textWidth(label, 12, true));
+  const chips = ids.map(id => ({ n: doc.nodes.get(id)!, ...chipSize(doc.nodes.get(id)!) }));
+  const h = Math.max(...chips.map(c => c.h));
+  let x = MARGIN + lw + 16;
+  const nodes: SceneNode[] = chips.map(c => {
+    const node: SceneNode = { id: c.n.id, x, y: MARGIN + (h - c.h) / 2, w: c.w, h: c.h, shape: c.n.shape, lines: c.lines };
+    if (c.n.style) node.style = c.n.style;
+    x += c.w + KEY_GAP;
+    return node;
+  });
+  const w = x - KEY_GAP - MARGIN;
+  const group: SceneGroup = { id: gid, x: MARGIN, y: MARGIN, w, h, label, depth: 0, style: { ...(g.style ?? {}), legend: 'true' } };
+  return { width: w + 2 * MARGIN, height: h + 2 * MARGIN, direction: 'right', nodes, edges: [], groups: [group], stats: { ms: 0, crossings: 0 } };
+}
+
+/**
+ * Swimlanes: each scenario group is a lane. Lanes stack one under another (side by side when the flow runs down),
+ * start on one line and share one length, so their first steps line up. A legend sits above them as a key strip.
+ */
+function laneScene(doc: Doc, dir: Direction, parts: { scene: Scene; size: { w: number; h: number }; legend: boolean; group: string }[]): Scene {
+  const horiz = dir === 'right' || dir === 'left';
+  const scene: Scene = { width: 0, height: 0, direction: dir, nodes: [], edges: [], groups: [], stats: { ms: 0, crossings: 0 } };
+  const lanes = parts.filter(p => !p.legend), keys = parts.filter(p => p.legend);
+  const length = Math.max(...lanes.map(p => (horiz ? p.size.w : p.size.h)));
+  let y = 0, x = 0, keysW = 0;
+  const put = (p: (typeof parts)[number], dx: number, dy: number) => {
+    const s = p.scene;
+    dx -= MARGIN; dy -= MARGIN;
+    for (const n of s.nodes) scene.nodes.push({ ...n, x: n.x + dx, y: n.y + dy });
+    for (const g of s.groups) {
+      const moved = { ...g, x: g.x + dx, y: g.y + dy };
+      // the lane's own box runs the full lane length
+      if (!p.legend && g.id === p.group) { if (horiz) moved.w = length - (g.x - MARGIN); else moved.h = length - (g.y - MARGIN); }
+      scene.groups.push(moved);
+    }
+    for (const e of s.edges) scene.edges.push({ ...e, points: e.points.map((v, j) => v + (j % 2 ? dy : dx)), ...(e.label ? { label: { ...e.label, x: e.label.x + dx, y: e.label.y + dy } } : {}) });
+    scene.stats.crossings += s.stats.crossings;
+  };
+  // key strips in a row above the lanes
+  let keyRowH = 0;
+  for (const k of keys) { put(k, MARGIN + x, MARGIN); x += k.size.w + 32; keyRowH = Math.max(keyRowH, k.size.h); keysW = x - 32; }
+  y = keys.length ? keyRowH + LANE_GAP : 0;
+  x = 0;
+  let extent = 0;
+  for (const p of lanes) {
+    if (horiz) { put(p, MARGIN, MARGIN + y); y += p.size.h + LANE_GAP; }
+    else { put(p, MARGIN + x, MARGIN + y); x += p.size.w + LANE_GAP; extent = Math.max(extent, p.size.h); }
+  }
+  const w = horiz ? Math.max(length, keysW) : Math.max(x - LANE_GAP, keysW);
+  const h = horiz ? y - LANE_GAP : y + length;
+  scene.width = Math.ceil(w + 2 * MARGIN); scene.height = Math.ceil(h + 2 * MARGIN);
+  if (doc.meta.title) scene.title = doc.meta.title;
+  if (doc.meta.theme) scene.theme = doc.meta.theme;
+  laneScenes.add(scene);
+  return scene;
+}
+
 /**
  * Top-level groups and loose clusters that no arrow connects: each one is laid out on its own (a block with no arrows,
  * such as a legend, as a row) and the blocks are packed in rows, in source order, at the row width that shows the
@@ -249,7 +313,14 @@ function packedBlocks(doc: Doc, opts: LayoutOptions): Scene | undefined {
   }
   if (order.length < 2 || order.length > 24) return undefined;
   const dir: Direction = opts.direction ?? ((doc.meta.direction as Direction) || 'down');
+  const legend = legendNodes(doc);
+  const isLegend = (b: string) => members.get(b)!.every(id => legend.has(id));
+  // lanes: every block but a legend is exactly one top-level group, with every node inside it
+  const lanes = order.filter(b => !isLegend(b));
+  const laneMode = lanes.length >= 1 && lanes.length <= 8 && (lanes.length >= 2 || order.length > lanes.length) &&
+    lanes.every(b => b.startsWith('g:') && members.get(b)!.every(id => (m.get(id)?.length ?? 0) > 0));
   const blocks = order.map(b => {
+    if (laneMode && isLegend(b)) return legendStrip(doc, b.slice(2), members.get(b)!);
     const ids = new Set(members.get(b)!);
     const groups = new Map([...doc.groups].filter(([gid]) => [...ids].some(id => m.get(id)!.includes(gid))));
     const edges = new Map([...doc.edges].filter(([, e]) => ids.has(e.from) && ids.has(e.to)));
@@ -264,6 +335,7 @@ function packedBlocks(doc: Doc, opts: LayoutOptions): Scene | undefined {
   });
   // content size of each block (layoutOnce leaves MARGIN on every side)
   const size = blocks.map(s => ({ w: s.width - 2 * MARGIN, h: s.height - 2 * MARGIN }));
+  if (laneMode) return laneScene(doc, dir, order.map((b, i) => ({ scene: blocks[i], size: size[i], legend: isLegend(b), group: b.slice(2) })));
   const arrange = (limit: number) => {
     const at: { x: number; y: number }[] = [];
     let x = 0, y = 0, rowH = 0, width = 0;
@@ -297,10 +369,12 @@ function layoutFlow(doc: Doc, opts: LayoutOptions): Scene {
   if (!opts.placement && !opts.prev && doc.groups.size && doc.nodes.size <= 150 && !opts.unpacked) {
     const shared = layoutFlow(doc, { ...opts, unpacked: true });
     const packed = packedBlocks(doc, { ...opts, unpacked: true });
-    // only when it shows clearly larger on a laptop screen, so diagrams that already fit keep their layout
+    if (!packed) return shared;
+    // swimlanes are the convention for scenarios side by side: kept unless they show clearly smaller on a laptop screen
+    if (laneScenes.has(packed)) return fitScale(packed) >= fitScale(shared) * 0.9 ? packed : shared;
     // packed when it shows at least as large and wastes clearly less of the canvas, so diagrams that already fit keep their layout
     const area = (sc: Scene) => sc.width * sc.height;
-    return packed && fitScale(packed) >= fitScale(shared) - 1e-6 && area(packed) < area(shared) * 0.85 ? packed : shared;
+    return fitScale(packed) >= fitScale(shared) - 1e-6 && area(packed) < area(shared) * 0.85 ? packed : shared;
   }
   if (opts.placement || doc.nodes.size > 150) return layoutOnce(doc, opts);
   const t0 = now();
