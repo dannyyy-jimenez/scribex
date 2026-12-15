@@ -47,7 +47,7 @@ Every claim below links to a benchmark you can rerun. Anything without one was r
   line edits (single edge rewires can be smaller in Mermaid) and about 1,600× fewer than the changed Excalidraw elements.
 - **Layout** ([bench](docs/bench.md)). Best score on all 11 layered cases against ELK, tuned ELK and dagre, with 0
   defects, at about a tenth of ELK's time. Large graphs still draw wider than tuned ELK.
-- **Size** (`pnpm size`). Every diagram kind (parse + layout + SVG) is 56.4 KB gzip; elkjs alone is 441 KB gzip.
+- **Size** (`pnpm size`). Every diagram kind (parse + layout + SVG) is 55.8 KB gzip; elkjs alone is 441 KB gzip.
 
 ## Install
 
@@ -79,7 +79,7 @@ The workspace packages below are bundled into the three npm packages above.
 | `@scribex/bench` | layout benchmark vs ELK and dagre; token, structure and live agent benchmarks vs prose, Mermaid and Excalidraw | — |
 
 Flowchart engine (`parseDoc` + `layoutFlowchart` + SVG): **110.4 KB min / 42.9 KB gzip / 37.7 KB brotli**. Every diagram
-kind (`parse` + `layout` + SVG): 144.7 KB min / 56.4 KB gzip / 49.5 KB brotli. elkjs alone is 441 KB gzip. Zero
+kind (`parse` + `layout` + SVG): 142.9 KB min / 55.8 KB gzip / 49.0 KB brotli. elkjs alone is 441 KB gzip. Zero
 dependencies, no WASM, no DOM. Run `pnpm size` to measure.
 
 Everything tree-shakes, so a bundle only pays for what it imports. `layoutFlowchart` handles flowcharts and state
@@ -255,8 +255,8 @@ Cloudflare Workers Builds is connected to this repository.
 | file | gzip | brotli | what it does |
 |---|---:|---:|---|
 | `scribex-web.js` | 8.4 KB | 7.5 KB | draws scenes laid out by the server |
-| `scribex-web.full.js` | 54.2 KB | 47.0 KB | one file; also parses and lays out inline source, every diagram type |
-| `scribex-web.lazy.js` + `chunks/` | 8.7 KB entry | 7.8 KB | as `full`, but loads sequence (3.6 KB gzip) and charts (9.7 KB gzip) only on pages that use them |
+| `scribex-web.full.js` | 53.6 KB | 46.7 KB | one file; also parses and lays out inline source, every diagram type |
+| `scribex-web.lazy.js` + `chunks/` | 8.7 KB entry | 7.8 KB | as `full`, but loads sequence (3.6 KB gzip) and charts (9.1 KB gzip) only on pages that use them |
 
 For `scribex-web.lazy.js`, serve the whole `dist/` folder, because it imports its chunks by relative path. Every bundle gets a
 second minify pass with terser after esbuild (about 8% smaller); `DGM_TERSER=0 pnpm build:web` skips it. Four ways to show a diagram:
