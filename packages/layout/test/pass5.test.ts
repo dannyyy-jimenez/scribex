@@ -176,7 +176,7 @@ e -- g
       expect(q.score, name).toBeGreaterThanOrEqual(floor[name]);
       if (!name.startsWith('n10m45') && !name.startsWith('n12m40')) expect(q.edgeThroughNode, name).toBe(0);
     }
-  }, 30_000);
+  }, 120_000); // about 26 s on a laptop; shared CI runners are slower
 
   it('shares one deadline across layout and hints (B-53)', () => {
     const doc = parse('a: A\nb: B\na -> b\n').doc;

@@ -2,9 +2,9 @@
 
 ## 0.2.6
 
-Scenarios that no arrow connects are drawn as swimlanes: they stack one under another (side by side when the flow runs down), start on one line and share one length, so their first steps line up. A group called Legend or Key that no arrow touches is a borderless strip above the lanes, its title in line with its keys, drawn as small chips. Other unconnected groups are packed in rows when that shows the drawing larger on a laptop screen. In flowcharts, an error exit, and a decision branch beside a path that carries on, hangs straight under its step (beside it when the flow runs down) on one short arrow. The MCP primer recommends `direction: right` for step-by-step flows. `diagram_plan` never approves a split whose checks ran out of the time budget: it reports that the intent is too large to check and should be split.
+Scenarios that no arrow connects are drawn as swimlanes: they stack one under another (side by side when the flow runs down), start on one line and share one length, so their first steps line up. A group called Legend or Key that no arrow touches is a borderless strip above the lanes, its title in line with its keys, drawn as small chips. Other unconnected groups are packed in rows when that shows the drawing larger on a laptop screen. In flowcharts, an error exit, and a decision branch beside a path that carries on, hangs straight under its step (beside it when the flow runs down) on one short arrow. The diagram title is drawn in regular weight instead of semibold. The MCP primer recommends `direction: right` for step-by-step flows. `diagram_plan` never approves a split whose checks ran out of the time budget: it reports that the intent is too large to check and should be split.
 
-`scribex-web` and `scribex-react` are 0.1.7. Both bundle the new layout, and the renderer draws the legend strip. The MCP `serverInfo.version` is read from `packages/scribex/package.json`, so it reports 0.2.6.
+`scribex-web` and `scribex-react` are 0.1.7. Both bundle the new layout, and the renderer draws the legend strip and the lighter title. The MCP `serverInfo.version` is read from `packages/scribex/package.json`, so it reports 0.2.6.
 
 ## 0.2.5
 
