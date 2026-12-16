@@ -281,11 +281,12 @@ const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
 function count(panel) {
   const el = panel && panel.querySelector('strong');
   if (!el || still || !/^[0-9]/.test(el.dataset.end ?? el.textContent)) return;
-  const end = parseInt(el.dataset.end ??= el.textContent, 10), unit = el.dataset.end.replace(/^[0-9]+/,'');
+  const text = el.dataset.end ??= el.textContent, num = text.match(/^[0-9.]+/)[0];
+  const end = parseFloat(num), unit = text.slice(num.length), places = (num.split('.')[1] ?? '').length;
   const t0 = performance.now();
   const tick = now => {
     const k = Math.min(1,(now-t0)/900), eased = 1-Math.pow(1-k,3);
-    el.textContent = Math.round(end*eased)+unit;
+    el.textContent = (end*eased).toFixed(places)+unit;
     if (k<1) requestAnimationFrame(tick);
   };
   requestAnimationFrame(tick);

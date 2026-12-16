@@ -82,6 +82,18 @@ component by id or by its name as written. Each run is a fresh set of twelve ses
 | 300 | Dec 16, built CLI, batched | mermaid | 3 | 22/24 | 99.9% | 142 s | 123–153 s | 109113 |
 | 300 | Dec 16, built CLI, batched | dgm | 3 | 22/24 | 99.9% | 138 s | 130–144 s | 104281 |
 | 300 | Dec 16, built CLI, batched | tools | 3 | 24/24 | 100% | 34 s | 34–34 s | 69507 |
+| 12 | Dec 16, one call | prose | 3 | 24/24 | 100% | 23 s | 20–26 s | 64881 |
+| 12 | Dec 16, one call | mermaid | 3 | 23/24 | 100% | 19 s | 18–20 s | 65037 |
+| 12 | Dec 16, one call | dgm | 3 | 23/24 | 100% | 20 s | 20–22 s | 64758 |
+| 12 | Dec 16, one call | tools | 3 | 24/24 | 100% | 18 s | 18–18 s | 64952 |
+| 60 | Dec 16, one call | prose | 3 | 24/24 | 100% | 51 s | 50–52 s | 72873 |
+| 60 | Dec 16, one call | mermaid | 3 | 24/24 | 100% | 43 s | 37–48 s | 72694 |
+| 60 | Dec 16, one call | dgm | 3 | 23/24 | 99.8% | 42 s | 37–48 s | 71780 |
+| 60 | Dec 16, one call | tools | 3 | 24/24 | 100% | 20 s | 18–24 s | 65726 |
+| 300 | Dec 16, one call | prose | 3 | 22/24 | 98% | 137 s | 111–152 s | 104162 |
+| 300 | Dec 16, one call | mermaid | 3 | 23/24 | 98% | 132 s | 117–140 s | 107258 |
+| 300 | Dec 16, one call | dgm | 3 | 21/24 | 99.9% | 141 s | 129–150 s | 104239 |
+| 300 | Dec 16, one call | tools | 3 | 24/24 | 100% | 31 s | 30–32 s | 69326 |
 
 Per tier, exact answers across Dec 12, source CLI's runs (mean recall / mean precision):
 
@@ -122,6 +134,26 @@ Per tier, exact answers across Dec 16, built CLI, batched's runs (mean recall / 
 | 300 | route | 6/6 (100% / 100%) | 6/6 (100% / 100%) | 6/6 (100% / 100%) | 6/6 (100% / 100%) |
 | 300 | loops | 3/3 (100% / 100%) | 3/3 (100% / 100%) | 3/3 (100% / 100%) | 3/3 (100% / 100%) |
 | 300 | edits | 3/3 (100% / 100%) | 2/3 (99.7% / 100%) | 2/3 (99.8% / 100%) | 3/3 (100% / 100%) |
+
+Per tier, exact answers across Dec 16, one call's runs (mean recall / mean precision):
+
+| Services | Tier | prose | mermaid | dgm | tools |
+|---:|---|---:|---:|---:|---:|
+| 12 | direct | 6/6 (100% / 100%) | 6/6 (100% / 100%) | 6/6 (100% / 100%) | 6/6 (100% / 100%) |
+| 12 | impact | 6/6 (100% / 100%) | 5/6 (100% / 97%) | 5/6 (100% / 97%) | 6/6 (100% / 100%) |
+| 12 | route | 6/6 (100% / 100%) | 6/6 (100% / 100%) | 6/6 (100% / 100%) | 6/6 (100% / 100%) |
+| 12 | loops | 3/3 (100% / 100%) | 3/3 (100% / 100%) | 3/3 (100% / 100%) | 3/3 (100% / 100%) |
+| 12 | edits | 3/3 (100% / 100%) | 3/3 (100% / 100%) | 3/3 (100% / 100%) | 3/3 (100% / 100%) |
+| 60 | direct | 6/6 (100% / 100%) | 6/6 (100% / 100%) | 6/6 (100% / 100%) | 6/6 (100% / 100%) |
+| 60 | impact | 6/6 (100% / 100%) | 6/6 (100% / 100%) | 5/6 (99% / 100%) | 6/6 (100% / 100%) |
+| 60 | route | 6/6 (100% / 100%) | 6/6 (100% / 100%) | 6/6 (100% / 100%) | 6/6 (100% / 100%) |
+| 60 | loops | 3/3 (100% / 100%) | 3/3 (100% / 100%) | 3/3 (100% / 100%) | 3/3 (100% / 100%) |
+| 60 | edits | 3/3 (100% / 100%) | 3/3 (100% / 100%) | 3/3 (100% / 100%) | 3/3 (100% / 100%) |
+| 300 | direct | 6/6 (100% / 100%) | 6/6 (100% / 100%) | 6/6 (100% / 100%) | 6/6 (100% / 100%) |
+| 300 | impact | 5/6 (93% / 100%) | 5/6 (93% / 100%) | 5/6 (99.9% / 100%) | 6/6 (100% / 100%) |
+| 300 | route | 6/6 (100% / 100%) | 6/6 (100% / 100%) | 6/6 (100% / 100%) | 6/6 (100% / 100%) |
+| 300 | loops | 3/3 (100% / 100%) | 3/3 (100% / 100%) | 3/3 (100% / 100%) | 3/3 (100% / 100%) |
+| 300 | edits | 2/3 (99.8% / 100%) | 3/3 (100% / 100%) | 1/3 (99.7% / 100%) | 3/3 (100% / 100%) |
 
 ### Run 1 (Dec 12, source CLI): [`structure-bench/run-2026-12-12`](structure-bench/run-2026-12-12) ([notes](structure-bench/run-2026-12-12/README.md))
 
@@ -257,3 +289,72 @@ Answers that were not exact:
 - `dgm-12` 12-impact-2: recall 100%, precision 83%
 - `mermaid-300` 300-impact-1: recall 99%, precision 100%
 - `mermaid-300` 300-edits-1: recall 99%, precision 100%
+
+### Run 7 (Dec 16, one call): [`structure-bench/run-2026-12-16-d`](structure-bench/run-2026-12-16-d) ([notes](structure-bench/run-2026-12-16-d/README.md))
+
+| Services | Arm | Exact | Mean recall | Mean precision | Session tokens | Tool calls | Time |
+|---:|---|---:|---:|---:|---:|---:|---:|
+| 12 | prose | 8/8 | 100% | 100% | 64897 | 2 | 21 s |
+| 12 | mermaid | 8/8 | 100% | 100% | 65129 | 2 | 20 s |
+| 12 | dgm | 7/8 | 100% | 98% | 64783 | 2 | 20 s |
+| 12 | tools | 8/8 | 100% | 100% | 64982 | 3 | 18 s |
+| 60 | prose | 8/8 | 100% | 100% | 72730 | 2 | 50 s |
+| 60 | mermaid | 8/8 | 100% | 100% | 73146 | 2 | 45 s |
+| 60 | dgm | 7/8 | 99.5% | 100% | 71197 | 2 | 37 s |
+| 60 | tools | 8/8 | 100% | 100% | 65694 | 3 | 18 s |
+| 300 | prose | 8/8 | 100% | 100% | 106872 | 3 | 152 s |
+| 300 | mermaid | 7/8 | 95% | 100% | 107723 | 2 | 138 s |
+| 300 | dgm | 8/8 | 100% | 100% | 105530 | 2 | 150 s |
+| 300 | tools | 8/8 | 100% | 100% | 69392 | 3 | 31 s |
+
+Answers that were not exact:
+
+- `dgm-12` 12-impact-2: recall 100%, precision 83%
+- `dgm-60` 60-impact-1: recall 96%, precision 100%
+- `mermaid-300` 300-impact-2: recall 57%, precision 100%
+
+### Run 8 (Dec 16, one call): [`structure-bench/run-2026-12-16-e`](structure-bench/run-2026-12-16-e)
+
+| Services | Arm | Exact | Mean recall | Mean precision | Session tokens | Tool calls | Time |
+|---:|---|---:|---:|---:|---:|---:|---:|
+| 12 | prose | 8/8 | 100% | 100% | 64859 | 2 | 20 s |
+| 12 | mermaid | 8/8 | 100% | 100% | 64966 | 2 | 18 s |
+| 12 | dgm | 8/8 | 100% | 100% | 64708 | 2 | 20 s |
+| 12 | tools | 8/8 | 100% | 100% | 65034 | 3 | 18 s |
+| 60 | prose | 8/8 | 100% | 100% | 73258 | 2 | 52 s |
+| 60 | mermaid | 8/8 | 100% | 100% | 71784 | 2 | 37 s |
+| 60 | dgm | 8/8 | 100% | 100% | 71854 | 2 | 40 s |
+| 60 | tools | 8/8 | 100% | 100% | 65727 | 3 | 19 s |
+| 300 | prose | 6/8 | 95% | 100% | 100582 | 2 | 111 s |
+| 300 | mermaid | 8/8 | 100% | 100% | 105815 | 2 | 117 s |
+| 300 | dgm | 6/8 | 99.8% | 100% | 102728 | 2 | 129 s |
+| 300 | tools | 8/8 | 100% | 100% | 69300 | 3 | 30 s |
+
+Answers that were not exact:
+
+- `prose-300` 300-impact-2: recall 57%, precision 100%
+- `prose-300` 300-edits-1: recall 99.5%, precision 100%
+- `dgm-300` 300-impact-1: recall 99.5%, precision 100%
+- `dgm-300` 300-edits-1: recall 99.5%, precision 100%
+
+### Run 9 (Dec 16, one call): [`structure-bench/run-2026-12-16-f`](structure-bench/run-2026-12-16-f)
+
+| Services | Arm | Exact | Mean recall | Mean precision | Session tokens | Tool calls | Time |
+|---:|---|---:|---:|---:|---:|---:|---:|
+| 12 | prose | 8/8 | 100% | 100% | 64886 | 2 | 26 s |
+| 12 | mermaid | 7/8 | 100% | 98% | 65017 | 2 | 20 s |
+| 12 | dgm | 8/8 | 100% | 100% | 64783 | 2 | 22 s |
+| 12 | tools | 8/8 | 100% | 100% | 64841 | 3 | 18 s |
+| 60 | prose | 8/8 | 100% | 100% | 72632 | 2 | 52 s |
+| 60 | mermaid | 8/8 | 100% | 100% | 73151 | 2 | 48 s |
+| 60 | dgm | 8/8 | 100% | 100% | 72290 | 2 | 48 s |
+| 60 | tools | 8/8 | 100% | 100% | 65758 | 3 | 24 s |
+| 300 | prose | 8/8 | 100% | 100% | 105032 | 2 | 147 s |
+| 300 | mermaid | 8/8 | 100% | 100% | 108237 | 2 | 140 s |
+| 300 | dgm | 7/8 | 99.9% | 100% | 104460 | 2 | 146 s |
+| 300 | tools | 8/8 | 100% | 100% | 69286 | 3 | 32 s |
+
+Answers that were not exact:
+
+- `mermaid-12` 12-impact-2: recall 100%, precision 83%
+- `dgm-300` 300-edits-1: recall 99.5%, precision 100%
