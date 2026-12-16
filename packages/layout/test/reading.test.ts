@@ -95,7 +95,7 @@ it('scales flow widths consistently and rejects cycles', () => {
   const src = 'type: sankey\na -> b [value=2]\na -> c [value=1]';
   const s = layout(parse(src).doc);
   expect(s.edges[0].band! / s.edges[1].band!).toBeCloseTo(2);
-  expect(() => layout(parse(src + '\nb -> a [value=1]').doc)).toThrow(/acyclic/);
+  expect(() => layout(parse(src + '\nb -> a [value=1]').doc)).toThrow(/line 4: b -> a closes a cycle a -> b -> a/);
 });
 
 it('splits a Voronoi canvas in half and rejects duplicate sites', () => {

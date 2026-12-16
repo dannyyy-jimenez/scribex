@@ -380,6 +380,13 @@ function settle(items: Body[], links: { a: Body; b: Body }[]) {
 }
 
 function paint(s: Scene, items: Body[], links: { e: Edge; a: Body; b: Body }[], labelDy: number) {
+  // No nodes: the +/-Infinity start below never moves, and width/height become non-finite.
+  // Other empty diagrams keep the 64px canvas chart() starts with.
+  if (!items.length) {
+    if (!Number.isFinite(s.width) || s.width <= 0) s.width = 64;
+    if (!Number.isFinite(s.height) || s.height <= 0) s.height = 64;
+    return;
+  }
   let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
   for (const a of items) {
     left = Math.min(left, a.x - a.hw); top = Math.min(top, a.y - a.hh);
@@ -543,7 +550,7 @@ function simulateCompact(doc: Doc, s: Scene, step: number, prev?: Scene) {
     if (e.from === e.to) throw Error('Use a flowchart for self loops');
     return { e, a: index.get(e.from)!, b: index.get(e.to)! };
   });
-  const perNode = raw.length / items.length;
+  const perNode = raw.length / Math.max(1, items.length);
   // Denser than about 1.2 edges per node needs a longer rest length so a third circle
   // fits beside a chord. Near-complete graphs stay at the short rest length: opening them
   // up adds crossings faster than it removes hits.

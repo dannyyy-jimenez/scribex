@@ -3,6 +3,25 @@ import { parse } from '@scribex/core';
 import { diagnose, layout, readingHints } from '@scribex/layout';
 import { renderSvg } from '@scribex/render-svg';
 
+describe('empty force canvas (B-76)', () => {
+  it('renders a finite SVG, the same size as an empty state diagram', () => {
+    const force = layout(parse('type: force\n').doc);
+    const state = layout(parse('type: state\n').doc);
+    expect(force.width).toBe(state.width);
+    expect(force.height).toBe(state.height);
+    expect(force.width).toBe(64);
+    expect(force.height).toBe(64);
+    const svg = renderSvg(force);
+    expect(svg).toContain('width="64"');
+    expect(svg).toContain('height="64"');
+    expect(svg).toContain('viewBox="0 0 64 64"');
+    expect(svg).not.toMatch(/Infinity|NaN/);
+    const titled = renderSvg(layout(parse('type: force\ntitle: Empty\n').doc));
+    expect(titled).not.toMatch(/Infinity|NaN/);
+    expect(Number.isFinite(layout(parse('type: force\n').doc).height)).toBe(true);
+  });
+});
+
 describe('density and notes (B-21, B-34)', () => {
   it('rejects a dense flowchart below the old 800-node threshold', () => {
     const n = 40;
