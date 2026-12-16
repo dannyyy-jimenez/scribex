@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.14
+
+A line on `scribex query file.dgm -` that starts with `+`, `~` or `-` is a what-if patch even with no space after the sign, the same line `scribex patch` applies. `+x -> pg` is added in memory, and the questions after it see `x`. A question is `impact`, `depends`, `path`, `between` or `cycles`, so a plain question is not read as a patch. A what-if that only warns (a new node, for example) is applied, as `scribex patch` applies it, and the warning is printed with the answer. `--avoid` or `--depth` with no value is an error: `query: --avoid needs ids` or `query: --depth needs a number`, and the command exits 1. In a batch that question is an `error:` line and the other questions still run. Batch lines split on whitespace with single and double quotes kept as one token, so `impact "my svc"` is the id `my svc`, the same argument a single question receives.
+
+`diagram_query` rejects a call that sets both a top-level `op` and `queries` with `pass either op or queries, not both`, instead of answering only the batch. A `depth` that is not a number (`"2"`, `true`) is `depth must be a number`, at the top level and inside a batch entry. A number depth, a batch of up to 20 questions, and a nested `queries` are unchanged.
+
+`scribex-web` stays 0.1.12 and `scribex-react` stays 0.1.11. Their shipped code is unchanged. The MCP `serverInfo.version` is read from `packages/scribex/package.json`, so it reports 0.2.14.
+
 ## 0.2.13
 
 Edges draw themselves in. `renderSvg(scene, { animate: true })` draws the highlighted edges one after another in route order, with their arrowheads and labels following and the rest of the diagram dimming, as on the scribex.dev landing page (which now uses it); with nothing highlighted it draws every edge, sweeping from where the flow starts. `animate` also takes a list of edge ids. In `scribex-web` (`mount`, `<scribex-diagram>`) and `scribex-react`, the edges an update adds, and edges that become highlighted, draw themselves in, so `<ScribexReplay>`, the scribex.dev player and live diagrams show each step's new connections being drawn. Dashed edges fade in instead, the whole set takes at most about 1.5 s, and nothing moves for readers who prefer reduced motion or in still images.
