@@ -126,6 +126,78 @@ describe('CLI flags and mermaid (B-12, B-14)', () => {
   }, 20_000);
 });
 
+describe('query batch lines (B-79, B-80, B-81)', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'scribex-query-'));
+  const file = join(dir, 'q.dgm');
+  writeFileSync(file, [
+    'users: Users',
+    'api: API',
+    'auth: Auth',
+    'pg: Postgres',
+    '"my svc": My Service',
+    'users -> api',
+    'api -> auth',
+    'api -> pg',
+    'auth -> pg',
+    '"my svc" -> pg',
+    '',
+  ].join('\n'));
+
+  it('treats a patch sign with no space as a what-if, and leaves a question as a question (B-79)', () => {
+    const r = run(['query', file, '-'], '+x -> pg\nimpact pg\n');
+    expect(r.code, r.err).toBe(0);
+    expect(r.out).toMatch(/## 1\. patch \(1 line\)\napplied 1 change in memory/);
+    expect(r.out).not.toMatch(/op must be/);
+    expect(r.out).not.toMatch(/unchanged for the questions/);
+    const impact = r.out.split('## 2. impact pg\n')[1];
+    expect(impact).toMatch(/1: .*\bx\b/);
+    // a plain question does not start with +, ~ or -
+    const plain = run(['query', file, '-'], 'impact pg\npath users pg\ncycles\n');
+    expect(plain.code, plain.err).toBe(0);
+    expect(plain.out).toMatch(/## 1\. impact pg\nimpact pg:/);
+    expect(plain.out).toMatch(/## 2\. path users pg\npath users to pg:/);
+    expect(plain.out).toMatch(/## 3\. cycles\ncycles: none/);
+    expect(plain.out).not.toMatch(/## \d+\. patch/);
+  }, 20_000);
+
+  it('rejects --avoid and --depth with no value, and still answers the other questions (B-80)', () => {
+    const avoid = run(['query', file, 'path', 'users', 'pg', '--avoid']);
+    expect(avoid.code).toBe(1);
+    expect(avoid.err).toMatch(/query: --avoid needs ids/);
+    expect(avoid.out).not.toMatch(/hops/);
+    const depth = run(['query', file, 'impact', 'pg', '--depth']);
+    expect(depth.code).toBe(1);
+    expect(depth.err).toMatch(/query: --depth needs a number/);
+    expect(depth.out).not.toMatch(/upstream/);
+    const batch = run(['query', file, '-'], 'path users pg --avoid\nimpact pg\nimpact pg --depth\ncycles\n');
+    expect(batch.code, batch.err).toBe(0);
+    expect(batch.out).toContain('## 1. path users pg --avoid\nerror: --avoid needs ids');
+    expect(batch.out).not.toContain('--avoid true');
+    expect(batch.out).toMatch(/## 2\. impact pg\nimpact pg:/);
+    expect(batch.out).toContain('## 3. impact pg --depth\nerror: --depth needs a number');
+    expect(batch.out).not.toContain('--depth true');
+    expect(batch.out).toContain('## 4. cycles\ncycles: none');
+    const kept = run(['query', file, 'path', 'users', 'pg', '--avoid', 'auth', '--depth', '2']);
+    expect(kept.code, kept.err).toBe(0);
+    expect(kept.out).toMatch(/path users to pg avoiding auth within 2 hops/);
+  }, 20_000);
+
+  it('keeps a quoted id as one token, single and double quotes (B-81)', () => {
+    const batch = run(['query', file, '-'], 'impact "my svc"\nimpact "pg"\nimpact \'pg\'\npath "users" "pg" --avoid "auth"\n');
+    expect(batch.code, batch.err).toBe(0);
+    expect(batch.out).toContain('## 1. impact my svc\nerror: Unknown node or group: my svc');
+    expect(batch.out).not.toContain('"my');
+    expect(batch.out).not.toContain('Unknown node or group: "pg"');
+    expect(batch.out).toMatch(/## 2\. impact pg\nimpact pg:/);
+    expect(batch.out).toMatch(/## 3\. impact pg\nimpact pg:/);
+    expect(batch.out).toMatch(/## 4\. path users pg --avoid auth\npath users to pg avoiding auth:/);
+    // the same id a single question receives from the shell
+    const single = run(['query', file, 'impact', 'my svc']);
+    expect(single.code).toBe(1);
+    expect(single.err).toContain('query: Unknown node or group: my svc');
+  }, 20_000);
+});
+
 describe('scribex plan', () => {
   const intent = fileURLToPath(new URL('../../../examples/intent', import.meta.url));
   it('plans a folder of intent diagrams into waves and writes the map', () => {

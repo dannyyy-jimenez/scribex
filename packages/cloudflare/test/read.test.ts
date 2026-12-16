@@ -32,6 +32,16 @@ it('answers structural queries with a version and validates arguments', () => {
   expect(() => queryDiagram(doc, { queries: [] })).toThrow(/1 to 20/);
   expect(() => queryDiagram(doc, { queries: Array(21).fill({ op: 'cycles' }) })).toThrow(/1 to 20/);
   expect(queryDiagram(doc, { queries: [{ queries: [] }] })).toContain('error: a batched question');
+  expect(() => queryDiagram(doc, { op: 'impact', nodes: ['web'], queries: [{ op: 'impact', nodes: ['db'] }] })).toThrow(/pass either op or queries, not both/);
+  expect(() => queryDiagram(doc, { op: 'impact', nodes: ['db'], depth: '2' })).toThrow(TypeError);
+  expect(() => queryDiagram(doc, { op: 'impact', nodes: ['db'], depth: '2' })).toThrow(/depth must be a number/);
+  expect(() => queryDiagram(doc, { op: 'impact', nodes: ['db'], depth: true })).toThrow(/depth must be a number/);
+  expect(queryDiagram(doc, { op: 'impact', nodes: ['db'], depth: 1 })).toMatch(/within 1 hop/);
+  const typed = queryDiagram(doc, { queries: [{ op: 'impact', nodes: ['db'], depth: '2' }, { op: 'impact', nodes: ['db'], depth: 1 }, { op: 'cycles' }] });
+  expect(typed).toContain('## 1. impact db depth 2\nerror: depth must be a number');
+  expect(typed).toMatch(/## 2\. impact db depth 1\nimpact db within 1 hop/);
+  expect(typed).toContain('## 3. cycles\ncycles: none');
+  expect(typed).not.toMatch(/within 2 hops/);
   const tool = TOOLS.find(t => t.name === 'diagram_query')!;
   expect(tool.inputSchema.required).toEqual(['id']);
   expect(tool.inputSchema.properties.op.enum).toEqual(['impact', 'depends', 'path', 'between', 'cycles']);

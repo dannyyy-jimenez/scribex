@@ -543,6 +543,24 @@ it('B-75: an unknown tool is a JSON-RPC -32602 error; bad arguments stay tool re
   expect(await res!.json()).toEqual({ jsonrpc: '2.0', id: 8, error: { code: -32602, message: "unknown tool 'nope'" } });
 });
 
+it('B-82: diagram_query rejects op together with queries, and a non-number depth inside a batch', async () => {
+  const ctx = { diagrams: memoryNamespace(), user: 'alice', baseUrl: 'https://diagrams.example.com' };
+  const made = textOf(await callScribexTool('diagram_create', { source: 'users: Users\napi: API\npg: Postgres\nusers -> api\napi -> pg\n' }, ctx));
+  const id = /id: (\S+)/.exec(made)![1];
+  const both = await callScribexTool('diagram_query', { id, op: 'impact', nodes: ['users'], queries: [{ op: 'impact', nodes: ['pg'] }] }, ctx);
+  expect(both.isError).toBe(true);
+  expect(textOf(both)).toBe('pass either op or queries, not both');
+  expect(textOf(both)).not.toContain('## 1');
+  const depth = await callScribexTool('diagram_query', { id, op: 'impact', nodes: ['pg'], depth: '2' }, ctx);
+  expect(depth.isError).toBe(true);
+  expect(textOf(depth)).toBe('error: depth must be a number');
+  const batch = textOf(await callScribexTool('diagram_query', { id, queries: [{ op: 'impact', nodes: ['pg'], depth: '2' }, { op: 'cycles' }] }, ctx));
+  expect(batch).toContain('## 1. impact pg depth 2\nerror: depth must be a number');
+  expect(batch).toContain('## 2. cycles\ncycles: none');
+  const one = textOf(await callScribexTool('diagram_query', { id, op: 'impact', nodes: ['pg'], depth: 1 }, ctx));
+  expect(one).toMatch(/impact pg within 1 hop/);
+});
+
 it('E-66: declared input schema types are enforced', async () => {
   const ctx = { diagrams: memoryNamespace(), user: 'alice', baseUrl: 'https://diagrams.example.com' };
   const sample = (type: string): unknown => type === 'string' ? 'ok' : type === 'number' ? 1 : type === 'boolean' ? false : ['ok'];

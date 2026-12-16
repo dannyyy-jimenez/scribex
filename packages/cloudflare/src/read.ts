@@ -9,6 +9,8 @@ export function readDiagram(doc: Doc, view = 'outline', around: string[] = [], d
 
 /** Validate MCP arguments for diagram_query. Ids may be a list or a single comma-separated string. */
 export function queryDiagram(doc: Doc, a: Record<string, unknown>): string {
+  // A batch is `queries`. A single question is `op`. Sending both drops the top-level question, so it is an error.
+  if (a.op !== undefined && a.queries !== undefined) throw Error('pass either op or queries, not both');
   // Several questions in one call: one round trip instead of one per question.
   if (a.queries !== undefined) {
     const qs = a.queries;
@@ -28,7 +30,9 @@ export function queryDiagram(doc: Doc, a: Record<string, unknown>): string {
   const op = a.op;
   if (op !== 'impact' && op !== 'depends' && op !== 'path' && op !== 'between' && op !== 'cycles')
     throw Error('op must be impact, depends, path, between or cycles');
-  const depth = a.depth === undefined ? undefined : Number(a.depth);
+  // The schema says number. Number("2") would coerce a string and hide the type error.
+  if (a.depth !== undefined && typeof a.depth !== 'number') throw new TypeError('depth must be a number');
+  const depth = a.depth as number | undefined;
   return 'version: ' + versionOf(doc) + '\n' + query(doc, {
     op, nodes: ids(a.nodes, 'nodes'), from: ids(a.from, 'from'), to: ids(a.to, 'to'), avoid: ids(a.avoid, 'avoid'), depth,
   });

@@ -53,6 +53,23 @@ function args(argv: string[]) {
   }
   return { pos, flags };
 }
+/**
+ * Split one batch line the way a shell splits one command: whitespace separates tokens, and
+ * single or double quotes keep a phrase as one token. The quote marks are not part of the token
+ * (`impact "my svc"` is the id `my svc`, the same argument a single question receives).
+ */
+function splitQuoted(line: string): string[] {
+  const out: string[] = [];
+  let cur = '', q = '';
+  for (const c of line) {
+    if (q) { if (c === q) q = ''; else cur += c; }
+    else if (c === '"' || c === "'") q = c;
+    else if (c === ' ' || c === '\t') { if (cur) { out.push(cur); cur = ''; } }
+    else cur += c;
+  }
+  if (cur) out.push(cur);
+  return out;
+}
 const read = (f: string) => {
   try { return f === '-' ? readFileSync(0, 'utf8') : readFileSync(f, 'utf8'); }
   catch (e) {
@@ -207,20 +224,27 @@ async function main() {
       const asks: Ask[] = [];
       if (first === '-') for (const l of read('-').split('\n').map(l => l.trim()).filter(l => l && !l.startsWith('#'))) {
         const last = asks[asks.length - 1];
-        if (/^[+~-]\s/.test(l)) last && 'patch' in last ? last.patch.push(l) : asks.push({ patch: [l] });
-        else asks.push(args(l.split(/\s+/)));
+        // A question is impact, depends, path, between or cycles. A line that starts with +, ~ or -
+        // is a patch, including `+x -> pg` with no space after the sign, which `scribex patch` accepts.
+        if (/^[+~-]/.test(l)) last && 'patch' in last ? last.patch.push(l) : asks.push({ patch: [l] });
+        else asks.push(args(splitQuoted(l)));
       } else asks.push({ pos: pos.slice(1), flags });
       if (!asks.length) die('query: no questions on stdin');
       const batch = first === '-';
       const change = (lines: string[]) => {
         const r = patchText(doc, lines.join('\n'), { force: true });
-        if (r.problems.length || !r.ok) return 'error: ' + (r.problems.join('; ') || 'patch not applied') + '\n(the diagram is unchanged for the questions after this)';
+        // A warning (a new node on `+x -> pg`, for example) does not undo a patch that applied.
+        // `scribex patch` prints that warning and still writes the diagram.
+        if (!r.ok) return 'error: ' + (r.problems.join('; ') || 'patch not applied') + '\n(the diagram is unchanged for the questions after this)';
         doc = r.doc;
-        return `applied ${lines.length} change${lines.length === 1 ? '' : 's'} in memory; the questions after this see them`;
+        const warn = r.problems.length ? '\n' + r.problems.join('\n') : '';
+        return `applied ${lines.length} change${lines.length === 1 ? '' : 's'} in memory; the questions after this see them` + warn;
       };
       const one = ({ pos: [op, a, b], flags: f }: { pos: string[]; flags: Record<string, string | true> }) => {
         const two = op === 'path' || op === 'between';
         const fail = (m: string) => batch ? 'error: ' + m : die('query: ' + m);
+        if (f.avoid === true) return fail('--avoid needs ids');
+        if (f.depth === true) return fail('--depth needs a number');
         if (!op || (op !== 'cycles' && !a) || (two && !b)) return fail('expected impact|depends <ids>, path|between <from> <to>, or cycles' + (op ? ` (got: ${[op, a, b].filter(Boolean).join(' ')})` : ''));
         const flag = (k: string) => typeof f[k] === 'string' ? f[k] as string : undefined;
         try {
@@ -231,7 +255,7 @@ async function main() {
       if (!batch) process.stdout.write(one(asks[0] as Exclude<Ask, { patch: string[] }>));
       else process.stdout.write(asks.map((q, i) => {
         if ('patch' in q) return `## ${i + 1}. patch (${q.patch.length} line${q.patch.length === 1 ? '' : 's'})\n${change(q.patch)}`;
-        const flagText = Object.entries(q.flags).map(([k, v]) => `--${k} ${v}`).join(' ');
+        const flagText = Object.entries(q.flags).map(([k, v]) => v === true ? `--${k}` : `--${k} ${v}`).join(' ');
         return `## ${i + 1}. ${[...q.pos, flagText].filter(Boolean).join(' ')}\n${one(q).trimEnd()}`;
       }).join('\n\n') + '\n');
       break;

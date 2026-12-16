@@ -170,14 +170,19 @@ export async function callScribexTool(name: string, a: Json, ctx: ToolContext): 
   };
   // Reject a value whose JSON type is not the one the tool's input schema declares (E-66).
   const checkInput = () => {
-    const props = TOOLS.find(t => t.name === tool)!.inputSchema.properties as Record<string, { type?: string }>;
+    const props = TOOLS.find(t => t.name === tool)!.inputSchema.properties as Record<string, { type?: string; items?: { type?: string } }>;
     for (const [key, value] of Object.entries(a)) {
       const schema = props[key];
       if (!schema) continue;
       if (schema.type === 'boolean') optBoolean(value, key);
       else if (schema.type === 'string') optString(value, key);
       else if (schema.type === 'number') optNumber(value, key);
-      else if (schema.type === 'array') stringList(value, key);
+      else if (schema.type === 'array') {
+        // `queries` is a list of question objects. Every other array on these tools is a list of strings.
+        // A value that is not an array keeps the same message as a string list (E-66).
+        if (schema.items?.type === 'object') { if (!Array.isArray(value)) throw new TypeError(`${key} must be a list of strings`); }
+        else stringList(value, key);
+      }
     }
   };
   const diagLine = (d: { line: number; severity: string; message: string; hint?: string }) =>
@@ -237,7 +242,8 @@ export async function callScribexTool(name: string, a: Json, ctx: ToolContext): 
         const s = await owned(a.id);
         if (!s) return missing(a.id);
         const { op, nodes, from, to, avoid, depth, queries } = a;
-        const r = await s.query(queries !== undefined ? { queries } : { op, nodes, from, to, avoid, depth });
+        // Pass op through with queries so queryDiagram can reject a call that sets both.
+        const r = await s.query({ op, nodes, from, to, avoid, depth, queries });
         return r.error !== undefined ? out(String(r.error), true) : out(r.text!);
       }
       case 'diagram_history': {
