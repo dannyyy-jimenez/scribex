@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.12
+
+An empty force diagram renders a 64×64 canvas, the same finite SVG as an empty state diagram. A Sankey cycle names the edge that closes it and reports that edge's line (`b -> a closes a cycle a -> b -> a`, and a self-loop `a -> a closes a cycle a -> a`). The site worker redirects public `http` requests to the same path and query on `https` with 308, so a POST body is kept, and sends `Strict-Transport-Security: max-age=31536000` on https responses. `localhost`, `127.0.0.1`, `[::1]` and `*.localhost` stay on http. `wrangler dev` rewrites every request onto the custom domain, so a loopback `cf-connecting-ip` is also left on http.
+
+`scribex-web` is 0.1.11. Its full and lazy bundles include the layout fix. `scribex-react` stays 0.1.10. Its shipped code is unchanged. The MCP `serverInfo.version` is read from `packages/scribex/package.json`, so it reports 0.2.12.
+
 ## 0.2.11
 
 `diagram_check` rejects a non-boolean `svg` (`"yes"`, `"true"`, `1`) with `svg must be a boolean`, the same way a non-string `source` is rejected. Omitting `svg`, or passing `true` or `false`, is unchanged. An unknown tool name is a JSON-RPC error with code -32602, including when a prefix is set. A bad argument or a missing diagram is still a tool result with `isError`. Arguments are checked against the types declared on each tool.

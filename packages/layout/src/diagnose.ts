@@ -21,6 +21,43 @@ export class DiagramError extends Error {
 
 const CHARTS = new Set(['heatmap', 'bubbles', 'pack', 'treemap', 'sunburst', 'force', 'sankey', 'density', 'voronoi', 'heatgraph']);
 
+/**
+ * The first edge, in source order, that completes a directed cycle. Edges before it form a DAG, so the
+ * search stops at the link that closed the loop (a self-loop, or an edge back to a node that can already reach it).
+ */
+function closingCycle<E extends { from: string; to: string }>(edges: Iterable<E>): { edge: E; path: string } | undefined {
+  const adj = new Map<string, string[]>();
+  const pathTo = (start: string, goal: string): string[] | undefined => {
+    const prev = new Map<string, string>();
+    const queue = [start];
+    const seen = new Set([start]);
+    for (let i = 0; i < queue.length; i++) {
+      const id = queue[i];
+      for (const next of adj.get(id) ?? []) {
+        if (seen.has(next)) continue;
+        prev.set(next, id);
+        if (next === goal) {
+          const path = [goal];
+          for (let cur = goal; cur !== start;) { cur = prev.get(cur)!; path.push(cur); }
+          path.reverse();
+          return path;
+        }
+        seen.add(next);
+        queue.push(next);
+      }
+    }
+    return undefined;
+  };
+  for (const e of edges) {
+    if (e.from === e.to) return { edge: e, path: `${e.from} -> ${e.to}` };
+    const via = pathTo(e.to, e.from);
+    if (via) return { edge: e, path: `${via.join(' -> ')} -> ${e.to}` };
+    const list = adj.get(e.from);
+    if (list) list.push(e.to); else adj.set(e.from, [e.to]);
+  }
+  return undefined;
+}
+
 function at(n: { } | undefined): number { return lineOf(n); }
 
 function finite(raw: string | undefined): number | undefined {
@@ -111,29 +148,20 @@ export function diagnose(doc: Doc): Diagnostic[] {
   }
 
   if (type === 'sankey') {
-    const indeg = new Map<string, number>(), outw = new Map<string, number>(), inw = new Map<string, number>();
-    for (const n of doc.nodes.values()) { indeg.set(n.id, 0); outw.set(n.id, 0); inw.set(n.id, 0); }
+    const outw = new Map<string, number>(), inw = new Map<string, number>();
+    const flow: { from: string; to: string }[] = [];
+    for (const n of doc.nodes.values()) { outw.set(n.id, 0); inw.set(n.id, 0); }
     for (const e of doc.edges.values()) {
       const v = finite(e.style?.value);
       if (e.arrow !== 'end' || v === undefined || v <= 0) err(at(e), 'Sankey needs directed links with positive values', 'write a -> b [value=4]');
       else {
-        indeg.set(e.to, (indeg.get(e.to) ?? 0) + 1);
         outw.set(e.from, (outw.get(e.from) ?? 0) + v);
         inw.set(e.to, (inw.get(e.to) ?? 0) + v);
+        flow.push(e);
       }
     }
-    const queue = [...doc.nodes.keys()].filter(id => (indeg.get(id) ?? 0) === 0);
-    const seen = new Set<string>();
-    for (let i = 0; i < queue.length; i++) {
-      const id = queue[i];
-      if (seen.has(id)) continue;
-      seen.add(id);
-      for (const e of doc.edges.values()) if (e.from === id && e.arrow === 'end' && (finite(e.style?.value) ?? 0) > 0) {
-        indeg.set(e.to, (indeg.get(e.to) ?? 1) - 1);
-        if ((indeg.get(e.to) ?? 0) === 0) queue.push(e.to);
-      }
-    }
-    if (seen.size !== doc.nodes.size && doc.nodes.size) err(1, 'Sankey requires an acyclic graph');
+    const cycle = closingCycle(flow);
+    if (cycle) err(at(cycle.edge), `${cycle.edge.from} -> ${cycle.edge.to} closes a cycle ${cycle.path}`);
     const touched = new Set<string>();
     for (const e of doc.edges.values()) { touched.add(e.from); touched.add(e.to); }
     for (const n of doc.nodes.values()) {

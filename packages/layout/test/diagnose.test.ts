@@ -21,9 +21,17 @@ describe('chart diagnostics (B-06)', () => {
 
   it('reports a sankey cycle and a heatmap with no column', () => {
     const sankey = parse('type: sankey\na: A\nb: B\na -> b [value=1]\nb -> a [value=1]\n').doc;
-    expect(diagnose(sankey).some(d => /acyclic/.test(d.message))).toBe(true);
+    const cycle = diagnose(sankey).find(d => /closes a cycle/.test(d.message));
+    expect(cycle).toMatchObject({ line: 5, severity: 'error', message: 'b -> a closes a cycle a -> b -> a' });
     const heat = parse('type: heatmap\na: Row [value=1]\n').doc;
     expect(diagnose(heat).some(d => /column/.test(d.message) && d.line === 2)).toBe(true);
+  });
+
+  it('points a sankey self-loop at the edge that closes it (B-78)', () => {
+    const found = diagnose(parse('type: sankey\na: A\na -> a [value=10]\n').doc);
+    const cycle = found.find(d => /closes a cycle/.test(d.message));
+    expect(cycle).toMatchObject({ line: 3, severity: 'error', message: 'a -> a closes a cycle a -> a' });
+    expect(() => layout(parse('type: sankey\na: A\nb: B\na -> b [value=10]\nb -> a [value=5]\n').doc)).toThrow(/line 5: b -> a closes a cycle a -> b -> a/);
   });
 });
 

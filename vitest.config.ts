@@ -11,6 +11,8 @@ export default defineConfig({
       '@scribex/excalidraw': p('./packages/excalidraw/src/index.ts'),
       '@scribex/react': p('./packages/react/src/index.tsx'),
       '@scribex/cloudflare/toolkit': p('./packages/cloudflare/src/toolkit.ts'),
+      // The site worker re-exports DiagramDO, which imports this Workers-only module.
+      'cloudflare:workers': p('./packages/cloudflare/test/workers-stub.ts'),
     },
   },
   test: { include: ['packages/*/test/**/*.test.ts', 'packages/*/test/**/*.test.tsx'] },

@@ -35,6 +35,38 @@ async function allowed(lim: RateLimit | undefined, key: string): Promise<boolean
 const tooMany = () => new Response('rate limit exceeded', { status: 429, headers: { 'retry-after': '60' } });
 
 /**
+ * Hosts wrangler dev and the tests use over plain http. `*.localhost` is reserved for local development.
+ * Every other host is a public name: an http request upgrades instead of serving the site in clear text.
+ */
+function localDevHost(hostname: string): boolean {
+  const host = hostname.toLowerCase();
+  return host === 'localhost' || host === '127.0.0.1' || host === '[::1]' || host === '::1' || host.endsWith('.localhost');
+}
+
+/**
+ * `wrangler dev` rewrites every request, including ones to 127.0.0.1, onto the custom domain in wrangler.jsonc,
+ * so the URL host is scribex.dev. The loopback `cf-connecting-ip` is what still marks that process as local.
+ * Cloudflare overwrites this header, so a public client cannot claim it.
+ */
+function connectingLoopback(req: Request): boolean {
+  const ip = req.headers.get('cf-connecting-ip')?.trim().toLowerCase();
+  return ip === '127.0.0.1' || ip === '::1' || ip === '::ffff:127.0.0.1';
+}
+
+/** 308 keeps the method and body, so a POST to /mcp is retried on https instead of turned into a GET. */
+function httpsRedirect(url: URL): Response {
+  const https = new URL(url.href);
+  https.protocol = 'https:';
+  return new Response(null, { status: 308, headers: { Location: https.href } });
+}
+
+function withHsts(res: Response): Response {
+  const headers = new Headers(res.headers);
+  headers.set('Strict-Transport-Security', 'max-age=31536000');
+  return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
+}
+
+/**
  * The caller's name, from `Authorization: Bearer <token>` (compared in constant time). With no tokens configured the
  * server only answers on localhost; with DGM_AUTH=off, callers without a valid token are the shared user `public`.
  */
@@ -70,21 +102,28 @@ const scribex = createScribex<Env>({
   },
 });
 
+async function route(req: Request, env: Env, url: URL): Promise<Response> {
+  // Bot and abuse protection: Cloudflare rate limits per client IP before any work is done (DDoS protection
+  // is automatic in front of every Worker). Bot Fight Mode is not used: MCP clients are automated by design.
+  if (url.pathname === '/mcp' || url.pathname.startsWith('/d/')) {
+    if (!(await allowed(env.RL_IP, req.headers.get('cf-connecting-ip') ?? 'unknown'))) return tooMany();
+  }
+  const api = await scribex.fetch(req, env);
+  if (api) return api;
+  const page = await sitePage(req, url);
+  if (page) return page;
+  if (url.pathname.startsWith('/examples/') && (req.method === 'GET' || req.method === 'HEAD')) return galleryImage(url.pathname);
+  if (url.pathname.startsWith('/benchmarks')) { const doc = benchmarkDoc(req, url.pathname); if (doc) return doc; }
+  if (url.pathname === '/' || url.pathname === '/landing.js') return landing(req, url.pathname === '/landing.js', env.DGM_AUTH === 'off');
+  return new Response('not found', { status: 404 });
+}
+
 export default {
   async fetch(req: Request, env: Env): Promise<Response> {
     const url = new URL(req.url);
-    // Bot and abuse protection: Cloudflare rate limits per client IP before any work is done (DDoS protection
-    // is automatic in front of every Worker). Bot Fight Mode is not used: MCP clients are automated by design.
-    if (url.pathname === '/mcp' || url.pathname.startsWith('/d/')) {
-      if (!(await allowed(env.RL_IP, req.headers.get('cf-connecting-ip') ?? 'unknown'))) return tooMany();
-    }
-    const api = await scribex.fetch(req, env);
-    if (api) return api;
-    const page = await sitePage(req, url);
-    if (page) return page;
-    if (url.pathname.startsWith('/examples/') && (req.method === 'GET' || req.method === 'HEAD')) return galleryImage(url.pathname);
-    if (url.pathname.startsWith('/benchmarks')) { const doc = benchmarkDoc(req, url.pathname); if (doc) return doc; }
-    if (url.pathname === '/' || url.pathname === '/landing.js') return landing(req, url.pathname === '/landing.js', env.DGM_AUTH === 'off');
-    return new Response('not found', { status: 404 });
+    // http://localhost (wrangler dev, tests) stays on http. A public host upgrades before any route runs.
+    if (url.protocol === 'http:' && !localDevHost(url.hostname) && !connectingLoopback(req)) return httpsRedirect(url);
+    const res = await route(req, env, url);
+    return url.protocol === 'https:' ? withHsts(res) : res;
   },
 } satisfies ExportedHandler<Env>;
