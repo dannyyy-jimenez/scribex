@@ -236,8 +236,8 @@ export async function callScribexTool(name: string, a: Json, ctx: ToolContext): 
       case 'diagram_query': {
         const s = await owned(a.id);
         if (!s) return missing(a.id);
-        const { op, nodes, from, to, avoid, depth } = a;
-        const r = await s.query({ op, nodes, from, to, avoid, depth });
+        const { op, nodes, from, to, avoid, depth, queries } = a;
+        const r = await s.query(queries !== undefined ? { queries } : { op, nodes, from, to, avoid, depth });
         return r.error !== undefined ? out(String(r.error), true) : out(r.text!);
       }
       case 'diagram_history': {

@@ -61,6 +61,10 @@ describe('CLI flags and mermaid (B-12, B-14)', () => {
     expect(ok(['query', b, 'impact', 'db'])).toContain('api');
     expect(ok(['query', b, 'path', 'api', 'db'])).toContain('db');
     expect(ok(['query', b, 'cycles'])).toBeTruthy();
+    const batch = ok(['query', b, '-'], 'impact db\n# skipped\npath api db\nimpact nope\ncycles\n');
+    expect(batch).toMatch(/^## 1\. impact db\nimpact db: .*\n1: api\n\n## 2\. path api db\n/);
+    expect(batch).toContain('## 3. impact nope\nerror: Unknown node');
+    expect(batch).toContain('## 4. cycles\ncycles: none');
     const patch = ok(['diff', a, b]);
     expect(ok(['patch', a, '-'], patch)).toContain('orders, users');
     ok(['commit', log, '-', '--actor', 't', '-m', 'one'], '+ api: API [api]\n');

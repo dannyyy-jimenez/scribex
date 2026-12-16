@@ -111,7 +111,7 @@ function toDgm(sys: System): string {
   for (const g of DOMAINS) {
     const inside = sys.comps.filter(c => c.group === g);
     if (!inside.length) continue;
-    lines.push(`group ${g}: ${cap(g)} {`, ...inside.map(c => `  ${c.id}: ${c.label} [${c.role}]`), '}');
+    lines.push(`group ${g}_domain: ${cap(g)} {`, ...inside.map(c => `  ${c.id}: ${c.label} [${c.role}]`), '}');
   }
   for (const [a, b, l] of sys.edges) lines.push(`${a} -> ${b}: ${l}`);
   const r = parse(lines.join('\n'));
@@ -528,17 +528,23 @@ const SESSION_RULES: Record<Arm, string> = {
   prose: 'Use the Read tool once, on this file only. Do not run commands, search files or write code: answer from what you read.',
   mermaid: 'Use the Read tool once, on this file only. Do not run commands, search files or write code: answer from what you read.',
   dgm: 'Use the Read tool once, on this file only. Do not run commands, search files or write code: answer from what you read.',
-  tools: 'You cannot see the platform directly. The only commands you may run, from REPO, are these dgm CLI calls on FILE (no other commands, scripts or code):\n' +
-    '  pnpm -s dgm outline FILE                                   # every id with its label, group and degree\n' +
-    '  pnpm -s dgm query FILE impact|depends <ids> [--avoid ids] [--depth n]\n' +
-    '  pnpm -s dgm query FILE path|between <from ids> <to ids> [--avoid ids]\n' +
-    '  pnpm -s dgm query FILE cycles\n' +
-    '  pnpm -s dgm patch FILE - -o FILE <<\'PATCH\'  ...patch lines...  PATCH     # apply a change, in the patch syntax below\n' +
-    'Ids are comma separated with no spaces. impact = everything that depends on the ids; depends = everything they rely on.',
+  tools: 'You cannot see the platform directly. The only commands you may run, from REPO, are these scribex CLI calls on FILE (no other commands, scripts or code):\n' +
+    '  $CLI outline FILE                                   # every id with its label, group and degree\n' +
+    '  $CLI query FILE impact|depends <ids> [--avoid ids] [--depth n]\n' +
+    '  $CLI query FILE path|between <from ids> <to ids> [--avoid ids]\n' +
+    '  $CLI query FILE cycles\n' +
+    '  $CLI query FILE - <<\'Q\'  ...one question per line, as above without "$CLI query FILE"...  Q   # several questions in one call\n' +
+    '  $CLI patch FILE - -o FILE <<\'PATCH\'  ...patch lines...  PATCH     # apply a change, in the patch syntax below\n' +
+    'Ids are comma separated with no spaces. impact = everything that depends on the ids; depends = everything they rely on. ' +
+    'Each command is a round trip: once you have the outline, ask every question you can in one batched query.',
 };
+
+/** The tool sessions run the built CLI, as `npx scribex` does, not the TypeScript source through tsx (about 0.4 s more per call). */
+const CLI = fileURLToPath(new URL('../../../dist-npm/scribex/dist/cli.js', import.meta.url));
 
 function exportSessions(dir: string) {
   const repo = fileURLToPath(new URL('../../../', import.meta.url)).replace(/\/$/, '');
+  if (ARMS.includes('tools') && !existsSync(CLI)) throw Error('Build the CLI first: pnpm build:npm');
   const manifest: { session: string; arm: Arm; size: number; prompt: string; questions: string[] }[] = [];
   for (const size of SIZES) {
     const sys = generate(size), dgm = toDgm(sys), doc = parse(dgm).doc, qs = questions(size, sys, doc);
@@ -547,7 +553,7 @@ function exportSessions(dir: string) {
       mkdirSync(here, { recursive: true });
       const file = `${here}/platform.dgm`;
       if (arm === 'tools') writeFileSync(file, dgm);
-      const rules = SESSION_RULES[arm].replaceAll('REPO', repo).replaceAll('FILE', file);
+      const rules = SESSION_RULES[arm].replaceAll('REPO', repo).replaceAll('FILE', file).replaceAll('$CLI', 'node ' + CLI);
       const body = arm === 'tools' ? `${'You answer questions about the architecture of a software platform. ' + SEMANTICS}\n\nPatch syntax:\n${PATCH_PRIMER}`
         : system(arm, sys, dgm).replace(' ' + ANSWER, '');
       const prompt = `${body}\n\n## Questions\n\nAnswer each question in order. Question ${qs.length} changes the system; the earlier questions are about the system as given.\n\n` +

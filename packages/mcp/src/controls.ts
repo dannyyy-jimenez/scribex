@@ -277,9 +277,6 @@ for(const choice of choices) choice.onclick = () => {
   }
 };
 const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-// Highlighted edges draw in route order: normalise their length and stagger them.
-for (const view of document.querySelectorAll('[data-qview]'))
-  view.querySelectorAll('.e.hl').forEach((path,i) => { path.setAttribute('pathLength','1'); path.style.setProperty('--d',String(i)); });
 // Count the headline number up from zero each time a benchmark panel appears.
 function count(panel) {
   const el = panel && panel.querySelector('strong');

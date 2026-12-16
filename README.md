@@ -47,7 +47,7 @@ Every claim below links to a benchmark you can rerun. Anything without one was r
   line edits (single edge rewires can be smaller in Mermaid) and about 1,600× fewer than the changed Excalidraw elements.
 - **Layout** ([bench](docs/bench.md)). Best score on all 11 layered cases against ELK, tuned ELK and dagre, with 0
   defects, at about a tenth of ELK's time. Large graphs still draw wider than tuned ELK.
-- **Size** (`pnpm size`). Every diagram kind (parse + layout + SVG) is 60.6 KB gzip; elkjs alone is 441 KB gzip.
+- **Size** (`pnpm size`). Every diagram kind (parse + layout + SVG) is 61.1 KB gzip; elkjs alone is 441 KB gzip.
 
 ## Install
 
@@ -69,8 +69,8 @@ The workspace packages below are bundled into the three npm packages above.
 |---|---|---:|
 | `@scribex/core` | parser (DSL + common Mermaid flowchart syntax), ops, diff/patch, HLC op log, replay, outline and graph queries | 16.1 KB (22.5 KB with queries) |
 | `@scribex/layout` | layered + sequence layout with font metrics, orthogonal routing, groups, stable re-layout, quality metrics | (in full engine) |
-| `@scribex/render-svg` | scene → SVG string (no DOM; Workers-safe) | 6.8 KB |
-| `@scribex/web` | browser renderer: mounts a pre-laid-out scene, keyed minimal updates, animated transitions | 7.1 KB |
+| `@scribex/render-svg` | scene → SVG string (no DOM; Workers-safe) | 7.4 KB |
+| `@scribex/web` | browser renderer: mounts a pre-laid-out scene, keyed minimal updates, animated transitions | 7.6 KB |
 | `@scribex/react` | React and Next.js: `<ScribexDiagram>` (server-renders a given scene), `useScribexHistory`, `<ScribexReplay>`. Published as `scribex-react` | 11.8 KB |
 | `@scribex/cli` | `scribex render/fmt/lint/outline/query/diff/patch/commit/replay/history`, PNG via resvg | — |
 | `@scribex/cloudflare` | the server, for any Cloudflare account: `DiagramDO` (one Durable Object per diagram, commits in DO SQLite), MCP tools, share links and the replay viewer. Published as `scribex/cloudflare` | — |
@@ -78,8 +78,8 @@ The workspace packages below are bundled into the three npm packages above.
 | `@scribex/excalidraw` | scene → native Excalidraw file (bound elbow arrows, editable labels, notes, frames, highlight) | — |
 | `@scribex/bench` | layout benchmark vs ELK and dagre; token, structure and live agent benchmarks vs prose, Mermaid and Excalidraw | — |
 
-Flowchart engine (`parseDoc` + `layoutFlowchart` + SVG): **121.2 KB min / 47.0 KB gzip / 41.5 KB brotli**. Every diagram
-kind (`parse` + `layout` + SVG): 155.2 KB min / 60.6 KB gzip / 52.9 KB brotli. elkjs alone is 441 KB gzip. Zero
+Flowchart engine (`parseDoc` + `layoutFlowchart` + SVG): **122.7 KB min / 47.6 KB gzip / 42.0 KB brotli**. Every diagram
+kind (`parse` + `layout` + SVG): 156.6 KB min / 61.1 KB gzip / 53.5 KB brotli. elkjs alone is 441 KB gzip. Zero
 dependencies, no WASM, no DOM. Run `pnpm size` to measure.
 
 Everything tree-shakes, so a bundle only pays for what it imports. `layoutFlowchart` handles flowcharts and state
@@ -195,7 +195,7 @@ Tools: `diagram_create`, `diagram_patch`, `diagram_read` (`outline` | `full` | `
 `diagram_share`, `diagram_check`, `diagram_plan` (see [Intents](#intents-work-for-parallel-agents)). `diagram_query` answers structural questions exactly, so an agent does not have to read a large
 diagram and trace edges in its head: `impact` (what breaks if these fail), `depends` (what these rely on), `path` (a shortest
 route, optionally avoiding nodes, or none), `between` and `cycles`. Ids can be groups. The same queries run from the CLI as
-`scribex query file.dgm impact orders_db`. See the [structure benchmark](docs/structure-bench.md). Each write returns the new version, what changed, and a quality report with concrete issues
+`scribex query file.dgm impact orders_db`. Several questions can go in one call (`queries` in MCP, one per line on stdin with `scribex query file.dgm -`), which saves a round trip per question. See the [structure benchmark](docs/structure-bench.md). Each write returns the new version, what changed, and a quality report with concrete issues
 (overlaps, crossings, aspect) so the agent can self-correct.
 
 ### Self-hosting (bring your own infrastructure)
@@ -254,9 +254,9 @@ Cloudflare Workers Builds is connected to this repository.
 
 | file | gzip | brotli | what it does |
 |---|---:|---:|---|
-| `scribex-web.js` | 8.7 KB | 7.8 KB | draws scenes laid out by the server |
-| `scribex-web.full.js` | 58.1 KB | 50.3 KB | one file; also parses and lays out inline source, every diagram type |
-| `scribex-web.lazy.js` + `chunks/` | 9.0 KB entry | 8.1 KB | as `full`, but loads sequence (3.6 KB gzip) and charts (9.8 KB gzip) only on pages that use them |
+| `scribex-web.js` | 9.1 KB | 8.2 KB | draws scenes laid out by the server |
+| `scribex-web.full.js` | 58.4 KB | 50.8 KB | one file; also parses and lays out inline source, every diagram type |
+| `scribex-web.lazy.js` + `chunks/` | 9.4 KB entry | 8.5 KB | as `full`, but loads sequence (3.6 KB gzip) and charts (9.8 KB gzip) only on pages that use them |
 
 For `scribex-web.lazy.js`, serve the whole `dist/` folder, because it imports its chunks by relative path. Every bundle gets a
 second minify pass with terser after esbuild (about 8% smaller); `DGM_TERSER=0 pnpm build:web` skips it. Four ways to show a diagram:
@@ -300,6 +300,7 @@ pnpm scribex lint examples/platform.dgm                    # diagnostics + quali
 pnpm scribex diff a.dgm b.dgm > change.patch
 pnpm scribex patch a.dgm change.patch
 pnpm scribex query examples/platform.dgm impact pg     # what breaks if pg fails
+printf 'impact pg\ncycles\n' | pnpm scribex query examples/platform.dgm -   # several questions in one call
 pnpm scribex plan examples/intent --done promo -o plan.png   # check an intent's split; waves, ready tasks and a plan map
 pnpm scribex commit log.jsonl change.patch --actor alice
 pnpm scribex replay log.jsonl --frames out/frames          # one SVG per commit, stable layout

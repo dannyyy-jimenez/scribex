@@ -435,6 +435,42 @@ export interface SvgOptions {
   scoped?: boolean;
   /** Tag each message and its label with the same 1-based replay position. */
   sequenceSteps?: boolean;
+  /**
+   * Draw edges in when the SVG appears in a browser, one after another. `true` draws the highlighted edges in order
+   * (every edge when none is highlighted); a list of edge ids draws only those, e.g. the edges a replay step adds.
+   * Dashed edges fade in instead. Off for readers who prefer reduced motion; still images are unaffected.
+   */
+  animate?: boolean | readonly string[];
+}
+
+/** Edge draw-in and fade, outside the palette scoping (it holds keyframes) and colour-free, so safe to share. */
+export const ANIMATE_CSS =
+  '.sx-anim .sx-dr .e:not(.d){stroke-dasharray:1;animation:sx-draw .7s cubic-bezier(.65,0,.35,1) both;animation-delay:calc(var(--d)*110ms + 120ms)}' +
+  '.sx-anim .sx-dr .e.d{animation:sx-fade .5s both;animation-delay:calc(var(--d)*110ms + 120ms)}' +
+  '.sx-anim .sx-dr .a{animation:sx-fade .25s both;animation-delay:calc(var(--d)*110ms + 650ms)}' +
+  '.sx-anim .sx-drl{animation:sx-fade .3s both;animation-delay:calc(var(--d)*110ms + 500ms)}' +
+  '@keyframes sx-draw{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}@keyframes sx-fade{from{opacity:0}}' +
+  '@media(prefers-reduced-motion:reduce){.sx-anim *{animation:none!important}}';
+/** A still SVG also eases its focus in: what is out of focus dims after the page shows it. */
+const DIM_CSS = '.sx-anim .dim{animation:sx-dim .5s both}@keyframes sx-dim{from{opacity:1}}';
+
+/** Wrap a drawn edge (edgeInner) so it draws itself in as the `d`th of its set; dashed edges fade instead. */
+export const drawInEdge = (inner: string, d: number) => inner &&
+  `<g class="sx-dr" style="--d:${d}">${inner.replace(/^<path class="(e(?![^"]* d\b)[^"]*)"/, '<path pathLength="1" class="$1"')}</g>`;
+/** Wrap an edge's label (labelInner) so it fades in as its edge finishes. */
+export const drawInLabel = (inner: string, d: number) => inner && `<g class="sx-drl" style="--d:${d}">${inner}</g>`;
+/** Stagger positions for n edges: about 110 ms apart, never more than ~1.5 s for the whole set. */
+export const staggerOf = (n: number) => { const step = Math.min(1, 14 / Math.max(1, n - 1)); return (i: number) => Math.round(i * step * 100) / 100; };
+
+/** The edges to draw in, in drawing order. */
+function drawOrder(scene: Scene, animate: SvgOptions['animate']): Map<string, number> {
+  const plain = scene.edges.filter(e => e.points.length >= 4 && e.band === undefined && !e.style?.lifeline && !e.style?.pinline);
+  const picked = Array.isArray(animate) ? plain.filter(e => animate.includes(e.id))
+    : animate ? (plain.some(e => e.style?.highlight) ? plain.filter(e => e.style?.highlight)
+      // every edge: sweep from where the flow starts, by each edge's start point
+      : [...plain].sort((a, b) => a.points[0] + a.points[1] - (b.points[0] + b.points[1]))) : [];
+  const at = staggerOf(picked.length);
+  return new Map(picked.map((e, i) => [e.id, at(i)]));
 }
 
 function svgIds(scene: Scene, theme: Theme, scopedClass: string): string {
@@ -453,12 +489,14 @@ export function renderSvg(scene: Scene, opts: SvgOptions = {}): string {
   const top = headingHeight(scene);
   const W = scene.width, H = scene.height + top;
   const cls = opts.scoped ? themeClass(theme) : '';
+  const order = drawOrder(scene, opts.animate);
+  const anim = order.size > 0 || (opts.animate === true && !!focusSets(scene));
   const id = svgIds(scene, theme, cls);
   const title = scene.title || 'Diagram';
   const names = scene.nodes.filter(n => n.lines.length && !n.style?.activation).slice(0, 12).map(n => n.lines[0]);
   const desc = names.join(', ');
   const styles = css(theme) + (scene.contracts || scene.goal ? codeCss(theme) : '');
-  let s = `<svg xmlns="http://www.w3.org/2000/svg"${cls ? ` class="${cls}"` : ''} width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" font-family="${esc(FAMILY)}" role="img" aria-labelledby="scribex-title-${id} scribex-desc-${id}"><title id="scribex-title-${id}">${esc(title)}</title><desc id="scribex-desc-${id}">${esc(desc)}</desc><style>${cls ? scopeCss(styles, cls) : styles}</style>`;
+  let s = `<svg xmlns="http://www.w3.org/2000/svg"${cls || anim ? ` class="${[cls, anim ? 'sx-anim' : ''].filter(Boolean).join(' ')}"` : ''} width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" font-family="${esc(FAMILY)}" role="img" aria-labelledby="scribex-title-${id} scribex-desc-${id}"><title id="scribex-title-${id}">${esc(title)}</title><desc id="scribex-desc-${id}">${esc(desc)}</desc><style>${cls ? scopeCss(styles, cls) : styles}${anim ? ANIMATE_CSS + DIM_CSS : ''}</style>`;
   if (opts.background !== false) s += `<rect width="${W}" height="${H}" fill="${theme.bg}"/>`;
   s += heading(scene);
   s += top ? `<g transform="translate(0 ${top})">` : '<g>';
@@ -472,6 +510,8 @@ export function renderSvg(scene: Scene, opts: SvgOptions = {}): string {
     let step = 0;
     for (const e of scene.edges) {
       let inner = draw(e);
+      const d = order.get(e.id);
+      if (d !== undefined) inner = draw === edgeInner ? drawInEdge(inner, d) : drawInLabel(inner, d);
       if (opts.sequenceSteps && !e.style?.lifeline && !e.style?.pinline) {
         step++;
         if (inner) inner = `<g data-step="${step}">${inner}</g>`;

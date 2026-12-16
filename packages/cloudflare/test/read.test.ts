@@ -23,6 +23,16 @@ it('answers structural queries with a version and validates arguments', () => {
   expect(() => queryDiagram(doc, { op: 'drop' })).toThrow(/op must be/);
   expect(() => queryDiagram(doc, { op: 'impact', nodes: [1] })).toThrow(/list of ids/);
   expect(() => queryDiagram(doc, { op: 'impact', nodes: ['zz'] })).toThrow(/Unknown node/);
+  const batch = queryDiagram(doc, { queries: [{ op: 'impact', nodes: ['db'] }, { op: 'path', from: ['web'], to: ['db'], avoid: ['gw'] }, { op: 'impact', nodes: ['zz'] }, { op: 'cycles' }] });
+  expect(batch).toMatch(/^version: \S+\n## 1\. impact db\nimpact db: 3 nodes/);
+  expect(batch).toContain('## 2. path web -> db avoid gw\npath web to db avoiding gw: none');
+  expect(batch).toContain('## 3. impact zz\nerror: Unknown node');
+  expect(batch).toContain('## 4. cycles\ncycles: none');
+  expect(batch.match(/version:/g)).toHaveLength(1);
+  expect(() => queryDiagram(doc, { queries: [] })).toThrow(/1 to 20/);
+  expect(() => queryDiagram(doc, { queries: Array(21).fill({ op: 'cycles' }) })).toThrow(/1 to 20/);
+  expect(queryDiagram(doc, { queries: [{ queries: [] }] })).toContain('error: a batched question');
   const tool = TOOLS.find(t => t.name === 'diagram_query')!;
+  expect(tool.inputSchema.required).toEqual(['id']);
   expect(tool.inputSchema.properties.op.enum).toEqual(['impact', 'depends', 'path', 'between', 'cycles']);
 });

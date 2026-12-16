@@ -21,6 +21,7 @@ const HELP = `scribex — diagrams as code that agents can query (also runs as d
   scribex query <file> impact|depends <id,...> [--avoid ids] [--depth n]    what breaks / what it needs
   scribex query <file> path|between <from,...> <to,...> [--avoid ids]      routes between nodes (ids or groups)
   scribex query <file> cycles                                              loops of mutual dependency
+  scribex query <file> - <<'Q'  impact pg / path users pg --avoid auth / cycles  Q   several questions, one per line
   scribex plan <dir|file...> [--done a,b] [-o map.dgm|.svg|.png]   check an intent's split and print its parallel waves
   scribex diff <a> <b>                    semantic patch from a to b (with @base guard)
   scribex patch <base> <patch|-> [-o out] [--force]
@@ -194,16 +195,31 @@ async function main() {
       break;
     }
     case 'query': {
-      const [file, op, a, b] = pos;
+      const [file, first] = pos;
+      if (file === '-') die('query: the diagram must be a file when questions come on stdin');
       const doc = load(file ?? die('query: missing input'));
       const ids = (v?: string) => v?.split(',').map(x => x.trim()).filter(Boolean);
-      const two = op === 'path' || op === 'between';
-      if (!op || (op !== 'cycles' && !a) || (two && !b)) die('query: expected impact|depends <ids>, path|between <from> <to>, or cycles');
-      const flag = (k: string) => typeof flags[k] === 'string' ? flags[k] as string : undefined;
-      try {
-        process.stdout.write(query(doc, { op: op as 'impact', nodes: two ? undefined : ids(a), from: two ? ids(a) : undefined,
-          to: two ? ids(b) : undefined, avoid: ids(flag('avoid')), depth: flag('depth') === undefined ? undefined : Number(flag('depth')) }));
-      } catch (error) { die('query: ' + (error instanceof Error ? error.message : String(error))); }
+      // One question as arguments, or with `-` several from stdin, one per line, answered in one run.
+      const asks = first === '-'
+        ? read('-').split('\n').map(l => l.trim()).filter(l => l && !l.startsWith('#')).map(l => args(l.split(/\s+/)))
+        : [{ pos: pos.slice(1), flags }];
+      if (!asks.length) die('query: no questions on stdin');
+      const batch = first === '-';
+      const one = ({ pos: [op, a, b], flags: f }: { pos: string[]; flags: Record<string, string | true> }) => {
+        const two = op === 'path' || op === 'between';
+        const fail = (m: string) => batch ? 'error: ' + m : die('query: ' + m);
+        if (!op || (op !== 'cycles' && !a) || (two && !b)) return fail('expected impact|depends <ids>, path|between <from> <to>, or cycles' + (op ? ` (got: ${[op, a, b].filter(Boolean).join(' ')})` : ''));
+        const flag = (k: string) => typeof f[k] === 'string' ? f[k] as string : undefined;
+        try {
+          return query(doc, { op: op as 'impact', nodes: two ? undefined : ids(a), from: two ? ids(a) : undefined,
+            to: two ? ids(b) : undefined, avoid: ids(flag('avoid')), depth: flag('depth') === undefined ? undefined : Number(flag('depth')) });
+        } catch (error) { return fail(error instanceof Error ? error.message : String(error)); }
+      };
+      if (!batch) process.stdout.write(one(asks[0]));
+      else process.stdout.write(asks.map((q, i) => {
+        const flagText = Object.entries(q.flags).map(([k, v]) => `--${k} ${v}`).join(' ');
+        return `## ${i + 1}. ${[...q.pos, flagText].filter(Boolean).join(' ')}\n${one(q).trimEnd()}`;
+      }).join('\n\n') + '\n');
       break;
     }
     case 'plan': {

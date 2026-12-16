@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.13
+
+Edges draw themselves in. `renderSvg(scene, { animate: true })` draws the highlighted edges one after another in route order, with their arrowheads and labels following and the rest of the diagram dimming, as on the scribex.dev landing page (which now uses it); with nothing highlighted it draws every edge, sweeping from where the flow starts. `animate` also takes a list of edge ids. In `scribex-web` (`mount`, `<scribex-diagram>`) and `scribex-react`, the edges an update adds, and edges that become highlighted, draw themselves in, so `<ScribexReplay>`, the scribex.dev player and live diagrams show each step's new connections being drawn. Dashed edges fade in instead, the whole set takes at most about 1.5 s, and nothing moves for readers who prefer reduced motion or in still images.
+
+`diagram_query` answers several questions in one call: pass `queries`, a list of up to 20 `{op, nodes, from, to, avoid, depth}`, and the answers come back under numbered headings, with an error for a bad question in its place rather than failing the batch. The CLI does the same with `scribex query file.dgm -` and one question per line on stdin. The structure benchmark's tool sessions run the built CLI, as `npx scribex` does, instead of the TypeScript source, which spent about 0.45 s starting up on every call, and are told to batch their questions. The benchmark's generated diagrams name groups `<domain>_domain`, since a group may no longer share a node's id.
+
+`scribex-web` is 0.1.12 and `scribex-react` is 0.1.11. The MCP `serverInfo.version` reports 0.2.13.
+
 ## 0.2.12
 
 An empty force diagram renders a 64×64 canvas, the same finite SVG as an empty state diagram. A Sankey cycle names the edge that closes it and reports that edge's line (`b -> a closes a cycle a -> b -> a`, and a self-loop `a -> a closes a cycle a -> a`). The site worker redirects public `http` requests to the same path and query on `https` with 308, so a POST body is kept, and sends `Strict-Transport-Security: max-age=31536000` on https responses. `localhost`, `127.0.0.1`, `[::1]` and `*.localhost` stay on http. `wrangler dev` rewrites every request onto the custom domain, so a loopback `cf-connecting-ip` is also left on http.

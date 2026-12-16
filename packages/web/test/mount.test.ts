@@ -71,3 +71,40 @@ it('scopes each mounted diagram\'s transition to that diagram (B-70)', () => {
     g.requestAnimationFrame = prevFrame;
   }
 });
+
+it('draws in the edges an update adds, and the highlighted ones, but not the rest', () => {
+  const g = globalThis as { document?: { createElementNS: (ns: string, tag: string) => El }; requestAnimationFrame?: (fn: () => void) => number };
+  const prev = g.document, prevFrame = g.requestAnimationFrame;
+  g.document = { createElementNS: (_ns, tag) => new El(tag) };
+  g.requestAnimationFrame = () => 0;
+  try {
+    const one = layout(parse('a: A\nb: B\nc: C\na -> b').doc);
+    const two = layout(parse('a: A\nb: B\nc: C\na -> b\nb -> c\na -> c: later [dashed]').doc, { prev: one });
+    const host = new El('div');
+    const view = mount(host as unknown as Element, one, { theme: 'light', animate: 300 });
+    const svg = host.children[0];
+    const root = svg.children.find(c => c.tag === 'g' && c.children.length > 3)!;
+    const [, , edges, labels] = root.children;
+    expect(svg.attrs.class).toContain('sx-anim');
+    expect(svg.children.find(c => c.tag === 'style')!.textContent).toContain('@keyframes sx-draw');
+    expect(edges.children[0].innerHTML).not.toContain('sx-dr'); // the first scene has no highlights: drawn as is
+    view.update(two);
+    const html = edges.children.map(c => c.innerHTML);
+    expect(html[0]).not.toContain('sx-dr');                      // a -> b was already there
+    expect(html[1]).toMatch(/^<g class="sx-dr" style="--d:0"><path pathLength="1" class="e"/);
+    expect(html[2]).toMatch(/^<g class="sx-dr" style="--d:1"><path class="e d"/); // dashed: fades, keeps its dashes
+    expect(labels.children[2].innerHTML).toMatch(/^<g class="sx-drl" style="--d:1">/);
+    view.update(two);                                            // nothing new: nothing redrawn
+    expect(edges.children[1].innerHTML).toBe(html[1]);
+    const lit = structuredClone(two);
+    lit.edges[0].style = { ...lit.edges[0].style, highlight: 'true' };
+    view.update(lit);
+    expect(edges.children[0].innerHTML).toMatch(/^<g class="sx-dr" style="--d:0">/);
+    const still = new El('div');
+    mount(still as unknown as Element, two, { theme: 'light', animate: 0 });
+    expect(still.children[0].attrs.class).not.toContain('sx-anim');
+  } finally {
+    g.document = prev;
+    g.requestAnimationFrame = prevFrame;
+  }
+});

@@ -34,7 +34,7 @@ version's source: the changes are summarized above the diagram and highlighted i
 | `scribex-web/full` | Also lays out source inside the element, in the browser: every diagram type in one file |
 | `scribex-web/lazy` | As `full`, but loads sequence and chart layouts only when a page uses them |
 
-`mount(container, scene, { theme, animate })` draws without the element and returns `{ svg, update, destroy }`.
+`mount(container, scene, { theme, animate })` draws without the element and returns `{ svg, update, destroy }`. While `animate` (transition ms) is above 0, the edges an update adds, and edges that become highlighted, draw themselves in.
 
 For React and Next.js, use [`scribex-react`](https://www.npmjs.com/package/scribex-react). Docs:
 https://scribex.dev/docs#embed. MIT licensed.
