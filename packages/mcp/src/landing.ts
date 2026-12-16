@@ -97,7 +97,7 @@ function buildPage() {
 <p>The source names components and calls. The engine places and routes everything, the same way in the browser, the CLI and Workers. Step through each call or <a class="inline" href="#science">compare six replays with Mermaid</a>.</p>
 </section>
 <section class="demo" id="syntax" aria-label="Scribex syntax and interactive sequence diagram">
-<div class="source"><div class="toolbar"><b>${icon('code')} checkout.dgm</b><button data-copy="source" aria-label="Copy diagram source" title="Copy diagram source">${icon('copy')}</button></div>
+<div class="source"><div class="toolbar"><b>${icon('code')} checkout.dgm</b><button data-copy="source" data-copied="Source copied" aria-label="Copy diagram source" title="Copy diagram source">${icon('copy')}</button></div>
 <pre id="source">${example.split('\n').map(l=>'<span>'+highlight(l)+'</span>').join('\n')}</pre></div>
 <div class="preview"><div class="toolbar"><b>${icon('diagram')} Diagram</b>
 <div class="player"><small id="position" aria-live="polite">Overview</small>

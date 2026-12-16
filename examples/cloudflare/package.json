@@ -7,7 +7,7 @@
     "deploy": "wrangler deploy"
   },
   "dependencies": {
-    "scribex": "^0.2.9"
+    "scribex": "^0.2.10"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20261209.1",

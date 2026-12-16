@@ -171,3 +171,81 @@ it('shows the intent plan from the real planner, and each task opens its own pla
   expect(refuses).toContain("notify calls cancel in api:app/events/service.py, but api&#39;s design has no cancel there");
   expect(refuses).toContain('web: no check:');
 });
+
+it('names the toast after what each copy button copied (B-73)', async () => {
+  const { JSDOM } = await import('jsdom');
+  const html = await request().text();
+  const script = await request('/landing.js').text();
+  const dom = new JSDOM(html, { url: 'https://example.org/', runScripts: 'outside-only' });
+  const { document, navigator } = dom.window;
+  const writes: string[] = [];
+  let fail = false;
+  const clipboard = {
+    writeText: async (text: string) => {
+      if (fail) throw new Error('denied');
+      writes.push(text);
+    },
+  };
+  Object.defineProperty(navigator, 'clipboard', { configurable: true, value: clipboard });
+  // The notice clears itself after 2.5s. The assertion is the text that was set, not the timer.
+  dom.window.setTimeout = (() => 0) as typeof dom.window.setTimeout;
+  dom.window.clearTimeout = (() => {}) as typeof dom.window.clearTimeout;
+
+  // A future example id, a button that names its own toast, and a key with no special case.
+  const fixture = (id: string, text: string, copied?: string) => {
+    const pre = document.createElement('pre');
+    pre.id = id;
+    pre.textContent = text;
+    const button = document.createElement('button');
+    button.dataset.copy = id;
+    button.dataset.fixture = '1';
+    if (copied) button.dataset.copied = copied;
+    document.body.append(pre, button);
+    return button;
+  };
+  const extraButton = fixture('src-extra', 'extra source');
+  const noteButton = fixture('note', 'a note', 'Note copied');
+  const miscButton = fixture('misc', 'misc');
+
+  const expected: Record<string, string> = {
+    source: 'Source copied',
+    address: 'MCP URL copied',
+    cc: 'Command copied',
+    cfg: 'Config copied',
+  };
+  for (const item of gallery) expected['src-' + item.id] = 'Source copied';
+
+  try { dom.window.eval(script); }
+  catch (error) {
+    const bound = [...document.querySelectorAll('[data-copy]')].every(node => typeof (node as HTMLButtonElement).onclick === 'function');
+    if (!bound) throw error;
+  }
+
+  const notice = document.getElementById('notice')!;
+  const buttons = [...document.querySelectorAll('[data-copy]')] as HTMLButtonElement[];
+  const live = buttons.filter(button => button.dataset.fixture !== '1').map(button => button.dataset.copy).sort();
+  expect(live).toEqual(Object.keys(expected).sort());
+
+  async function click(button: HTMLButtonElement) {
+    writes.length = 0;
+    await button.onclick!(new dom.window.MouseEvent('click'));
+    return notice.textContent;
+  }
+
+  const liveButtons = buttons.filter(b => b.dataset.fixture !== '1');
+  for (const button of liveButtons) {
+    const key = button.dataset.copy!;
+    expect(await click(button), key).toBe(expected[key]);
+    expect(writes, key).toEqual([document.getElementById(key)!.textContent]);
+  }
+  for (const button of liveButtons) expect(button.dataset.copied, button.dataset.copy).toBe(expected[button.dataset.copy!]);
+  expect(await click(extraButton)).toBe('Source copied');
+  expect(writes).toEqual(['extra source']);
+  expect(await click(noteButton)).toBe('Note copied');
+  expect(await click(miscButton)).toBe('Copied');
+
+  fail = true;
+  const address = buttons.find(button => button.dataset.copy === 'address')!;
+  expect(await click(address)).toBe('Selected. Press Ctrl+C or ⌘C to copy.');
+  dom.window.close();
+});

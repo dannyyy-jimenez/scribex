@@ -50,13 +50,22 @@ for (const q of document.querySelectorAll('[data-ask]')) {
   };
 }
 let timeout;
+function copiedLabel(button) {
+  if (button.dataset.copied) return button.dataset.copied;
+  const key = button.dataset.copy || '';
+  if (key === 'cc') return 'Command copied';
+  if (key === 'cfg') return 'Config copied';
+  if (key === 'address') return 'MCP URL copied';
+  if (key === 'source' || key.startsWith('src-')) return 'Source copied';
+  return 'Copied';
+}
 for (const button of document.querySelectorAll('[data-copy]')) {
   button.onclick = async () => {
     const target = byId(button.dataset.copy);
     const notice = byId('notice');
     try {
       await navigator.clipboard.writeText(target.textContent);
-      notice.textContent = button.dataset.copy === 'source' ? 'Source copied' : 'MCP URL copied';
+      notice.textContent = copiedLabel(button);
     } catch {
       const range = document.createRange();
       range.selectNodeContents(target);
