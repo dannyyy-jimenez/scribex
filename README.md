@@ -195,7 +195,7 @@ Tools: `diagram_create`, `diagram_patch`, `diagram_read` (`outline` | `full` | `
 `diagram_share`, `diagram_check`, `diagram_plan` (see [Intents](#intents-work-for-parallel-agents)). `diagram_query` answers structural questions exactly, so an agent does not have to read a large
 diagram and trace edges in its head: `impact` (what breaks if these fail), `depends` (what these rely on), `path` (a shortest
 route, optionally avoiding nodes, or none), `between` and `cycles`. Ids can be groups. The same queries run from the CLI as
-`scribex query file.dgm impact orders_db`. Several questions can go in one call (`queries` in MCP, one per line on stdin with `scribex query file.dgm -`), which saves a round trip per question. See the [structure benchmark](docs/structure-bench.md). Each write returns the new version, what changed, and a quality report with concrete issues
+`scribex query file.dgm impact orders_db`. Several questions can go in one call (`queries` in MCP, one per line on stdin with `scribex query file.dgm -`), which saves a round trip per question. On the CLI, patch lines between questions (`+ a -> b`, `- a`) are a what-if: the questions after them see the change, and the file is not written. See the [structure benchmark](docs/structure-bench.md). Each write returns the new version, what changed, and a quality report with concrete issues
 (overlaps, crossings, aspect) so the agent can self-correct.
 
 ### Self-hosting (bring your own infrastructure)
@@ -301,6 +301,7 @@ pnpm scribex diff a.dgm b.dgm > change.patch
 pnpm scribex patch a.dgm change.patch
 pnpm scribex query examples/platform.dgm impact pg     # what breaks if pg fails
 printf 'impact pg\ncycles\n' | pnpm scribex query examples/platform.dgm -   # several questions in one call
+printf 'impact pg\n- api -> pg\nimpact pg\n' | pnpm scribex query examples/platform.dgm -   # what breaks before and after a change
 pnpm scribex plan examples/intent --done promo -o plan.png   # check an intent's split; waves, ready tasks and a plan map
 pnpm scribex commit log.jsonl change.patch --actor alice
 pnpm scribex replay log.jsonl --frames out/frames          # one SVG per commit, stable layout
