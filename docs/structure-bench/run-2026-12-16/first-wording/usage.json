@@ -1,0 +1,17 @@
+{
+ "tools-12": {
+  "tokens": 66261,
+  "tools": 5,
+  "seconds": 25.1
+ },
+ "tools-60": {
+  "tokens": 69521,
+  "tools": 5,
+  "seconds": 27.9
+ },
+ "tools-300": {
+  "tokens": 69416,
+  "tools": 4,
+  "seconds": 34.7
+ }
+}

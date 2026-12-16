@@ -536,7 +536,7 @@ const SESSION_RULES: Record<Arm, string> = {
     '  $CLI query FILE - <<\'Q\'  ...one question per line, as above without "$CLI query FILE"...  Q   # several questions in one call\n' +
     '  $CLI patch FILE - -o FILE <<\'PATCH\'  ...patch lines...  PATCH     # apply a change, in the patch syntax below\n' +
     'Ids are comma separated with no spaces. impact = everything that depends on the ids; depends = everything they rely on. ' +
-    'Each command is a round trip: once you have the outline, ask every question you can in one batched query.',
+    'Each command is a round trip. The questions give each component\'s id, so you rarely need the outline: ask every question you can in one batched query, and chain commands with && where one does not need the other\'s output.',
 };
 
 /** The tool sessions run the built CLI, as `npx scribex` does, not the TypeScript source through tsx (about 0.4 s more per call). */
@@ -656,7 +656,7 @@ ${r.details.join('\n') || 'None.'}
 
 ${intro} Each run is a fresh set of twelve sessions, one per arm and size.
 
-| Services | Model | Arm | Runs | Exact | Mean recall | Mean time | Time range | Mean session tokens |
+| Services | Set | Arm | Runs | Exact | Mean recall | Mean time | Time range | Mean session tokens |
 |---:|---|---|---:|---:|---:|---:|---:|---:|
 ${summary.join('\n')}
 

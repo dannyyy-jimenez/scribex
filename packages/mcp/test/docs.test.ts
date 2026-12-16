@@ -31,7 +31,7 @@ it('renders the Markdown the docs use and escapes HTML', () => {
 });
 
 it('draws each benchmark table as a chart and keeps the table one click away', async () => {
-  for (const [route, charts] of [['/benchmarks/layout', 4], ['/benchmarks/tokens', 2], ['/benchmarks/structure', 8], ['/benchmarks/structure/run-2026-12-12', 2]] as const) {
+  for (const [route, charts] of [['/benchmarks/layout', 4], ['/benchmarks/tokens', 2], ['/benchmarks/structure', 14], ['/benchmarks/structure/run-2026-12-12', 2]] as const) {
     const html = await benchmarkDoc(new Request('https://scribex.dev' + route), route)!.text();
     expect(html.match(/<figure class="chart">/g), route).toHaveLength(charts);
     expect(html).toContain('<details class="data"><summary>Show the table</summary>');

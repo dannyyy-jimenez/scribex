@@ -51,10 +51,10 @@ it('offers a working full-size diagram for every source and limits rendering to 
   expect(galleryImage('/examples/missing.svg').status).toBe(404);
 });
 
-it('shows the mean session times, exact answers and token counts of the repeated runs, including the small-system loss', async () => {
+it('shows the mean session times, exact answers and token counts of the repeated runs, including the small-system tie', async () => {
   const html = await request().text();
   const report = readFileSync(new URL('../../../docs/structure-bench.md',import.meta.url),'utf8');
-  const rows = report.split('\n').filter(row=>/^\| (12|60|300) \| Larger model \| (tools|prose|mermaid|dgm) \| 3 \|/.test(row));
+  const rows = report.split('\n').filter(row=>/^\| (12|60|300) \| Dec 16, built CLI, batched \| (tools|prose|mermaid|dgm) \| 3 \|/.test(row));
   expect(rows).toHaveLength(12);
   const labels: Record<string,string> = {tools:'Scribex tools', prose:'Prose', mermaid:'Mermaid', dgm:'Scribex source'};
   for (const row of rows) {
@@ -62,8 +62,9 @@ it('shows the mean session times, exact answers and token counts of the repeated
     const panel = html.split('id="system-'+size+'"')[1].split('class="comparison"')[0];
     expect(panel).toContain(`<span>${labels[arm]}</span><span title="${range} across runs">${seconds}</span><span>${exact}</span><span>${Number(tokens).toLocaleString('en-US')}</span>`);
   }
-  expect(html).toContain('2s</strong><h3>longer');
-  expect(html).toContain('103s</strong><h3>saved');
+  expect(html).toContain('<strong>Tie</strong><h3>with prose');
+  expect(html).toContain('27s</strong><h3>saved');
+  expect(html).toContain('97s</strong><h3>saved');
 });
 
 it('matches each Mermaid export to the same ordered Scribex calls and replies', async () => {

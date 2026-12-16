@@ -280,7 +280,7 @@ const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
 // Count the headline number up from zero each time a benchmark panel appears.
 function count(panel) {
   const el = panel && panel.querySelector('strong');
-  if (!el || still) return;
+  if (!el || still || !/^[0-9]/.test(el.dataset.end ?? el.textContent)) return;
   const end = parseInt(el.dataset.end ??= el.textContent, 10), unit = el.dataset.end.replace(/^[0-9]+/,'');
   const t0 = performance.now();
   const tick = now => {
