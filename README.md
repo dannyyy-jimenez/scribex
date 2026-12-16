@@ -47,7 +47,7 @@ Every claim below links to a benchmark you can rerun. Anything without one was r
   line edits (single edge rewires can be smaller in Mermaid) and about 1,600× fewer than the changed Excalidraw elements.
 - **Layout** ([bench](docs/bench.md)). Best score on all 11 layered cases against ELK, tuned ELK and dagre, with 0
   defects, at about a tenth of ELK's time. Large graphs still draw wider than tuned ELK.
-- **Size** (`pnpm size`). Every diagram kind (parse + layout + SVG) is 59.0 KB gzip; elkjs alone is 441 KB gzip.
+- **Size** (`pnpm size`). Every diagram kind (parse + layout + SVG) is 60.4 KB gzip; elkjs alone is 441 KB gzip.
 
 ## Install
 
@@ -78,8 +78,8 @@ The workspace packages below are bundled into the three npm packages above.
 | `@scribex/excalidraw` | scene → native Excalidraw file (bound elbow arrows, editable labels, notes, frames, highlight) | — |
 | `@scribex/bench` | layout benchmark vs ELK and dagre; token, structure and live agent benchmarks vs prose, Mermaid and Excalidraw | — |
 
-Flowchart engine (`parseDoc` + `layoutFlowchart` + SVG): **119.2 KB min / 46.1 KB gzip / 40.7 KB brotli**. Every diagram
-kind (`parse` + `layout` + SVG): 151.5 KB min / 59.0 KB gzip / 51.6 KB brotli. elkjs alone is 441 KB gzip. Zero
+Flowchart engine (`parseDoc` + `layoutFlowchart` + SVG): **121.1 KB min / 47.0 KB gzip / 41.4 KB brotli**. Every diagram
+kind (`parse` + `layout` + SVG): 154.9 KB min / 60.4 KB gzip / 52.8 KB brotli. elkjs alone is 441 KB gzip. Zero
 dependencies, no WASM, no DOM. Run `pnpm size` to measure.
 
 Everything tree-shakes, so a bundle only pays for what it imports. `layoutFlowchart` handles flowcharts and state

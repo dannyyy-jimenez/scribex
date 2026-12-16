@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.9
+
+Swimlanes and the legend strip stay in place when a diagram is laid out again from the previous scene, so a label edit, `scribex render --compare` and replay no longer jump to the shared layout. Port assignment and straightening honour the time budget, so a long chain stops near its deadline instead of running on. A legend titled Legend or Key wraps its chips to the lane width however many keys it has, and a group whose id is `key` or `legend` is an ordinary group unless the title says so. A long lane or group title widens the box when there is room, and is cut with the full text in a tooltip when the next title is in the way. Dense force graphs of up to 16 nodes sit on a circle so straight chords miss the other nodes. Force layout no longer calls `Math.hypot`, `Math.cos` or `Math.sin`, so the CLI and Workers agree. Inlined SVG ids include the theme, and each mounted diagram scopes its transition to itself.
+
+`scribex-web` and `scribex-react` are 0.1.10. The MCP `serverInfo.version` is read from `packages/scribex/package.json`, so it reports 0.2.9.
+
 ## 0.2.8
 
 A legend's keys are drawn like the lines of the change caption: a small swatch in the key's colour with + for a key that means new, a dot for modified, − for removed or an error, and a plain swatch otherwise, then the label in caption text. The player on scribex.dev share links, the docs demo and a self-hosted viewer page has the same design.

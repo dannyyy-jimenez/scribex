@@ -271,12 +271,13 @@ function frameInner(g: SceneGroup): string {
 
 export function groupInner(g: SceneGroup): string {
   if (g.style?.frame) return frameInner(g);
-  // a legend is a caption: its title in line with its keys, no box
-  if (g.style?.legend) return `<text class="gt" x="${n1(g.x)}" y="${n1(g.y + g.h / 2 + 4)}">${esc(g.label)}</text>`;
+  // a legend is a caption: its title in line with the first row of keys, no box
+  if (g.style?.legend) return `<text class="gt" x="${n1(g.x)}" y="${n1(g.y + 14)}">${esc(g.label)}</text>`;
   const role = roleOf(g.style);
   const hl = g.style?.highlight ? ' hl' : '';
+  const tip = g.tip ? `<title>${esc(g.tip)}</title>` : '';
   return `<rect class="g r-${role}${hl}" x="${g.x}" y="${g.y}" width="${g.w}" height="${g.h}" rx="12"/>` +
-    `<text class="gt r-${role}" x="${n1(g.x + 14)}" y="${n1(g.y + 19)}">${esc(g.label)}${g.desc ? `<tspan class="gd" dx="8">${esc(g.desc)}</tspan>` : ''}</text>`;
+    `<text class="gt r-${role}" x="${n1(g.x + 14)}" y="${n1(g.y + 19)}">${tip}${esc(g.label)}${g.desc ? `<tspan class="gd" dx="8">${esc(g.desc)}</tspan>` : ''}</text>`;
 }
 
 export const TITLE_H = 44;
@@ -436,11 +437,13 @@ export interface SvgOptions {
   sequenceSteps?: boolean;
 }
 
-function svgIds(scene: Scene): string {
+function svgIds(scene: Scene, theme: Theme, scopedClass: string): string {
   let h = 2166136261;
   const mix = (s: string) => { for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); };
   mix(scene.title ?? '');
   mix('\0'); mix(String(scene.width)); mix('\0'); mix(String(scene.height));
+  // theme and the scoped class, so a light and a dark copy of one scene do not share an id
+  mix('\0'); mix(scopedClass); mix('\0'); mix(JSON.stringify(theme));
   for (const n of scene.nodes) { mix('\0'); mix(n.id); }
   return (h >>> 0).toString(36);
 }
@@ -449,11 +452,11 @@ export function renderSvg(scene: Scene, opts: SvgOptions = {}): string {
   const theme = typeof opts.theme === 'object' ? opts.theme : THEMES[opts.theme ?? scene.theme ?? 'light'] ?? THEMES.light;
   const top = headingHeight(scene);
   const W = scene.width, H = scene.height + top;
-  const id = svgIds(scene);
+  const cls = opts.scoped ? themeClass(theme) : '';
+  const id = svgIds(scene, theme, cls);
   const title = scene.title || 'Diagram';
   const names = scene.nodes.filter(n => n.lines.length && !n.style?.activation).slice(0, 12).map(n => n.lines[0]);
   const desc = names.join(', ');
-  const cls = opts.scoped ? themeClass(theme) : '';
   const styles = css(theme) + (scene.contracts || scene.goal ? codeCss(theme) : '');
   let s = `<svg xmlns="http://www.w3.org/2000/svg"${cls ? ` class="${cls}"` : ''} width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" font-family="${esc(FAMILY)}" role="img" aria-labelledby="scribex-title-${id} scribex-desc-${id}"><title id="scribex-title-${id}">${esc(title)}</title><desc id="scribex-desc-${id}">${esc(desc)}</desc><style>${cls ? scopeCss(styles, cls) : styles}</style>`;
   if (opts.background !== false) s += `<rect width="${W}" height="${H}" fill="${theme.bg}"/>`;

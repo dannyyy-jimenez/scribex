@@ -42,3 +42,32 @@ user -> api: reserve [ref=M1, signature="reserve()", file=src/holds.ts, change=n
     g.document = prev;
   }
 });
+
+it('scopes each mounted diagram\'s transition to that diagram (B-70)', () => {
+  const g = globalThis as { document?: { createElementNS: (ns: string, tag: string) => El }; requestAnimationFrame?: (fn: () => void) => number };
+  const prev = g.document;
+  const prevFrame = g.requestAnimationFrame;
+  g.document = { createElementNS: (_ns, tag) => new El(tag) };
+  g.requestAnimationFrame = () => 0;
+  try {
+    const scene = layout(parse('a: A\nb: B\na -> b').doc);
+    const host = new El('div');
+    const other = new El('div');
+    mount(host as unknown as Element, scene, { theme: 'light', animate: 200 });
+    mount(other as unknown as Element, scene, { theme: 'light', animate: 400 });
+    const svg = host.children[0], svg2 = other.children[0];
+    const cls = (el: El) => el.attrs.class ?? '';
+    expect(cls(svg)).toMatch(/sxm-[0-9a-z]+/);
+    expect(cls(svg)).not.toBe(cls(svg2));
+    const style = (el: El) => el.children.find(c => c.tag === 'style')!.textContent;
+    const mine = cls(svg).split(' ').find(c => c.startsWith('sxm-'))!;
+    expect(style(svg)).toContain(`:where(.${mine})`);
+    expect(style(svg)).toContain('200ms');
+    expect(style(svg)).not.toContain('400ms');
+    expect(style(svg2)).toContain('400ms');
+    expect(style(svg2)).not.toContain(mine);
+  } finally {
+    g.document = prev;
+    g.requestAnimationFrame = prevFrame;
+  }
+});

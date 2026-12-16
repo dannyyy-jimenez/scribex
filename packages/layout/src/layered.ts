@@ -75,16 +75,17 @@ export function nodeSize(n: Pick<DNode, 'label' | 'shape'>, wrapW: number): { w:
 }
 
 /**
- * Nodes of a legend: a group called Legend or Key (by id or title) that no arrow touches. Its keys are drawn as small
- * chips, so the legend reads as a caption rather than as a step of the flow.
+ * Nodes of a legend: a group titled Legend or Key (the id alone does not count) that no arrow touches. Its keys are
+ * drawn as small chips, so the legend reads as a caption rather than as a step of the flow. Any number of keys: a
+ * long legend wraps, it does not become a lane of boxes.
  */
 export function legendNodes(doc: Pick<Doc, 'nodes' | 'edges' | 'groups'>): Set<string> {
   const out = new Set<string>();
-  const named = (g: { id: string; label?: string }) => /^(legend|key)$/i.test(g.id) || /^(legend|key)$/i.test(splitGroupLabel(g.label ?? '').label.trim());
+  const named = (g: { id: string; label?: string }) => /^(legend|key)$/i.test(splitGroupLabel(g.label ?? '').label.trim());
   for (const g of doc.groups.values()) {
     if (!named(g)) continue;
     const ids = [...doc.nodes.values()].filter(n => n.group === g.id).map(n => n.id);
-    if (!ids.length || ids.length > 12 || ids.some(id => doc.nodes.get(id)!.shape === 'note')) continue;
+    if (!ids.length || ids.some(id => doc.nodes.get(id)!.shape === 'note')) continue;
     const set = new Set(ids);
     if ([...doc.edges.values()].some(e => set.has(e.from) || set.has(e.to))) continue;
     if ([...doc.groups.values()].some(c => c.parent === g.id)) continue;
@@ -124,6 +125,7 @@ function pava(t: Float64Array, w: Float64Array, n: number, out: Float64Array) {
   const bw = new Float64Array(n), bv = new Float64Array(n), bn = new Int32Array(n);
   let k = 0;
   for (let i = 0; i < n; i++) {
+    if (n > 32 && (i & 63) === 0) checkBudget();
     bw[k] = w[i]; bv[k] = t[i]; bn[k] = 1;
     while (k > 0 && bv[k - 1] > bv[k]) {
       const W = bw[k - 1] + bw[k];
@@ -231,23 +233,31 @@ const fitScale = (s: { width: number; height: number }) => Math.min(SCREEN_W / s
 const LANE_GAP = 24, KEY_GAP = 22;
 const laneScenes = new WeakSet<Scene>();
 
-/** A legend as a borderless key strip: its title, then its keys as small chips in one row. */
-function legendStrip(doc: Doc, gid: string, ids: string[]): Scene {
+/**
+ * A legend as a borderless key strip: its title, then its keys as small chips. Chips wrap inside `maxInner` (the lane
+ * width) so a long key never stretches the lanes or turns the legend into a column of boxes.
+ */
+function legendStrip(doc: Doc, gid: string, ids: string[], maxInner: number): Scene {
   const g = doc.groups.get(gid)!;
   const label = splitGroupLabel(g.label ?? gid).label;
   const lw = Math.ceil(textWidth(label, 12, true));
   const chips = ids.map(id => ({ n: doc.nodes.get(id)!, ...chipSize(doc.nodes.get(id)!) }));
-  const h = Math.max(...chips.map(c => c.h));
-  let x = MARGIN + lw + 16;
-  const nodes: SceneNode[] = chips.map(c => {
-    const node: SceneNode = { id: c.n.id, x, y: MARGIN + (h - c.h) / 2, w: c.w, h: c.h, shape: c.n.shape, lines: c.lines };
+  const rowGap = 8;
+  const limit = Math.max(maxInner, lw + 16 + Math.max(...chips.map(c => c.w)));
+  let x = lw + 16, y = 0, rowH = 0, used = lw;
+  const nodes: SceneNode[] = [];
+  for (const c of chips) {
+    if (nodes.length && x + c.w > limit) { y += Math.max(rowH, 20) + rowGap; x = 0; rowH = 0; }
+    const node: SceneNode = { id: c.n.id, x: MARGIN + x, y: MARGIN + y, w: c.w, h: c.h, shape: c.n.shape, lines: c.lines };
     node.style = { ...(c.n.style ?? {}), key: keyGlyph(c.n) };
+    nodes.push(node);
+    rowH = Math.max(rowH, c.h);
     x += c.w + KEY_GAP;
-    return node;
-  });
-  const w = x - KEY_GAP - MARGIN;
-  const group: SceneGroup = { id: gid, x: MARGIN, y: MARGIN, w, h, label, depth: 0, style: { ...(g.style ?? {}), legend: 'true' } };
-  return { width: w + 2 * MARGIN, height: h + 2 * MARGIN, direction: 'right', nodes, edges: [], groups: [group], stats: { ms: 0, crossings: 0 } };
+    used = Math.max(used, x - KEY_GAP);
+  }
+  const h = y + Math.max(rowH, 20);
+  const group: SceneGroup = { id: gid, x: MARGIN, y: MARGIN, w: used, h, label, depth: 0, style: { ...(g.style ?? {}), legend: 'true' } };
+  return { width: used + 2 * MARGIN, height: h + 2 * MARGIN, direction: 'right', nodes, edges: [], groups: [group], stats: { ms: 0, crossings: 0 } };
 }
 
 /**
@@ -288,6 +298,7 @@ function laneScene(doc: Doc, dir: Direction, parts: { scene: Scene; size: { w: n
   scene.width = Math.ceil(w + 2 * MARGIN); scene.height = Math.ceil(h + 2 * MARGIN);
   if (doc.meta.title) scene.title = doc.meta.title;
   if (doc.meta.theme) scene.theme = doc.meta.theme;
+  scene.lanes = true;
   laneScenes.add(scene);
   return scene;
 }
@@ -327,8 +338,7 @@ function packedBlocks(doc: Doc, opts: LayoutOptions): Scene | undefined {
   const lanes = order.filter(b => !isLegend(b));
   const laneMode = lanes.length >= 1 && lanes.length <= 8 && (lanes.length >= 2 || order.length > lanes.length) &&
     lanes.every(b => b.startsWith('g:') && members.get(b)!.every(id => (m.get(id)?.length ?? 0) > 0));
-  const blocks = order.map(b => {
-    if (laneMode && isLegend(b)) return legendStrip(doc, b.slice(2), members.get(b)!);
+  const blockOf = (b: string) => {
     const ids = new Set(members.get(b)!);
     const groups = new Map([...doc.groups].filter(([gid]) => [...ids].some(id => m.get(id)!.includes(gid))));
     const edges = new Map([...doc.edges].filter(([, e]) => ids.has(e.from) && ids.has(e.to)));
@@ -340,10 +350,28 @@ function packedBlocks(doc: Doc, opts: LayoutOptions): Scene | undefined {
     // a legend's chips sit close together
     const keys = legendNodes(sub).size === nodes.size;
     return layoutFlow(sub, { ...opts, direction: across, ...(keys ? { nodeSep: 16 } : {}) });
-  });
+  };
+  if (laneMode) {
+    const horiz = dir === 'right' || dir === 'left';
+    const laneIds = order.filter(b => !isLegend(b));
+    const laneBuilt = laneIds.map(blockOf);
+    const laneSize = laneBuilt.map(s => ({ w: s.width - 2 * MARGIN, h: s.height - 2 * MARGIN }));
+    const span = horiz
+      ? Math.max(...laneSize.map(s => s.w))
+      : laneSize.reduce((sum, s, i) => sum + s.w + (i ? LANE_GAP : 0), 0);
+    const legendBuilt = new Map(order.filter(isLegend).map(b => [b, legendStrip(doc, b.slice(2), members.get(b)!, Math.max(64, span))]));
+    return laneScene(doc, dir, order.map(b => {
+      if (isLegend(b)) {
+        const s = legendBuilt.get(b)!;
+        return { scene: s, size: { w: s.width - 2 * MARGIN, h: s.height - 2 * MARGIN }, legend: true, group: b.slice(2) };
+      }
+      const i = laneIds.indexOf(b);
+      return { scene: laneBuilt[i], size: laneSize[i], legend: false, group: b.slice(2) };
+    }));
+  }
+  const blocks = order.map(blockOf);
   // content size of each block (layoutOnce leaves MARGIN on every side)
   const size = blocks.map(s => ({ w: s.width - 2 * MARGIN, h: s.height - 2 * MARGIN }));
-  if (laneMode) return laneScene(doc, dir, order.map((b, i) => ({ scene: blocks[i], size: size[i], legend: isLegend(b), group: b.slice(2) })));
   const arrange = (limit: number) => {
     const at: { x: number; y: number }[] = [];
     let x = 0, y = 0, rowH = 0, width = 0;
@@ -374,12 +402,15 @@ function packedBlocks(doc: Doc, opts: LayoutOptions): Scene | undefined {
 }
 
 function layoutFlow(doc: Doc, opts: LayoutOptions): Scene {
-  if (!opts.placement && !opts.prev && doc.groups.size && doc.nodes.size <= 150 && !opts.unpacked) {
+  // prev keeps node positions stable, but it must not drop swimlanes: a label edit, --compare and replay all pass the
+  // previous scene, and the lanes (and the legend strip) stay when the groups are still unconnected.
+  if (!opts.placement && doc.groups.size && doc.nodes.size <= 150 && !opts.unpacked) {
     const shared = layoutFlow(doc, { ...opts, unpacked: true });
     const packed = packedBlocks(doc, { ...opts, unpacked: true });
     if (!packed) return shared;
-    // swimlanes are the convention for scenarios side by side: kept unless they show clearly smaller on a laptop screen
-    if (laneScenes.has(packed)) return fitScale(packed) >= fitScale(shared) * 0.9 ? packed : shared;
+    // swimlanes are the convention for scenarios side by side: kept unless they show clearly smaller on a laptop screen.
+    // Once a scene was lanes, a later layout keeps them while the structure still allows it.
+    if (laneScenes.has(packed)) return opts.prev?.lanes || fitScale(packed) >= fitScale(shared) * 0.9 ? packed : shared;
     // packed when it shows at least as large and wastes clearly less of the canvas, so diagrams that already fit keep their layout
     const area = (sc: Scene) => sc.width * sc.height;
     return fitScale(packed) >= fitScale(shared) - 1e-6 && area(packed) < area(shared) * 0.85 ? packed : shared;
@@ -467,6 +498,67 @@ interface Shared {
   /** the layered graph the order is over (set when `inspect` is true; for tests) */
   inspect?: boolean;
   graph?: { rank: number[]; down: number[][]; nodes: number };
+}
+
+const GROUP_TITLE = 12;
+/** Width the group title needs, including the 14px inset on each side. */
+function groupTitleNeed(label: string, desc?: string): number {
+  let w = 28 + textWidth(label, GROUP_TITLE, true);
+  if (desc) w += 8 + textWidth(desc, GROUP_TITLE, false);
+  return Math.ceil(w);
+}
+/** Shorten `text` so it fits `maxW`, without splitting a surrogate pair. */
+function ellipsize(text: string, maxW: number, size: number, bold: boolean): string {
+  if (textWidth(text, size, bold) <= maxW) return text;
+  const chars = Array.from(text);
+  let lo = 0, hi = chars.length, best = '…';
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    const s = chars.slice(0, mid).join('').trimEnd() + '…';
+    if (textWidth(s, size, bold) <= maxW) { best = s; lo = mid + 1; }
+    else hi = mid - 1;
+  }
+  return best;
+}
+/**
+ * A group title is drawn in the header and is not part of the content size. Widen the box to fit it when that does
+ * not run into another title; otherwise cut it, and keep the full text for the SVG `<title>`.
+ */
+function fitGroupTitles(groups: SceneGroup[], nodes: SceneNode[]) {
+  const box = groups.map(g => ({ x: g.x, y: g.y, w: g.w }));
+  for (let i = 0; i < groups.length; i++) {
+    const g = groups[i];
+    if (g.style?.legend || g.style?.frame) continue;
+    const need = groupTitleNeed(g.label, g.desc);
+    if (g.w >= need) continue;
+    const o = box[i];
+    let right = o.x + Math.min(need, 1600);
+    const band = o.y + GROUP_HEAD;
+    for (let j = 0; j < groups.length; j++) {
+      if (j === i) continue;
+      const p = box[j];
+      if (p.x >= o.x + o.w - 1 && p.y < band && o.y < p.y + GROUP_HEAD) right = Math.min(right, p.x - 8);
+    }
+    for (const n of nodes) {
+      if (n.x >= o.x + o.w - 1 && n.y < band && o.y < n.y + n.h) right = Math.min(right, n.x - 8);
+    }
+    g.w = Math.max(g.w, right - o.x);
+    const room = g.w - 28;
+    const titleW = textWidth(g.label, GROUP_TITLE, true);
+    const descExtra = g.desc ? 8 + textWidth(g.desc, GROUP_TITLE, false) : 0;
+    if (titleW + descExtra <= room + 0.5) continue;
+    g.tip = g.desc ? `${g.label} | ${g.desc}` : g.label;
+    if (g.desc && titleW + 8 < room) g.desc = ellipsize(g.desc, room - titleW - 8, GROUP_TITLE, false);
+    else { g.label = ellipsize(g.label, Math.max(16, room), GROUP_TITLE, true); g.desc = undefined; }
+  }
+  const byDepth = [...groups].sort((a, b) => b.depth - a.depth);
+  for (const g of byDepth) for (const p of groups) {
+    if (p === g || p.depth >= g.depth) continue;
+    if (g.x >= p.x - 1 && g.y >= p.y - 1 && g.x < p.x + p.w && g.y < p.y + p.h) {
+      if (g.x + g.w + 12 > p.x + p.w) p.w = g.x + g.w + 12 - p.x;
+      if (g.y + g.h + 12 > p.y + p.h) p.h = g.y + g.h + 12 - p.y;
+    }
+  }
 }
 
 /** Internal, for property tests: the crossing-minimised layer order of `doc` and the layered graph it orders. */
@@ -1272,6 +1364,7 @@ function layoutOnce(doc: Doc, opts: LayoutOptions, shared: Shared = {}): Scene {
   const placeSide = (v: number, segs: [number, number][], isOut: boolean, other: (e: number, j: number) => number) => {
     const k = segs.length;
     if (!k) return;
+    if (k > 48) checkBudget();
     const spacing = k > 1 ? Math.min(20, usable(v) / (k - 1)) : 0;
     const half = usable(v) / 2, lo = x[v] - half, hi = x[v] + half - (k - 1) * spacing;
     const T = k > 64 ? null : pt;
@@ -1297,18 +1390,27 @@ function layoutOnce(doc: Doc, opts: LayoutOptions, shared: Shared = {}): Scene {
     });
   };
   const assignPorts = () => {
-    way.forEach((w, e) => { for (let j = 0; j + 1 < w.length; j++) { portOut[e][j] = x[w[j]]; portIn[e][j] = x[w[j + 1]]; } });
-    for (let v = 0; v < N; v++) for (const [segs, isOut] of [[downSegs[v], true], [upSegs[v], false]] as const) {
-      segs.sort((p, q) => {
-        const xp = isOut ? x[way[p[0]][p[1] + 1]] : x[way[p[0]][p[1]]];
-        const xq = isOut ? x[way[q[0]][q[1] + 1]] : x[way[q[0]][q[1]]];
-        return xp - xq || p[0] - q[0];
-      });
+    checkBudget();
+    way.forEach((w, e) => {
+      if ((e & 127) === 0) checkBudget();
+      for (let j = 0; j + 1 < w.length; j++) { portOut[e][j] = x[w[j]]; portIn[e][j] = x[w[j + 1]]; }
+    });
+    for (let v = 0; v < N; v++) {
+      if ((v & 63) === 0) checkBudget();
+      for (const [segs, isOut] of [[downSegs[v], true], [upSegs[v], false]] as const) {
+        segs.sort((p, q) => {
+          const xp = isOut ? x[way[p[0]][p[1] + 1]] : x[way[p[0]][p[1]]];
+          const xq = isOut ? x[way[q[0]][q[1] + 1]] : x[way[q[0]][q[1]]];
+          return xp - xq || p[0] - q[0];
+        });
+      }
     }
     // out-sides toward the far end's centre, in-sides toward the actual out-ports, out-sides again toward in-ports
-    for (let v = 0; v < N; v++) placeSide(v, downSegs[v], true, (e, j) => x[way[e][j + 1]]);
-    for (let v = 0; v < N; v++) placeSide(v, upSegs[v], false, (e, j) => portOut[e][j]);
-    for (let v = 0; v < N; v++) placeSide(v, downSegs[v], true, (e, j) => portIn[e][j]);
+    for (const pass of [0, 1, 2]) for (let v = 0; v < N; v++) {
+      if ((v & 63) === 0) checkBudget();
+      if (pass === 1) placeSide(v, upSegs[v], false, (e, j) => portOut[e][j]);
+      else placeSide(v, downSegs[v], true, (e, j) => pass === 0 ? x[way[e][j + 1]] : portIn[e][j]);
+    }
   };
   const fits = (b: number, nx: number) => {
     const ly = layers[rnk[b]], i = pos[b];
@@ -1318,6 +1420,7 @@ function layoutOnce(doc: Doc, opts: LayoutOptions, shared: Shared = {}): Scene {
   };
   const snapLabels = () => {
     way.forEach((w, e) => {
+      if ((e & 127) === 0) checkBudget();
       for (let j = 1; j + 1 < w.length; j++) {
         const b = w[j];
         if (kind[b] !== 2) continue;
@@ -1341,7 +1444,9 @@ function layoutOnce(doc: Doc, opts: LayoutOptions, shared: Shared = {}): Scene {
     return [x[v] - u, x[v] + u];
   };
   const straighten = () => {
+  checkBudget();
   way.forEach((w, e) => {
+    if ((e & 127) === 0) checkBudget();
     for (let j = 0; j + 1 < w.length; j++) {
       const a = w[j], b = w[j + 1];
       const aOnly = kind[a] !== 0 || downSegs[a].length === 1;
@@ -1435,13 +1540,14 @@ function layoutOnce(doc: Doc, opts: LayoutOptions, shared: Shared = {}): Scene {
       for (let k = 1; k + 1 < ch.length; k++) if (kind[ch[k]] === 1 && !present[rnk[ch[k]]]) x[ch[k]] = x[ch[k - 1]];
     }
   };
-  for (let it = 0; it < 2; it++) { alignRuns(); assignPorts(); snapLabels(); assignPorts(); straighten(); }
+  for (let it = 0; it < 2; it++) { checkBudget(); alignRuns(); assignPorts(); snapLabels(); assignPorts(); straighten(); }
 
   // align chains: an edge that is the only one on both its endpoints' facing sides gets both ends on one
   // line when the ranks have room (removes staircases left by group squaring). Process top-down so runs propagate.
   {
     const order = chains.map((_, e) => e).sort((p, q) => rnk[chains[p][0]] - rnk[chains[q][0]] || p - q);
     for (const e of order) {
+      if ((e & 127) === 0) checkBudget();
       const ch = chains[e], a = ch[0], b = ch[ch.length - 1];
       if (kind[a] !== 0 || kind[b] !== 0 || downSegs[a].length !== 1 || upSegs[b].length !== 1) continue;
       if (Math.abs(x[a] - x[b]) < 0.5) continue;
@@ -1798,6 +1904,7 @@ function layoutOnce(doc: Doc, opts: LayoutOptions, shared: Shared = {}): Scene {
       if (gg.style) sg.style = gg.style;
       groups.push(sg);
     }
+    fitGroupTitles(groups, sceneNodes);
   }
 
   // ---------- 11. normalise to margin ----------

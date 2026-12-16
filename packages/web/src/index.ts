@@ -3,6 +3,7 @@ import { THEMES, codeCss, scopeCss, themeClass, contractTable, fieldInner, headi
 
 const NS = 'http://www.w3.org/2000/svg';
 const FAMILY = "Geist, Helvetica, Arial, 'Liberation Sans', sans-serif";
+let mountSeq = 0;
 
 export interface ViewOptions { theme?: string; /** transition ms for replay/patch updates; 0 disables */ animate?: number }
 export interface View { svg: SVGSVGElement; update(scene: Scene): void; destroy(): void }
@@ -16,16 +17,19 @@ const nodeSig = (n: SceneNode) => `${n.shape}|${n.w}|${n.h}|${n.lines.join('\n')
  */
 export function mount(container: Element, scene: Scene, opts: ViewOptions = {}): View {
   const ms = opts.animate ?? 250;
+  // one class per mounted diagram, so an animated transition does not restyle every other diagram of the same theme
+  const inst = 'sxm-' + (mountSeq++).toString(36);
   const svg = document.createElementNS(NS, 'svg');
   svg.setAttribute('font-family', FAMILY);
   svg.setAttribute('role', 'img');
+  svg.setAttribute('class', inst);
   const titleEl = document.createElementNS(NS, 'title');
   const descEl = document.createElementNS(NS, 'desc');
   svg.append(titleEl, descEl);
   const style = el('style', svg);
   const header = el('g', svg);
   const root = el('g', svg), groups = el('g', root), panel = el('g', root), edges = el('g', root), labels = el('g', root), nodes = el('g', root), frames = el('g', root);
-  if (ms) style.textContent = `.dn{transition:transform ${ms}ms ease,opacity ${ms}ms}`;
+  if (ms) style.textContent = scopeCss(`.dn{transition:transform ${ms}ms ease,opacity ${ms}ms}`, inst);
   container.appendChild(svg);
 
   const nodeEls = new Map<string, { g: SVGGElement; sig: string }>();
@@ -37,10 +41,10 @@ export function mount(container: Element, scene: Scene, opts: ViewOptions = {}):
     if (t !== theme || s.contracts || s.goal) {
       theme = t;
       const palette = THEMES[t] ?? THEMES.light;
-      // an inlined SVG's <style> reaches the whole page: scope it to this palette's SVGs
+      // an inlined SVG's <style> reaches the whole page: scope it to this diagram, not every SVG of the palette
       const cls = themeClass(palette);
-      svg.setAttribute('class', cls);
-      style.textContent = scopeCss(css(palette) + (s.contracts || s.goal ? codeCss(palette) : '') + (ms ? `.dn{transition:transform ${ms}ms ease,opacity ${ms}ms}` : ''), cls);
+      svg.setAttribute('class', `${cls} ${inst}`);
+      style.textContent = scopeCss(css(palette) + (s.contracts || s.goal ? codeCss(palette) : '') + (ms ? `.dn{transition:transform ${ms}ms ease,opacity ${ms}ms}` : ''), inst);
     }
     titleEl.textContent = s.title || 'Diagram';
     descEl.textContent = s.nodes.filter(n => n.lines.length && !n.style?.activation).slice(0, 12).map(n => n.lines[0]).join(', ');

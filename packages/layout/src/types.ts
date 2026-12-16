@@ -37,7 +37,7 @@ export interface SceneEdge {
   arrow: Arrow;
   style?: Style;
 }
-export interface SceneGroup { id: string; x: number; y: number; w: number; h: number; label: string; /** the part of the label after ' | ' */ desc?: string; depth: number; style?: Style }
+export interface SceneGroup { id: string; x: number; y: number; w: number; h: number; label: string; /** the part of the label after ' | ' */ desc?: string; /** full label when the drawn title is cut short */ tip?: string; depth: number; style?: Style }
 /** One message's contract in a code diagram's panel; every array is already wrapped to the panel width. */
 export interface ContractRow { ref: string; edge: string; signature: string[]; code: string[]; types: string[]; tests: string[] }
 export interface Scene {
@@ -52,6 +52,8 @@ export interface Scene {
   changes?: { kind: 'added' | 'removed' | 'changed' | 'more'; lines: string[] }[];
   decisionId?: string;
   compact?: boolean;
+  /** unconnected groups were drawn as swimlanes; a later layout keeps that mode */
+  lanes?: boolean;
   width: number;
   height: number;
   direction: Direction;
