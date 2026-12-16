@@ -1,0 +1,62 @@
+{
+ "mermaid-12": {
+  "tokens": 64827,
+  "tools": 2,
+  "seconds": 16.8
+ },
+ "dgm-12": {
+  "tokens": 64787,
+  "tools": 2,
+  "seconds": 17.5
+ },
+ "tools-12": {
+  "tokens": 65142,
+  "tools": 4,
+  "seconds": 20.4
+ },
+ "prose-12": {
+  "tokens": 64959,
+  "tools": 2,
+  "seconds": 21.4
+ },
+ "tools-60": {
+  "tokens": 65901,
+  "tools": 4,
+  "seconds": 23
+ },
+ "tools-300": {
+  "tokens": 69491,
+  "tools": 4,
+  "seconds": 34
+ },
+ "dgm-60": {
+  "tokens": 70983,
+  "tools": 2,
+  "seconds": 37.8
+ },
+ "mermaid-60": {
+  "tokens": 71904,
+  "tools": 2,
+  "seconds": 38.4
+ },
+ "prose-60": {
+  "tokens": 71819,
+  "tools": 2,
+  "seconds": 42.3
+ },
+ "mermaid-300": {
+  "tokens": 106810,
+  "tools": 2,
+  "seconds": 122.7
+ },
+ "dgm-300": {
+  "tokens": 104716,
+  "tools": 2,
+  "seconds": 139.6
+ },
+ "prose-300": {
+  "tokens": 107672,
+  "tools": 2,
+  "seconds": 159.6
+ }
+}

@@ -35,7 +35,7 @@ function draw(doc: Doc, base: Scene, nodes: string[], hops: [string, string][]):
   const scene = layout(d, { prev: base, reading: false });
   const on = new Set(hops.map(([a, b]) => a + '>' + b));
   for (const e of scene.edges) if (on.has(e.from + '>' + e.to)) e.style = { ...e.style, highlight: 'true' };
-  return renderSvg(scene, { theme: 'dark', background: false });
+  return renderSvg(scene, { theme: 'dark', background: false, animate: true });
 }
 
 /** Edges whose ends are both in `set`, for highlighting the part of the graph an answer covers. */

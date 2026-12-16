@@ -142,10 +142,6 @@ button,.btn,.connect,.q,.link{transition:background .2s,color .2s,border-color .
   .view:not([hidden]),.sample:not([hidden]),.comparison:not([hidden]){animation:fade .45s cubic-bezier(.16,1,.3,1) both}
   .reply:not([hidden]) .al{animation:line .38s cubic-bezier(.16,1,.3,1) both;animation-delay:calc(var(--i)*90ms + 60ms)}
   .reply:not([hidden]) small{animation:fade .3s both}
-  /* the answer's edges draw themselves in, then the focused nodes settle */
-  .view:not([hidden]) .e.hl{stroke-dasharray:1;animation:draw .7s cubic-bezier(.65,0,.35,1) both;animation-delay:calc(var(--d,0)*110ms + 120ms)}
-  .view:not([hidden]) .a.hl{animation:fade .25s both;animation-delay:calc(var(--d,0)*110ms + 650ms)}
-  .view:not([hidden]) .dim{animation:dimIn .5s both}
   /* benchmark bars grow; restart when a size is picked */
   .in .comparison:not([hidden]) .meter div{transform-origin:left;animation:grow 1s cubic-bezier(.16,1,.3,1) both}
   .in .comparison:not([hidden]) .race:nth-child(3) .meter div{animation-delay:.08s}
@@ -158,8 +154,6 @@ button,.btn,.connect,.q,.link{transition:background .2s,color .2s,border-color .
 @keyframes glow{from{opacity:0;transform:scale(.9) rotate(-12deg)}}
 @keyframes fade{from{opacity:0}to{opacity:1}}
 @keyframes line{from{opacity:0;transform:translateX(-8px)}to{opacity:1;transform:none}}
-@keyframes draw{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
-@keyframes dimIn{from{opacity:1}}
 @keyframes grow{from{transform:scaleX(0)}to{transform:scaleX(1)}}
 @media(max-width:1050px){
   .title p{max-width:92%}

@@ -153,10 +153,14 @@ ${barChart({ title: 'Mean layout time', note: 'Lower is better.', series, unit: 
     const time = [col('Mean time'), col('Time')].find(c => c >= 0) ?? -1;
     const tokens = [col('Mean session tokens'), col('Session tokens'), col('Tokens above baseline')].find(c => c >= 0) ?? -1;
     if (time < 0) return undefined;
+    const set = col('Set');
+    const latest = set >= 0 ? body[body.length - 1]?.[set] : undefined;
+    const rows = latest === undefined ? body : body.filter(r => r[set] === latest);
+    const from = latest ? ` ${latest}.` : '';
     const series = ARMS.map(a => a[1]);
-    const groups = (c: number, parse: (s: string) => number | undefined) => [...new Set(body.map(r => r[0]))].map(size => ({
+    const groups = (c: number, parse: (s: string) => number | undefined) => [...new Set(rows.map(r => r[0]))].map(size => ({
       label: size + ' services',
-      bars: body.filter(r => r[0] === size).map(r => ({ series: ARMS.findIndex(a => a[0].test(r[col('Arm')])), value: parse(r[c]) }))
+      bars: rows.filter(r => r[0] === size).map(r => ({ series: ARMS.findIndex(a => a[0].test(r[col('Arm')])), value: parse(r[c]) }))
         .filter((b): b is { series: number; value: number } => b.series >= 0 && b.value !== undefined).sort((a, b) => a.series - b.series),
     }));
     const k = (s: string) => /k$/.test(s.trim()) ? value(s)! * 1000 : value(s);
@@ -164,8 +168,8 @@ ${barChart({ title: 'Mean layout time', note: 'Lower is better.', series, unit: 
     const remap = (gs: ReturnType<typeof groups>) => gs.map(g => ({ ...g, bars: g.bars.map(b => ({ ...b, series: used.indexOf(b.series) })) }));
     const shown = used.map(i => series[i]);
     const base = col('Tokens above baseline') >= 0;
-    return `<div class="charts">${barChart({ title: col('Mean time') >= 0 ? 'Mean time per session' : 'Time per session', note: 'Seconds, lower is better.', series: shown, unit: 's', groups: remap(groups(time, value)) })}
-${tokens >= 0 ? barChart({ title: base ? 'Tokens above the 12-service baseline' : col('Mean session tokens') >= 0 ? 'Mean tokens per session' : 'Tokens per session', note: 'Lower is better.', series: shown, groups: remap(groups(tokens, k)), format: v => v >= 1000 ? Math.round(v / 1000) + 'k' : String(v) }) : ''}</div>`;
+    return `<div class="charts">${barChart({ title: col('Mean time') >= 0 ? 'Mean time per session' : 'Time per session', note: `Seconds, lower is better.${from}`, series: shown, unit: 's', groups: remap(groups(time, value)) })}
+${tokens >= 0 ? barChart({ title: base ? 'Tokens above the 12-service baseline' : col('Mean session tokens') >= 0 ? 'Mean tokens per session' : 'Tokens per session', note: `Lower is better.${from}`, series: shown, groups: remap(groups(tokens, k)), format: v => v >= 1000 ? Math.round(v / 1000) + 'k' : String(v) }) : ''}</div>`;
   }
   return undefined;
 }

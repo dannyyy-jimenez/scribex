@@ -8,7 +8,16 @@ export function readDiagram(doc: Doc, view = 'outline', around: string[] = [], d
 }
 
 /** Validate MCP arguments for diagram_query. Ids may be a list or a single comma-separated string. */
-export function queryDiagram(doc: Doc, a: Record<string, unknown>) {
+export function queryDiagram(doc: Doc, a: Record<string, unknown>): string {
+  // Several questions in one call: one round trip instead of one per question.
+  if (a.queries !== undefined) {
+    const qs = a.queries;
+    if (!Array.isArray(qs) || !qs.length || qs.length > 20 || !qs.every(q => q && typeof q === 'object' && !Array.isArray(q)))
+      throw Error('queries must be a list of 1 to 20 questions, each with its own op');
+    return 'version: ' + versionOf(doc) + '\n' + qs.map((q: Record<string, unknown>, i) =>
+      `## ${i + 1}. ${describe(q)}\n` + answerOne(doc, q)).join('\n\n') + '\n';
+  }
+
   const ids = (v: unknown, name: string) => {
     if (v === undefined) return undefined;
     const xs = typeof v === 'string' ? v.split(',') : v;
@@ -24,3 +33,19 @@ export function queryDiagram(doc: Doc, a: Record<string, unknown>) {
     op, nodes: ids(a.nodes, 'nodes'), from: ids(a.from, 'from'), to: ids(a.to, 'to'), avoid: ids(a.avoid, 'avoid'), depth,
   });
 }
+
+/** One question of a batch; a bad question reports its error and the others are still answered. */
+function answerOne(doc: Doc, q: Record<string, unknown>) {
+  if ('queries' in q) return 'error: a batched question cannot hold queries';
+  try { return queryDiagram(doc, q).replace(/^version: .*\n/, '').trimEnd(); }
+  catch (e) { return 'error: ' + (e instanceof Error ? e.message : String(e)); }
+}
+
+/** A one-line heading for one question of a batch, e.g. `impact pg` or `path users -> pg avoid auth`. */
+function describe(q: Record<string, unknown>) {
+  const list = (v: unknown) => Array.isArray(v) ? v.join(',') : typeof v === 'string' ? v : '';
+  const op = String(q.op ?? '');
+  const body = op === 'path' || op === 'between' ? `${list(q.from)} -> ${list(q.to)}` : op === 'cycles' ? '' : list(q.nodes);
+  return [op, body, q.avoid ? 'avoid ' + list(q.avoid) : '', q.depth !== undefined ? 'depth ' + q.depth : ''].filter(Boolean).join(' ');
+}
+

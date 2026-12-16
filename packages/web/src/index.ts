@@ -1,11 +1,15 @@
 import type { Scene, SceneEdge, SceneNode } from '@scribex/layout';
-import { THEMES, codeCss, scopeCss, themeClass, contractTable, fieldInner, heading, headingHeight, css, edgeInner, esc, focusSets, groupInner, labelInner, nodeInner } from '@scribex/render-svg';
+import { ANIMATE_CSS, THEMES, drawInEdge, drawInLabel, staggerOf, codeCss, scopeCss, themeClass, contractTable, fieldInner, heading, headingHeight, css, edgeInner, esc, focusSets, groupInner, labelInner, nodeInner } from '@scribex/render-svg';
 
 const NS = 'http://www.w3.org/2000/svg';
 const FAMILY = "Geist, Helvetica, Arial, 'Liberation Sans', sans-serif";
 let mountSeq = 0;
 
-export interface ViewOptions { theme?: string; /** transition ms for replay/patch updates; 0 disables */ animate?: number }
+/**
+ * animate: transition ms for replay/patch updates; 0 disables. While on, edges an update adds draw themselves in,
+ * as do edges that turn highlighted (and the highlighted ones of the first scene).
+ */
+export interface ViewOptions { theme?: string; animate?: number }
 export interface View { svg: SVGSVGElement; update(scene: Scene): void; destroy(): void }
 
 const el = (tag: string, parent: Element) => parent.appendChild(document.createElementNS(NS, tag)) as SVGGElement;
@@ -22,7 +26,7 @@ export function mount(container: Element, scene: Scene, opts: ViewOptions = {}):
   const svg = document.createElementNS(NS, 'svg');
   svg.setAttribute('font-family', FAMILY);
   svg.setAttribute('role', 'img');
-  svg.setAttribute('class', inst);
+  svg.setAttribute('class', inst + (opts.animate ?? 250 ? ' sx-anim' : ''));
   const titleEl = document.createElementNS(NS, 'title');
   const descEl = document.createElementNS(NS, 'desc');
   svg.append(titleEl, descEl);
@@ -33,8 +37,8 @@ export function mount(container: Element, scene: Scene, opts: ViewOptions = {}):
   container.appendChild(svg);
 
   const nodeEls = new Map<string, { g: SVGGElement; sig: string }>();
-  const edgeEls = new Map<string, { g: SVGGElement; l: SVGGElement; sig: string }>();
-  let theme = '';
+  const edgeEls = new Map<string, { g: SVGGElement; l: SVGGElement; sig: string; hl: boolean }>();
+  let theme = '', first = true;
 
   const update = (s: Scene) => {
     const t = opts.theme ?? s.theme ?? 'light';
@@ -43,8 +47,8 @@ export function mount(container: Element, scene: Scene, opts: ViewOptions = {}):
       const palette = THEMES[t] ?? THEMES.light;
       // an inlined SVG's <style> reaches the whole page: scope it to this diagram, not every SVG of the palette
       const cls = themeClass(palette);
-      svg.setAttribute('class', `${cls} ${inst}`);
-      style.textContent = scopeCss(css(palette) + (s.contracts || s.goal ? codeCss(palette) : '') + (ms ? `.dn{transition:transform ${ms}ms ease,opacity ${ms}ms}` : ''), inst);
+      svg.setAttribute('class', `${cls} ${inst}${ms ? ' sx-anim' : ''}`);
+      style.textContent = scopeCss(css(palette) + (s.contracts || s.goal ? codeCss(palette) : '') + (ms ? `.dn{transition:transform ${ms}ms ease,opacity ${ms}ms}` : ''), inst) + (ms ? ANIMATE_CSS : '');
     }
     titleEl.textContent = s.title || 'Diagram';
     descEl.textContent = s.nodes.filter(n => n.lines.length && !n.style?.activation).slice(0, 12).map(n => n.lines[0]).join(', ');
@@ -83,15 +87,28 @@ export function mount(container: Element, scene: Scene, opts: ViewOptions = {}):
     }
     for (const [id, rec] of nodeEls) if (!seenN.has(id)) { rec.g.remove(); nodeEls.delete(id); }
 
+    // edges this update adds, or newly highlights, draw themselves in one after another
+    const fresh = ms ? s.edges.filter(e => {
+      if (e.band !== undefined || e.style?.lifeline || e.style?.pinline) return false;
+      const rec = edgeEls.get(e.id), hl = !!e.style?.highlight;
+      return first ? hl : !rec || (hl && !rec.hl);
+    }) : [];
+    const at = staggerOf(fresh.length), order = new Map(fresh.map((e, i) => [e.id, at(i)]));
     const seenE = new Set<string>();
     for (const e of s.edges) {
       seenE.add(e.id);
       let rec = edgeEls.get(e.id);
-      if (!rec) { rec = { g: el('g', edges), l: el('g', labels), sig: '' }; rec.g.dataset.id = e.id; edgeEls.set(e.id, rec); }
-      const sig = JSON.stringify([e.points, e.label, e.line, e.arrow, e.style, e.band, e.description]);
-      if (rec.sig !== sig) { rec.g.innerHTML = edgeInner(e); rec.l.innerHTML = labelInner(e); rec.sig = sig; }
+      if (!rec) { rec = { g: el('g', edges), l: el('g', labels), sig: '', hl: false }; rec.g.dataset.id = e.id; edgeEls.set(e.id, rec); }
+      const sig = JSON.stringify([e.points, e.label, e.line, e.arrow, e.style, e.band, e.description]), d = order.get(e.id);
+      if (rec.sig !== sig || d !== undefined) {
+        rec.g.innerHTML = d === undefined ? edgeInner(e) : drawInEdge(edgeInner(e), d);
+        rec.l.innerHTML = d === undefined ? labelInner(e) : drawInLabel(labelInner(e), d);
+        rec.sig = sig;
+      }
+      rec.hl = !!e.style?.highlight;
       rec.g.style.opacity = rec.l.style.opacity = op(!f || f.edges.has(e.id));
     }
+    first = false;
     for (const [id, rec] of edgeEls) if (!seenE.has(id)) { rec.g.remove(); rec.l.remove(); edgeEls.delete(id); }
   };
 

@@ -92,15 +92,27 @@ export const TOOLS = [
   },
   {
     name: 'diagram_query',
-    description: 'Answer a structural question exactly instead of reading the whole diagram. Arrows mean "uses": a -> b means a depends on b. op=impact: everything that depends on nodes, directly or transitively (what breaks if they fail). op=depends: everything nodes rely on. op=path: a shortest route from one of from to one of to, or none. op=between: every node on some route from from to to. op=cycles: loops of mutual dependency. avoid excludes nodes from routes (e.g. is there a path that skips auth). depth limits hops. Ids may be node or group ids (a group means all its members); get ids from diagram_read view=outline. Results list ids grouped by hop count.',
+    description: 'Answer a structural question exactly instead of reading the whole diagram. Arrows mean "uses": a -> b means a depends on b. op=impact: everything that depends on nodes, directly or transitively (what breaks if they fail). op=depends: everything nodes rely on. op=path: a shortest route from one of from to one of to, or none. op=between: every node on some route from from to to. op=cycles: loops of mutual dependency. avoid excludes nodes from routes (e.g. is there a path that skips auth). depth limits hops. Ids may be node or group ids (a group means all its members); get ids from diagram_read view=outline. Results list ids grouped by hop count. To ask several questions at once, pass queries: a list of up to 20 {op, nodes, from, to, avoid, depth}; one call answers them all, under numbered headings.',
     inputSchema: {
       type: 'object',
       properties: {
         id: { type: 'string' }, op: { type: 'string', enum: ['impact', 'depends', 'path', 'between', 'cycles'] },
         nodes: { type: 'array', items: { type: 'string' } }, from: { type: 'array', items: { type: 'string' } },
         to: { type: 'array', items: { type: 'string' } }, avoid: { type: 'array', items: { type: 'string' } }, depth: { type: 'number' },
+        queries: {
+          type: 'array', maxItems: 20,
+          items: {
+            type: 'object',
+            properties: {
+              op: { type: 'string', enum: ['impact', 'depends', 'path', 'between', 'cycles'] },
+              nodes: { type: 'array', items: { type: 'string' } }, from: { type: 'array', items: { type: 'string' } },
+              to: { type: 'array', items: { type: 'string' } }, avoid: { type: 'array', items: { type: 'string' } }, depth: { type: 'number' },
+            },
+            required: ['op'],
+          },
+        },
       },
-      required: ['id', 'op'],
+      required: ['id'],
     },
   },
   {
