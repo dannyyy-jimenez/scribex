@@ -38,6 +38,11 @@ function mermaidIds(ids: Iterable<string>, reserved: Set<string> = MERMAID_RESER
   return map;
 }
 
+/** `&`, `<` and `>` as Mermaid entities. `&` first, so the `#amp;` / `#lt;` / `#gt;` added here are not doubled. */
+function mermaidText(s: string): string {
+  return s.replace(/&/g, '#amp;').replace(/</g, '#lt;').replace(/>/g, '#gt;');
+}
+
 /** YAML double-quoted scalar. Plain `title: a: b #1` is not valid YAML (`:` and `#` break it, and a newline breaks out of the front matter). */
 function yaml(s: string): string {
   return JSON.stringify(s);
@@ -51,7 +56,15 @@ export function toMermaid(doc: Doc): string {
   out.push(`flowchart ${MDIR[doc.meta.direction ?? 'down'] ?? 'TD'}`);
   if (doc.meta.title) out.unshift(`---\ntitle: ${yaml(doc.meta.title)}\n---`);
   // Mermaid rejects `a[""]` and `subgraph g[""]`. A single space is a label it accepts.
-  const lab = (s: string) => `"${(s.replace(/"/g, '#quot;').replace(/ \| /, '<br/>')) || ' '}"`;
+  // `&`, `<` and `>` are HTML in a Mermaid label. `#amp;` is `&` (and the same for `#lt;` / `#gt;`).
+  // Escape `&` first so a label that already says `&lt;` stays those characters, then turn ` | ` into `<br/>`
+  // so the break tag is not escaped. `#quot;` is untouched by the HTML escapes.
+  const lab = (s: string) => {
+    const esc = mermaidText(s).replace(/"/g, '#quot;');
+    const i = esc.indexOf(' | ');
+    const body = i < 0 ? esc : esc.slice(0, i) + '<br/>' + esc.slice(i + 3);
+    return `"${body || ' '}"`;
+  };
   const mid = mermaidIds([...doc.nodes.keys(), ...doc.groups.keys()]);
   const idOf = (id: string) => mid.get(id) ?? id;
   const node = (id: string, ind: string) => {
@@ -128,7 +141,13 @@ function toMermaidSequence(doc: Doc): string {
   const out = ['sequenceDiagram'];
   if (doc.meta.title) out.unshift(`---\ntitle: ${yaml(doc.meta.title)}\n---`);
   // Mermaid treats `#` as a comment and `;` as a separator. Its own entity form keeps the characters (`#35;` is `#`).
-  const clean = (s: string) => s.replace(/ \| /, '<br/>').replace(/#/g, '\u0000').replace(/;/g, '#59;').replace(/\u0000/g, '#35;');
+  // `#` and `;` are escaped before `& < >`, so the `#amp;` / `#lt;` / `#gt;` we add are not escaped again.
+  // ` | ` becomes `<br/>` after that, so the break tag is not turned into entities.
+  const clean = (s: string) => {
+    const esc = (t: string) => mermaidText(t.replace(/#/g, '\u0000').replace(/;/g, '#59;').replace(/\u0000/g, '#35;'));
+    const i = s.indexOf(' | ');
+    return i < 0 ? esc(s) : esc(s.slice(0, i)) + '<br/>' + esc(s.slice(i + 3));
+  };
   const isNote = (n: { shape: string; style?: Record<string, string> }) => n.shape === 'note' && !!n.style?.pin;
   const pid = mermaidIds(doc.nodes.keys(), SEQUENCE_RESERVED);
   const idOf = (id: string) => pid.get(id) ?? id;

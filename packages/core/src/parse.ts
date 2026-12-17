@@ -145,11 +145,104 @@ function bareHash(line: string, warn: (message: string, hint: string) => void): 
   }
   if (!s.includes(':')) {
     const trail = /^(.*\S)\s+(#\S+)\s*$/.exec(s);
-    if (trail && outsideQuotes(s, s.lastIndexOf(trail[2])) && /->|<-/.test(trail[1])) {
+    if (trail && outsideQuotes(s, s.lastIndexOf(trail[2])) && /->|<-|→|←|↔/.test(trail[1])) {
       warn(`'${trail[2]}' after the endpoint is read as a comment`, "write '# note' with a space; '#42' inside a label is kept");
       s = trail[1];
     }
   }
+  return s;
+}
+
+/** First `:` outside quotes and brackets, or -1. That colon starts label text on a node, edge, note or group. */
+function topLevelColon(s: string): number {
+  let q = false, depth = 0;
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i];
+    if (q) { if (c === '"' && !escaped(s, i)) q = false; continue; }
+    if (c === '"') { q = true; continue; }
+    if (c === '[' || c === '(' || c === '{') depth++;
+    else if (c === ']' || c === ')' || c === '}') depth = Math.max(0, depth - 1);
+    else if (c === ':' && depth === 0) return i;
+  }
+  return -1;
+}
+
+function quoteOpenAt(s: string, index: number): boolean {
+  let q = false;
+  for (let i = 0; i < index; i++) if (s[i] === '"' && !escaped(s, i)) q = !q;
+  return q;
+}
+
+/** A group or subgraph whose body is a free title (`group Login → Dashboard`), not `id` or `id [attrs]`. */
+function isGroupFreeTitle(body: string): boolean {
+  const m = /^(?:group|subgraph)\s+([\s\S]+)$/i.exec(body.trim());
+  if (!m) return false;
+  const rest = m[1].trim().replace(/\{\s*$/, '').trim();
+  if (/^[A-Za-z0-9_][\w.-]*$/.test(rest)) return false;
+  if (/^[A-Za-z0-9_][\w.-]*\s+\[/.test(rest)) return false;
+  return true;
+}
+
+/** True when `before: after` is a setting (`direction: right`), so a trailing `;` ends the statement. */
+function isMetaValue(before: string, after: string, intent: boolean): boolean {
+  if (!/^[A-Za-z]+$/.test(before)) return false;
+  const key = before.toLowerCase();
+  if (!(META_KEYS as readonly string[]).includes(key)) return false;
+  if (PLAN_KEYS.includes(key) && !intent) return false;
+  const shaped = /\[[^\]]*\]/.test(after) || /\s\|\s/.test(after);
+  if ((key === 'intent' || key === 'goal' || key === 'consumers') && shaped) return false;
+  return true;
+}
+
+/**
+ * Rewrite unicode arrows that are edge tokens (`a → b`, `a ← b`, `a ↔ b`, including a Mermaid `→|label|`)
+ * and drop one statement-ending `;`. Arrows and semicolons inside quotes, brackets, or the label after `:`
+ * stay as written, as do arrows in a group title. A `;` after attributes, after a finished quoted label,
+ * or on a setting (`direction: right;`) still ends the statement.
+ */
+function normaliseSyntax(s: string, intent: boolean): string {
+  const structural = /^(?:group|subgraph)\b/i.test(s);
+  let out = '';
+  let q = false, depth = 0, labelled = false;
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i];
+    if (q) { out += c; if (c === '"' && !escaped(s, i)) q = false; continue; }
+    if (c === '"') { q = true; out += c; continue; }
+    if (c === '[' || c === '(' || c === '{') { depth++; out += c; continue; }
+    if (c === ']' || c === ')' || c === '}') { depth = Math.max(0, depth - 1); out += c; continue; }
+    if (!labelled && depth === 0 && c === ':') { labelled = true; out += c; continue; }
+    if (!structural && !labelled && depth === 0 && (c === '→' || c === '←' || c === '↔')) {
+      out += c === '→' ? '->' : c === '←' ? '<-' : '<->';
+      if (s[i + 1] === '|') {
+        out += '|';
+        i++; // the opening pipe; the loop copies the label and the closing pipe
+        let pq = false;
+        while (++i < s.length) {
+          const d = s[i];
+          out += d;
+          if (d === '"' && !escaped(s, i)) pq = !pq;
+          else if (!pq && d === '|') break;
+        }
+      }
+      continue;
+    }
+    out += c;
+  }
+  return stripStatementSemi(out, intent);
+}
+
+/** Drop a trailing `;` that ends the statement. A `;` that is part of label text stays. */
+function stripStatementSemi(s: string, intent: boolean): string {
+  if (!s.endsWith(';') || quoteOpenAt(s, s.length - 1)) return s;
+  const body = s.slice(0, -1);
+  const colon = topLevelColon(body);
+  if (colon < 0) return isGroupFreeTitle(body) ? s : body;
+  const after = body.slice(colon + 1);
+  const trimmed = after.trim();
+  if (trimmed === '') return body;
+  if (splitAttrs(after).attrs !== undefined) return body;
+  if (trimmed.length >= 2 && trimmed[0] === '"' && trimmed[trimmed.length - 1] === '"' && !escaped(trimmed, trimmed.length - 1)) return body;
+  if (isMetaValue(body.slice(0, colon).trim(), after, intent)) return body;
   return s;
 }
 
@@ -392,7 +485,9 @@ export function parseOps(text: string, mode: Mode = 'doc', known?: Doc): ParseRe
       del = true; s = s.slice(2).trim();
     } else if (s.startsWith('+ ')) { adding = true; s = s.slice(2).trim(); }
     else if (s.startsWith('~ ')) s = s.slice(2).trim();
-    s = s.replace(/;$/, '').replace(/→/g, '->').replace(/←/g, '<-').replace(/↔/g, '<->');
+    // Arrows and a trailing ';' are syntax only outside label text. `a → b` is an edge; `a: Login → Dashboard`
+    // and `a -> b: SELECT 1;` keep the characters in the label. Quoted text is left untouched either way.
+    s = normaliseSyntax(s, intent);
 
     // --- sticky notes: note [id] on|over|left of|right of|above|below <targets>: text [attrs] ---
     const mn = NOTE_RE.exec(s);
