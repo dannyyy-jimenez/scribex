@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.15
+
+Label text is kept as written. A unicode arrow in a label stays in the label: a node `Login → Dashboard`, a quoted `←`, an edge label, a note, a group title and a sequence message. A semicolon that is part of that text stays too (`ends with semi;`, `SELECT 1;`). An arrow that is the edge (`a → b`, `a ← b`, `a ↔ b`) is still that edge, and a semicolon that ends a statement outside the label (`a → b;`, `direction: right;`) is still accepted.
+
+Mermaid export writes `&`, `<` and `>` in user text as `#amp;`, `#lt;` and `#gt;`, so Mermaid 11 shows the literal label. This covers node labels, edge labels, subgraph titles, notes and sequence text (participants, boxes, frames and messages). `&` is escaped first, so the entities themselves stay intact, and `#quot;`, `#59;`, `#35;` and the `<br/>` that ` | ` becomes are unchanged. A diagram title stays a YAML string.
+
+`scribex-web` stays 0.1.12 and `scribex-react` stays 0.1.11. Their shipped code is unchanged. The MCP `serverInfo.version` is read from `packages/scribex/package.json`, so it reports 0.2.15.
+
 ## 0.2.14
 
 A line on `scribex query file.dgm -` that starts with `+`, `~` or `-` is a what-if patch even with no space after the sign, the same line `scribex patch` applies. `+x -> pg` is added in memory, and the questions after it see `x`. A question is `impact`, `depends`, `path`, `between` or `cycles`, so a plain question is not read as a patch. A what-if that only warns (a new node, for example) is applied, as `scribex patch` applies it, and the warning is printed with the answer. `--avoid` or `--depth` with no value is an error: `query: --avoid needs ids` or `query: --depth needs a number`, and the command exits 1. In a batch that question is an `error:` line and the other questions still run. Batch lines split on whitespace with single and double quotes kept as one token, so `impact "my svc"` is the id `my svc`, the same argument a single question receives.

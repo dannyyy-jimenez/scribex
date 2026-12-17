@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { diffText, parse, patchText, planIntent, planSource, print, versionOf, PlanError } from '@scribex/core';
+import { diffText, outline, parse, patchText, planIntent, planSource, print, versionOf, PlanError } from '@scribex/core';
+import { layout } from '@scribex/layout';
+import { renderSvg } from '@scribex/render-svg';
 import { toMermaid } from '../../cli/src/mermaid.ts';
 
 describe('node becomes a group (B-01)', () => {
@@ -131,6 +133,94 @@ describe('plan map ids (B-36)', () => {
       expect(problems.length).toBeLessThan(50);
       expect(problems.join('\n')).toMatch(/and \d+ more|could both change/);
     }
+  });
+});
+
+describe('label text keeps arrows and semicolons (B-83)', () => {
+  const src = [
+    'a: Login → Dashboard',
+    'b: "Quoted ← back"',
+    'c: Sync ↔ peers',
+    'a -> b: next → done',
+    'd: ends with semi;',
+    'd -> a: SELECT 1;',
+  ].join('\n');
+
+  it('keeps unicode arrows and trailing semicolons inside labels', () => {
+    const { doc, diagnostics } = parse(src);
+    expect(diagnostics).toEqual([]);
+    expect(doc.nodes.get('a')!.label).toBe('Login → Dashboard');
+    expect(doc.nodes.get('b')!.label).toBe('Quoted ← back');
+    expect(doc.nodes.get('c')!.label).toBe('Sync ↔ peers');
+    expect(doc.edges.get('a->b')!.label).toBe('next → done');
+    expect(doc.nodes.get('d')!.label).toBe('ends with semi;');
+    expect(doc.edges.get('d->a')!.label).toBe('SELECT 1;');
+    const fmt = print(doc);
+    expect(fmt).toContain('a: Login → Dashboard');
+    expect(fmt).toContain('b: Quoted ← back');
+    expect(fmt).toContain('c: Sync ↔ peers');
+    expect(fmt).toContain('a -> b: next → done');
+    expect(fmt).toContain('d: "ends with semi;"');
+    expect(fmt).toContain('d -> a: "SELECT 1;"');
+    expect(fmt).not.toContain('Login -> Dashboard');
+    expect(outline(doc)).toContain('Login → Dashboard');
+    expect(outline(doc)).toContain('ends with semi;');
+    const svg = renderSvg(layout(doc));
+    expect(svg).toContain('→');
+    expect(svg).toContain('←');
+    expect(svg).toContain('↔');
+    expect(svg).toContain('SELECT 1;');
+    expect(svg).not.toContain('Login -&gt; Dashboard');
+    expect(print(parse(fmt).doc)).toBe(fmt);
+  });
+
+  it('still parses unicode arrows as edges and a semicolon outside the label', () => {
+    const { doc, diagnostics } = parse('flowchart TD;\na → b;\nb ← c;\na ↔ c;\ndirection: right;\ntype: sequence;\nstyle a fill:#f00;\n');
+    expect(diagnostics.filter(d => d.severity === 'error')).toEqual([]);
+    expect(doc.meta.direction).toBe('right');
+    expect(doc.meta.type).toBe('sequence');
+    expect([...doc.edges.keys()].sort()).toEqual(['a->b', 'a->c', 'c->b']);
+    expect(doc.edges.get('a->c')!.arrow).toBe('both');
+    expect(doc.edges.get('c->b')!.from).toBe('c');
+    expect(doc.nodes.get('a')!.style?.role).toBe('error');
+    const commented = parse('a → b #later\n');
+    expect(commented.doc.edges.has('a->b')).toBe(true);
+    expect(commented.doc.nodes.get('b')!.label).toBe('b');
+    expect(commented.diagnostics.map(d => d.message).join('\n')).toMatch(/#later/);
+  });
+
+  it('keeps arrows in shape labels, pipe labels, notes, group titles and sequence messages', () => {
+    const { doc, diagnostics } = parse([
+      'type: sequence',
+      'group g: Tier → peers;',
+      'group Login → Dashboard',
+      'A[Login → Dash] → B',
+      'p: API',
+      'q: DB',
+      'p →|next → done| q',
+      'p → q: SELECT 1;',
+      'note on p: see ← back;',
+      'loop until → ready {',
+      '  p -> q: again →',
+      '}',
+      'title: Hello → World;',
+      'a: Label [pill];',
+      'b: "SELECT 1;";',
+    ].join('\n'));
+    expect(diagnostics.filter(d => d.severity === 'error'), diagnostics.map(d => d.message).join('\n')).toEqual([]);
+    expect(doc.groups.get('g')!.label).toBe('Tier → peers;');
+    expect([...doc.groups.values()].some(g => g.label === 'Login → Dashboard')).toBe(true);
+    expect(doc.nodes.get('A')!.label).toBe('Login → Dash');
+    expect(doc.edges.has('A->B')).toBe(true);
+    expect(doc.edges.get('p->q')!.label).toBe('next → done');
+    expect(doc.edges.get('p->q#2')!.label).toBe('SELECT 1;');
+    expect([...doc.nodes.values()].find(n => n.shape === 'note')!.label).toBe('see ← back;');
+    expect([...doc.groups.values()].find(g => g.style?.frame === 'loop')!.label).toBe('until → ready');
+    expect(doc.edges.get('p->q#3')!.label).toBe('again →');
+    expect(doc.meta.title).toBe('Hello → World');
+    expect(doc.nodes.get('a')).toMatchObject({ label: 'Label', shape: 'pill' });
+    expect(doc.nodes.get('b')!.label).toBe('SELECT 1;');
+    expect(print(parse(print(doc)).doc)).toBe(print(doc));
   });
 });
 
