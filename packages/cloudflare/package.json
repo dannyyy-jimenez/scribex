@@ -18,7 +18,7 @@
     "@scribex/excalidraw": "workspace:*"
   },
   "devDependencies": {
-    "@cloudflare/workers-types": "^5.20261209.1",
+    "@cloudflare/workers-types": "^5.20261214.1",
     "typescript": "^7.0.2"
   }
 }
