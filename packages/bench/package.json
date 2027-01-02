@@ -5,7 +5,7 @@
   "type": "module",
   "dependencies": {
     "@anthropic-ai/sdk": "^1.20.0",
-    "@dagrejs/dagre": "^3.1.4",
+    "@dagrejs/dagre": "^3.1.5",
     "@scribex/core": "workspace:*",
     "@scribex/excalidraw": "workspace:*",
     "@scribex/layout": "workspace:*",
