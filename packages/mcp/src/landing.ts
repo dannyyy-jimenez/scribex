@@ -1,5 +1,5 @@
 import { editDemo } from './edits.ts';
-import { research } from './research.ts';
+import { agentsSection } from './agents.ts';
 import { structureBenchmark } from './benchmarks.ts';
 import { codeDiagram } from './code.ts';
 import { intentPlan } from './intent.ts';
@@ -77,7 +77,7 @@ function buildPage() {
 <style>${styles}</style></head>
 <body id="top">
 <header><div class="wrap bar">${brand}
-<nav id="nav"><a href="#syntax">Syntax</a><a href="#code">Code</a><a href="#plan">Plan</a><a href="#diff">Diff</a><a href="#science">Compare</a><a href="#review">Review</a><a href="#ask">Ask</a><a href="#examples">Examples</a><a href="#benchmarks">Benchmarks</a><a href="#mcp">Get started</a><a href="/docs">Docs</a></nav>
+<nav id="nav"><a href="#syntax">Syntax</a><a href="#code">Code</a><a href="#plan">Plan</a><a href="#diff">Diff</a><a href="#agents">Agents</a><a href="#review">Review</a><a href="#ask">Ask</a><a href="#examples">Examples</a><a href="#benchmarks">Benchmarks</a><a href="#mcp">Get started</a><a href="/docs">Docs</a></nav>
 <a href="#mcp" class="connect">${icon('plug')} Connect MCP</a>
 <button id="menu" aria-label="Navigation" aria-controls="nav" aria-expanded="false">${icon('menu')}</button></div></header>
 <main>
@@ -94,7 +94,7 @@ function buildPage() {
 <div class="wrap">
 <section class="story" id="workflow">
 <div><div class="eyebrow">01 / Syntax</div><h2>Meaning in, <em>layout out</em></h2></div>
-<p>The source names components and calls. The engine places and routes everything, the same way in the browser, the CLI and Workers. Step through each call or <a class="inline" href="#science">compare six replays with Mermaid</a>.</p>
+<p>The source names components and calls. The engine places and routes everything, the same way in the browser, the CLI and Workers. Step through each call, or <a class="inline" href="#agents">see how agents patch and query it</a>.</p>
 </section>
 <section class="demo" id="syntax" aria-label="Scribex syntax and interactive sequence diagram">
 <div class="source"><div class="toolbar"><b>${icon('code')} checkout.dgm</b><button data-copy="source" data-copied="Source copied" aria-label="Copy diagram source" title="Copy diagram source">${icon('copy')}</button></div>
@@ -109,7 +109,7 @@ function buildPage() {
 ${codeDiagram(icon)}
 ${intentPlan(icon)}
 ${editDemo()}
-${research(icon)}
+${agentsSection(icon)}
 ${humanLoop()}
 <section class="block" id="ask"><div class="eyebrow">07 / Ask · diagram_query</div><h2>Ask, <em>don’t read</em></h2>
 <p class="lead">Each answer below is the tool’s real output for this diagram. An agent gets a few lines back instead of reading every edge and tracing them in its head.</p>
