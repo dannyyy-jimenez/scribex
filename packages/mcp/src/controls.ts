@@ -157,77 +157,11 @@ function player(root, board, play, back, next, lines, status, initial=0, changed
 }
 player(byId('syntax'),scene,byId('play'),byId('back'),byId('next'),
   [...document.querySelectorAll('#source span')].filter(line=>line.querySelector('b')),byId('position'));
-for(const choice of document.querySelectorAll('[data-lesson]')){
-  const root=byId('lesson-'+choice.dataset.lesson);
-  const find=sel=>root.querySelector(sel);
-  choice.onclick=()=>{
-    stopActive();
-    for(const item of document.querySelectorAll('[data-lesson]')){
-      item.setAttribute('aria-pressed',String(item===choice));
-      byId('lesson-'+item.dataset.lesson).hidden=item!==choice;
-    }
-  };
-  const toggle=find('.switch-cue'), label=find('.cue-state'), verdict=find('.verdict');
-  const answers=root.querySelectorAll('[data-answer]');
-  const id=choice.dataset.lesson, focus=Number(root.dataset.focus), action=toggle.textContent;
-  const steps=root.querySelectorAll('[data-caption]');
-  const alternative={pace:'Resume step view',signal:'Show emphasis',route:'Mark endpoints',color:'Restore color',intent:'Reset example',recall:'Show diagrams'};
-  let off=false, step=focus;
-  function cue(){
-    const ends=steps[step-1]?.dataset.ends.split(' ') || [];
-    for(const part of root.querySelectorAll('[data-part]')){
-      part.classList.toggle('endpoint-on',id==='route' && !off && ends.includes(part.dataset.part));
-    }
-    const view=step?step+' of '+steps.length+' messages visible':'All messages visible';
-    const state={
-      pace:off?'All messages visible':view,
-      color:off?'Grayscale · labels retained':'Color links each role to its key',
-      signal:off?'All calls have equal weight':step?'Step '+step+' in focus':'Choose a step to focus',
-      route:off?'Endpoint markers off':step?steps[step-1].dataset.caption.split(' · ')[0]:'Select a route',
-      intent:'Test input · cancelled = true, price = 0',
-      recall:off?'Diagrams hidden · rebuild below':'Study the exchange before hiding it'
-    };
-    label.textContent=state[id];
-    if(id==='intent' && off){
-      const cancelled=true, price=0, proposed=cancelled && price>0;
-      label.textContent='cancelled = true, price = 0  →  showNotice = '+proposed;
-    }
-  }
-  player(find('.pair'),find('.replay'),find('[data-play]'),find('[data-prev]'),find('[data-next]'),
-    steps,find('output'),focus,n=>{step=n;cue();});
-  toggle.onclick=()=>{
-    stopActive();
-    off=!off;
-    toggle.setAttribute('aria-pressed',String(off));
-    toggle.textContent=off?alternative[id]:action;
-    root.classList.toggle('without',off);
-    root.classList.toggle('gray',id==='color' && off);
-    if(id==='recall'){
-      root.classList.toggle('covered',off);
-      find('details').open=false;
-      verdict.textContent='';
-      find('.rebuild').hidden=!off;
-      find('.rebuild output').textContent='';
-      for(const b of root.querySelectorAll('[data-order]')) b.disabled=false;
-      for(const answer of answers){
-        answer.disabled=!off;
-        answer.removeAttribute('aria-pressed');
-      }
-    }
-    cue();
-  };
-  for(const b of root.querySelectorAll('[data-order]')) b.onclick=()=>{
-    const n=root.querySelectorAll('[data-order]:disabled').length;
-    const correct=Number(b.dataset.order)===n;
-    b.disabled=correct;
-    find('.rebuild output').textContent=correct?(n+1===steps.length?'All four in order.':(n+1)+' of '+steps.length+' in order.'):'Try a different message for step '+(n+1)+'.';
-  };
-  for(const answer of answers) answer.onclick=()=>{
-    stopActive();
-    for(const option of answers) option.setAttribute('aria-pressed',String(option===answer));
-    verdict.textContent=(answer.dataset.answer==='true'?'Correct. ':'Look again. ')+verdict.dataset.why;
-  };
-}
+const agents=document.querySelectorAll('[data-agent]');
+for(const b of agents) b.onclick=()=>{
+  for(const o of agents) o.setAttribute('aria-pressed',String(o===b));
+  for(const x of document.querySelectorAll('[data-exchange]')) x.hidden=x.dataset.exchange!==b.dataset.agent;
+};
 const coded=byId('lesson-code');
 if(coded){
   const q=sel=>coded.querySelector(sel);

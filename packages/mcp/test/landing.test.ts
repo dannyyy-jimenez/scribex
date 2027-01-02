@@ -1,6 +1,11 @@
 import { editTrail } from '../src/edits.ts';
-import { lessons, sources } from '../src/research.ts';
-import { readFileSync } from 'node:fs';
+import { agentExchanges, whatIf, whatIfLines } from '../src/agents.ts';
+import { original } from '../src/edits.ts';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { gallery, galleryImage } from '../src/gallery.ts';
 import { layout, quality } from '@scribex/layout';
 
@@ -67,26 +72,30 @@ it('shows the mean session times, exact answers and token counts of the repeated
   expect(html).toContain('<strong>101s</strong><h3>faster on average than the quickest read (Mermaid)');
 });
 
-it('matches each Mermaid export to the same ordered Scribex calls and replies', async () => {
+it('shows the agents section with the engine’s own replies and no research panel', async () => {
   const html = await request().text();
-  expect(lessons).toHaveLength(6);
-  for (const lesson of lessons) {
-    const {doc,diagnostics} = parse(sources(lesson).scribex);
-    expect(diagnostics).toEqual([]);
-    const asset = readFileSync(new URL('../public/compare/'+lesson.id+'.svg',import.meta.url),'utf8');
-    const labels = [...asset.matchAll(/class="messageText"[^>]*>([^<]*)</g)].map(m=>m[1]);
-    const routes = [...asset.matchAll(/class="messageLine(\d)" data-et="message"[^>]*data-from="([^"]+)" data-to="([^"]+)"/g)];
-    const edges = [...doc.edges.values()];
-    expect(labels).toEqual(edges.map(e=>e.label));
-    expect(routes.map(([,line,from,to])=>[from,to,line==='1'])).toEqual(edges.map(e=>[e.from,e.to,e.line==='dashed']));
-    for (const participant of doc.nodes.values()) expect(asset).toContain('>'+participant.label+'<');
-    const panel = html.split('id="lesson-'+lesson.id+'"')[1].split('</article>')[0];
-    expect(panel).toContain(lesson.url);
-    expect(panel.match(/data-answer="true"/g)).toHaveLength(1);
-    expect(panel.match(/data-caption=/g)).toHaveLength(edges.length);
-    edges.forEach((_,i)=>expect(panel.split('data-step="'+(i+1)+'"')).toHaveLength(3));
+  expect(html).not.toContain('id="science"');
+  expect(html).not.toContain('/compare/');
+  expect(html).toContain('<a href="#agents">Agents</a>');
+  const section = html.split('<section id="agents"')[1].split('</section>')[0];
+  const unescape = (t: string) => t.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n))).replace(/&amp;/g, '&');
+  for (const e of agentExchanges()) {
+    const panel = unescape(section.split(`data-exchange="${e.id}"`)[1].split('data-exchange=')[0]);
+    expect(panel).toContain(e.reply);
+    expect(panel).toContain(e.call);
   }
+  expect(section.match(/data-agent=/g)).toHaveLength(3);
 });
+
+it('prints the what-if example exactly as the CLI does', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'scribex-landing-'));
+  const file = join(dir, 'receipts.dgm');
+  writeFileSync(file, original + '\n');
+  const cli = fileURLToPath(new URL('../../cli/src/main.ts', import.meta.url));
+  const out = execFileSync(process.execPath, ['--import', 'tsx', cli, 'query', file, '-'], { encoding: 'utf8', input: whatIfLines.join('\n') + '\n' });
+  expect(whatIf(parse(original).doc, whatIfLines)).toBe(out);
+  expect(readFileSync(file, 'utf8')).toBe(original + '\n');
+}, 30_000);
 
 it('replays every displayed patch and rejects reuse without changing the new revision', async () => {
   const {read,edits} = editTrail();

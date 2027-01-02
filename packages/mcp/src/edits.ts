@@ -3,7 +3,7 @@ import { parse, print, patchText, diffText, versionOf } from '@scribex/core';
 import { layout } from '@scribex/layout';
 import { esc, renderSvg } from '@scribex/render-svg';
 
-const original = `direction: down
+export const original = `direction: down
 app: Checkout | Web and mobile [external]
 api: Orders API | Submit purchase [api]
 db: Order store | Purchases [storage]
