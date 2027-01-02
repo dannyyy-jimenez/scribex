@@ -1,0 +1,8 @@
+type: chart
+title: Error budget left
+y: % 0..100
+
+checkout: Checkout [value=82]
+search: Search [value=64]
+orders: Orders [value=58]
+payments: Payments [value=31, highlight]

@@ -72,12 +72,16 @@ export const SHAPE_ALIASES: Record<string, Shape> = {
   final: 'final', stop: 'final', done: 'final',
 };
 /** `intent` first: in an intent, the planning keys after it are read as settings (see PLAN_KEYS) */
-export const META_KEYS = ['intent', 'task', 'needs', 'repo', 'owns', 'check', 'covers', 'direction', 'title', 'goal', 'theme', 'spacing', 'type', 'color', 'consumers', 'focus'] as const;
+export const META_KEYS = ['intent', 'task', 'needs', 'repo', 'owns', 'check', 'covers', 'direction', 'title', 'goal', 'theme', 'spacing', 'type', 'x', 'y', 'color', 'consumers', 'focus'] as const;
 /**
  * Keys that mean a setting only in a diagram that names an `intent:`. Elsewhere they stay ordinary node ids, so a
  * flowchart with a `check: Check stock` step keeps working.
  */
 export const PLAN_KEYS: readonly string[] = ['task', 'needs', 'repo', 'owns', 'check', 'covers'];
+/** Keys that mean a setting only under `type: chart` (the category axis and the value axis); elsewhere they are node ids. */
+export const CHART_KEYS: readonly string[] = ['x', 'y'];
+/** The marks of `type: chart`, written as bare words (`[step]`) and stored as style.mark. */
+export const CHART_MARKS: readonly string[] = ['line', 'step', 'bar', 'stat', 'rule'];
 export const DIRECTION_ALIASES: Record<string, string> = {
   down: 'down', tb: 'down', td: 'down', vertical: 'down', top: 'down',
   right: 'right', lr: 'right', horizontal: 'right',

@@ -103,6 +103,15 @@ it('createScribex serves MCP, share links and the viewer under a base path on yo
   expect(hsvg).toMatch(/class="mk added"[^]*>Cache<\/text>/);
   expect(hsvg).toMatch(/class="[^"]*\bhl\b/);
   expect(await (await get(changed.replace('&compare=1', '')))!.text()).not.toContain('class="mk added"');
+
+  // a chart's compare link draws the old value itself, not only the change list
+  const chart = await (await rpc(TOKEN_A, { jsonrpc: '2.0', id: 4, method: 'tools/call', params: { name: 'diagram_create', arguments: { source: 'type: chart\ny: % 0..100\na: Checkout [value=70]\nb: Search [value=64]' } } }))!.json();
+  const cid = /id: (\S+)/.exec(chart.result.content[0].text)![1];
+  const cp = await (await rpc(TOKEN_A, { jsonrpc: '2.0', id: 5, method: 'tools/call', params: { name: 'diagram_patch', arguments: { id: cid, patch: '~ a [value=82]' } } }))!.json();
+  const csvg = await (await get(/svg \(this change highlighted\): (\S+)/.exec(cp.result.content[0].text)![1]))!.text();
+  expect(csvg).toContain('class="pwx"');
+  expect(csvg).toContain('+12% from 70%');
+  expect(csvg).toContain('Checkout · 70 <tspan class="ar">→</tspan> 82');
   expect((await get(`${origin}/scribex/d/${id}.svg`))!.status).toBe(404);
   expect((await get(`${origin}/scribex/d/${id}.svg`, { authorization: `Bearer ${TOKEN_A}` }))!.status).toBe(200);
   expect((await get(`${origin}/scribex/d/${id}.svg`, { authorization: `Bearer ${TOKEN_B}` }))!.status).toBe(404);

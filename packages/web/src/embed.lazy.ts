@@ -6,7 +6,7 @@ import { parseDoc } from '@scribex/core';
 import { layoutWith, type Kinds } from '@scribex/layout/flowchart';
 import { define, setLayout } from './element.ts';
 
-const CHARTS = new Set(['heatmap', 'bubbles', 'pack', 'treemap', 'sunburst', 'force', 'sankey', 'density', 'voronoi', 'heatgraph']);
+const CHARTS = new Set(['chart', 'heatmap', 'bubbles', 'pack', 'treemap', 'sunburst', 'force', 'sankey', 'density', 'voronoi', 'heatgraph']);
 
 async function kindsFor(type: string | undefined): Promise<Kinds> {
   if (type === 'sequence') return { sequence: (await import('./lazy/sequence.ts')).layoutSequence };

@@ -144,10 +144,10 @@ function pava(t: Float64Array, w: Float64Array, n: number, out: Float64Array) {
  */
 export interface Kinds {
   sequence?: (doc: Doc, opts: LayoutOptions) => Scene;
-  chart?: (doc: Doc, prev?: Scene) => Scene;
+  chart?: (doc: Doc, prev?: Scene, compare?: Doc) => Scene;
   heatGraph?: (doc: Doc, flow: (d: Doc) => Scene) => Scene;
 }
-const CHARTS = ['heatmap', 'bubbles', 'pack', 'treemap', 'sunburst', 'force', 'sankey', 'density', 'voronoi'];
+const CHARTS = ['chart', 'heatmap', 'bubbles', 'pack', 'treemap', 'sunburst', 'force', 'sankey', 'density', 'voronoi'];
 const missingKind = (type: string) =>
   Error(`layoutFlowchart does not handle type: ${type}. Use layout from @scribex/layout, which handles every type.`);
 
@@ -207,7 +207,7 @@ export function layoutWith(kinds: Kinds, doc: Doc, opts: LayoutOptions = {}): Sc
 function layoutKind(kinds: Kinds, doc: Doc, opts: LayoutOptions): Scene {
   if (CHARTS.includes(doc.meta.type)) {
     if (!kinds.chart) throw missingKind(doc.meta.type);
-    return kinds.chart(doc, opts.prev);
+    return kinds.chart(doc, opts.prev, opts.compare);
   }
   if (doc.meta.type === 'sequence') {
     if (!kinds.sequence) throw missingKind(doc.meta.type);

@@ -238,8 +238,10 @@ export class Diagram {
     const keys = (at ? this.sql.exec(`SELECT key FROM commits WHERE key <= ? ORDER BY key DESC LIMIT 2`, at)
       : this.sql.exec(`SELECT key FROM commits ORDER BY key DESC LIMIT 2`)).toArray().map(r => r.key as string);
     if (keys.length === 2) {
-      const log = this.commits(keys[0]);
-      caption(scene, replay(log), undefined, replay(log.slice(0, -1)));
+      const log = this.commits(keys[0]), now = replay(log), before = replay(log.slice(0, -1));
+      // a chart draws the old values itself (dashed marks, grey unchanged bars), so it is laid out against them
+      if (now.meta.type === 'chart') return layout(now, { compare: before });
+      caption(scene, now, undefined, before);
     }
     return scene;
   }

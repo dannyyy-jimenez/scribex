@@ -1,0 +1,7 @@
+type: chart
+title: Checkout replicas, today
+x: 00:00, 03:00, 06:00, 09:00, 12:00, 15:00, 18:00, 21:00, 24:00
+y: replicas 0..8
+
+checkout: Checkout [step, values=2 2 2 4 6 5 3 3 3]
+limit: Limit [rule, value=7, error]

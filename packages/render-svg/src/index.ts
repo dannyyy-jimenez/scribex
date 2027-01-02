@@ -12,6 +12,8 @@ export interface Theme {
   /** sticky notes and sequence frames: annotation, not architecture, so outside the role palette */
   note: { fill: string; stroke: string; text: string };
   frame: { fill: string; stroke: string };
+  /** `type: chart`: eight series hues in a fixed order, then the plot's hairlines, muted bars, status icons and cards */
+  chart?: { series: string[]; grid: string; axis: string; muted: string; good: string; bad: string; card: string };
 }
 /** Design tokens: docs/DESIGN.md. Colour encodes responsibility, never decoration. */
 export const THEMES: Record<string, Theme> = {
@@ -27,6 +29,8 @@ export const THEMES: Record<string, Theme> = {
     },
     note: { fill: '#FFF9E6', stroke: '#D4B24C', text: '#3F3F46' },
     frame: { fill: '#F4F4F5', stroke: '#A1A1AA' },
+    chart: { series: ['#257de0', '#f47230', '#00b894', '#f2a600', '#ee7fac', '#008a17', '#6a4ce2', '#ec4647'],
+      grid: '#ECECEF', axis: '#D4D4D8', muted: '#C4C4CC', good: '#0aac23', bad: '#dc3c3d', card: '#E4E4E7' },
   },
   dark: {
     bg: '#09090B', text: '#FAFAFA', sub: '#A1A1AA', edge: '#71717A', labelBg: '#09090B', labelText: '#A1A1AA', groupText: '#A1A1AA',
@@ -40,6 +44,8 @@ export const THEMES: Record<string, Theme> = {
     },
     note: { fill: '#1E1B10', stroke: '#B8993F', text: '#D4D4D8' },
     frame: { fill: '#18181B', stroke: '#71717A' },
+    chart: { series: ['#338ced', '#e76624', '#00a888', '#d28e05', '#e24d8b', '#0aac23', '#9887ef', '#eb6263'],
+      grid: '#27272A', axis: '#3F3F46', muted: '#52525B', good: '#53c556', bad: '#eb6263', card: '#27272A' },
   },
 };
 const ROLE_NAMES: RoleName[] = ['external', 'infra', 'compute', 'storage', 'api', 'error'];
@@ -102,6 +108,7 @@ export function nodeInner(n: SceneNode, theme = THEMES.light): string {
     (st?.dashed ? ' stroke-dasharray="5 4"' : '') + (st?.width ? ` stroke-width="${esc(st.width)}"` : '');
   const hl = st?.highlight ? ' hl' : '';
   const cls = n.shape === 'text' ? 'n x' : st?.pin && !st.role ? `n st${hl}` : `n r-${roleOf(st, n.shape)}${st?.activation ? ' ac' : ''}${hl}`;
+  if (n.plot) return plotInner(n, theme);
   if (n.bar) return `<rect class="${cls}" width="${w}" height="${h}"/>` + textLines(n.lines, w / 2, -15, 't', LH, FS);
   // a legend key, drawn like a line of the change caption: a swatch in the key's colour, its mark, then the label
   if (st?.key) {
@@ -479,7 +486,7 @@ function svgIds(scene: Scene, theme: Theme, scopedClass: string): string {
   mix(scene.title ?? '');
   mix('\0'); mix(String(scene.width)); mix('\0'); mix(String(scene.height));
   // theme and the scoped class, so a light and a dark copy of one scene do not share an id
-  mix('\0'); mix(scopedClass); mix('\0'); mix(JSON.stringify(theme));
+  mix('\0'); mix(scopedClass); mix('\0'); mix(JSON.stringify({ ...theme, chart: undefined })); // chart colours came later: ids stay as they were
   for (const n of scene.nodes) { mix('\0'); mix(n.id); }
   return (h >>> 0).toString(36);
 }
@@ -495,7 +502,7 @@ export function renderSvg(scene: Scene, opts: SvgOptions = {}): string {
   const title = scene.title || 'Diagram';
   const names = scene.nodes.filter(n => n.lines.length && !n.style?.activation).slice(0, 12).map(n => n.lines[0]);
   const desc = names.join(', ');
-  const styles = css(theme) + (scene.contracts || scene.goal ? codeCss(theme) : '');
+  const styles = css(theme) + (scene.contracts || scene.goal ? codeCss(theme) : '') + (scene.nodes.some(n => n.plot) ? chartCss(theme) : '');
   let s = `<svg xmlns="http://www.w3.org/2000/svg"${cls || anim ? ` class="${[cls, anim ? 'sx-anim' : ''].filter(Boolean).join(' ')}"` : ''} width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" font-family="${esc(FAMILY)}" role="img" aria-labelledby="scribex-title-${id} scribex-desc-${id}"><title id="scribex-title-${id}">${esc(title)}</title><desc id="scribex-desc-${id}">${esc(desc)}</desc><style>${cls ? scopeCss(styles, cls) : styles}${anim ? ANIMATE_CSS + DIM_CSS : ''}</style>`;
   if (opts.background !== false) s += `<rect width="${W}" height="${H}" fill="${theme.bg}"/>`;
   s += heading(scene);
@@ -525,4 +532,88 @@ export function renderSvg(scene: Scene, opts: SvgOptions = {}): string {
   }
   for (const g of scene.groups) if (g.style?.frame) s += dim(!f, groupInner(g));
   return s + '</g></svg>';
+}
+
+/** `type: chart` styles: added only to a chart's SVG. Text keeps the text inks; a series colour marks identity only. */
+export function chartCss(t: Theme): string {
+  const c = t.chart ?? THEMES.light.chart!;
+  return c.series.map((v, i) => `.c${i}{stroke:${v}}.f${i}{fill:${v}}`).join('') +
+    `.pg{stroke:${c.grid};stroke-width:1;shape-rendering:crispEdges}.pa{stroke:${c.axis};stroke-width:1;shape-rendering:crispEdges}` +
+    `.pt{fill:${t.sub};font-size:12px;font-variant-numeric:tabular-nums}.pv{fill:${t.text};font-size:13px;font-weight:600;font-variant-numeric:tabular-nums}` +
+    `.pn{fill:${t.text};font-size:13px;font-weight:600}.pn.dm{fill:${t.sub};font-weight:400}.ps{fill:${t.sub};font-weight:400}.pe{font-size:12.5px}` +
+    `.pl{fill:none;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}.pw{fill:none;stroke-width:1.5;stroke-dasharray:4 4;opacity:.5}` +
+    `.pk{stroke:${t.bg};stroke-width:2}.pm{fill:${c.muted}}.ph{fill:transparent}.pld{stroke:${c.axis};stroke-dasharray:2 3}` +
+    `.pr{stroke:${t.sub};stroke-width:1.25;stroke-dasharray:5 4}.pr.cr{stroke:${c.bad}}.pwx{stroke:${t.text};stroke-width:2;stroke-dasharray:3 2}` +
+    `.pq{stroke:${t.note.stroke};stroke-width:1;stroke-dasharray:3 3}.pqc{fill:${t.note.fill};stroke:${t.note.stroke}}.pqt{fill:${t.note.text};font-size:12px}` +
+    `.sc{fill:${t.bg};stroke:${c.card}}.sl{fill:${t.sub};font-size:13px}.sv{fill:${t.text};font-size:40px;font-weight:600;letter-spacing:-.03em;font-variant-numeric:tabular-nums}` +
+    `.su{fill:${t.sub};font-size:20px;font-weight:500;letter-spacing:0}.sd{fill:${t.text};font-size:13px}.sx{fill:${t.sub};font-size:12px}` +
+    `.ig{fill:${c.good}}.ib{fill:${c.bad}}.in{fill:${t.sub}}.mt{fill:${c.grid}}`;
+}
+
+/** One chart mark, in its node's coordinates. */
+function plotInner(n: SceneNode, theme: Theme): string {
+  const p = n.plot!;
+  const tx = (x: number, y: number, cls: string, body: string, anchor = '') => `<text class="${cls}" x="${n1(x)}" y="${n1(y)}"${anchor ? ` text-anchor="${anchor}"` : ''}>${body}</text>`;
+  switch (p.kind) {
+    case 'grid': {
+      let s = '';
+      for (const t of p.ticks) s += p.across
+        ? `<path class="pg" d="M${n1(t.at)} 0V${n1(p.h)}"/>` + tx(t.at, p.h + 20, 'pt', esc(t.label), 'middle')
+        : `<path class="pg" d="M0 ${n1(t.at)}H${n1(p.w)}"/>` + tx(-10, t.at + 4, 'pt', esc(t.label), 'end');
+      s += p.across ? `<path class="pa" d="M${n1(p.zero)} 0V${n1(p.h)}"/>` : `<path class="pa" d="M0 ${n1(p.zero)}H${n1(p.w)}"/>`;
+      for (const c of p.cats) s += tx(c.at, p.h + 22, 'pt', esc(c.label), 'middle');
+      return s;
+    }
+    case 'line': case 'step': {
+      const c = p.color;
+      let s = p.was ? `<path class="pw c${c}" d="${p.was}"/>` : '';
+      s += `<path class="pl c${c}" d="${p.d}"/>`;
+      for (const q of p.points) if (q.dot && q !== p.points[p.points.length - 1]) s += `<circle class="f${c} pk" cx="${n1(q.x)}" cy="${n1(q.y)}" r="3.5"/>`;
+      const e = p.end, lx = n.w + 14;
+      if (e.x < n.w - 1) s += `<path class="pld" d="M${n1(e.x + 7)} ${n1(e.y)}H${n1(lx - 4)}"/>`;
+      s += `<circle class="f${c} pk" cx="${n1(e.x)}" cy="${n1(e.y)}" r="4.5"/>`;
+      s += tx(lx, e.ly + 4.5, 'pv pe', `${esc(e.value)}<tspan class="ps" dx="4">${esc(e.name)}</tspan>`);
+      for (const q of p.points) s += `<circle class="ph" cx="${n1(q.x)}" cy="${n1(q.y)}" r="9"><title>${esc(q.tip)}</title></circle>`;
+      return s;
+    }
+    case 'bar': {
+      const x0 = p.labelW + p.zero, x1 = x0 + p.len, y = 0, h = p.bh, r = Math.min(4, Math.abs(p.len));
+      const d = p.len >= 0
+        ? `M${n1(x0)} ${y}H${n1(x1 - r)}Q${n1(x1)} ${y} ${n1(x1)} ${y + r}V${h - r}Q${n1(x1)} ${h} ${n1(x1 - r)} ${h}H${n1(x0)}Z`
+        : `M${n1(x0)} ${y}H${n1(x1 + r)}Q${n1(x1)} ${y} ${n1(x1)} ${y + r}V${h - r}Q${n1(x1)} ${h} ${n1(x1 + r)} ${h}H${n1(x0)}Z`;
+      let s = `<title>${esc(p.label + ' · ' + p.value + (p.was ? ' · ' + p.was.text : ''))}</title>`;
+      s += tx(p.nameX, h / 2 + 4.5, p.dim ? 'pn dm' : 'pn', esc(p.label), 'end');
+      if (p.len) s += `<path class="${p.dim ? 'pm' : 'f' + p.color}" d="${d}"/>`;
+      if (p.was && Number.isFinite(p.was.at)) s += `<path class="pwx" d="M${n1(p.labelW + p.was.at)} -5V${h + 5}"/>`;
+      s += tx(p.labelW + p.valueX, h / 2 + 4.5, 'pv', esc(p.value) + (p.was ? `<tspan class="ps" dx="8">${esc(p.was.text)}</tspan>` : ''), p.len < 0 ? 'end' : '');
+      return s;
+    }
+    case 'rule':
+      return p.vertical
+        ? `<path class="pr${p.critical ? ' cr' : ''}" d="M${n1(p.y)} -6V${n1(p.w)}"/>` + tx(p.y + 6, -8, 'pt', esc(p.text))
+        : `<path class="pr${p.critical ? ' cr' : ''}" d="M0 ${n1(p.y)}H${n1(n.w)}"/>` + tx(n.w - 4, p.y - 7, 'pt', esc(p.text), 'end');
+    case 'note':
+      return `<path class="pq" d="M${n1(p.x)} -8V${n1(p.h)}"/><rect class="pqc" x="${n1(p.x + p.cardX)}" y="-32" width="${p.cardW}" height="24" rx="4"/>` +
+        tx(p.x + p.cardX + 9, -15.5, 'pqt', esc(p.text));
+    case 'stat': {
+      const pad = 18, R = p.rows;
+      let s = `<rect class="sc" x=".5" y=".5" width="${n.w - 1}" height="${n.h - 1}" rx="12"/>` + tx(pad, R.label, 'sl', esc(p.label));
+      const unit = p.unit ? `<tspan class="su" dx="${p.unit === '%' ? 2 : 6}">${esc(p.unit)}</tspan>` : '';
+      s += tx(pad, R.value, 'sv', esc(p.value) + unit);
+      if (p.delta) {
+        const { dir, good } = p.delta, cls = good === undefined ? 'in' : good ? 'ig' : 'ib', cy = R.delta - 4.5;
+        const icon = dir === 'up' ? `M${pad} ${cy + 4}l5 -8l5 8Z` : dir === 'down' ? `M${pad} ${cy - 4}l5 8l5 -8Z` : `M${pad} ${cy - 1}h10v2h-10Z`;
+        s += `<path class="${cls}" d="${icon}"/>` + tx(pad + 16, R.delta, 'sd', esc(p.delta.text));
+      }
+      if (p.spark) s += `<g transform="translate(${pad} ${R.extra})"><path class="pl c0" d="${p.spark.d}"/><circle class="f0 pk" cx="${n1(p.spark.end[0])}" cy="${n1(p.spark.end[1])}" r="3"/></g>`;
+      if (p.meter) {
+        const W = n.w - 2 * pad;
+        s += `<rect class="mt" x="${pad}" y="${R.extra}" width="${W}" height="8" rx="4"/>`;
+        if (p.meter.fill > 0) s += `<rect class="f0" x="${pad}" y="${R.extra}" width="${n1(Math.max(8, W * p.meter.fill))}" height="8" rx="4"/>`;
+        s += tx(pad, R.extra + 26, 'sx', esc(p.meter.text));
+      }
+      p.desc.forEach((l, i) => { s += tx(pad, R.desc + i * 16, 'sx', esc(l)); });
+      return s;
+    }
+  }
 }

@@ -1,5 +1,5 @@
 import type { Doc, Edge, Group, Node, Op, Style } from './types.ts';
-import { META_KEYS, PLAN_KEYS } from './types.ts';
+import { CHART_KEYS, META_KEYS, PLAN_KEYS } from './types.ts';
 import { cyclicGroupIds } from './groups.ts';
 
 const ID_RE = /^[A-Za-z0-9_][\w.-]*$/;
@@ -17,7 +17,7 @@ function styleAttrs(style: Record<string, string | null> | undefined): string[] 
     const flag = k === 'bold' || k === 'dashed' || k === 'highlight' || k === 'soft';
     if (flag && v === 'true') return k;
     if (flag && v === null) return `-${k}`;
-    if (k === 'role' && v) return v; // canonical role names are bare words
+    if ((k === 'role' || k === 'mark') && v) return v; // canonical role names and chart marks are bare words
     return `${k}=${v === null ? '' : /[\s,\]"]/.test(v) ? JSON.stringify(v) : v}`;
   });
 }
@@ -30,10 +30,10 @@ export function arrowToken(e: Pick<Edge, 'line' | 'arrow'>): string {
 }
 
 /** ids that collide with reserved words are quoted so they parse as nodes */
-let inIntent = false;
+let inIntent = false, inChart = false;
 const fmtId = (id: string) => {
   const k = id.toLowerCase();
-  return (META_KEYS as readonly string[]).includes(k) && (inIntent || !PLAN_KEYS.includes(k)) ? JSON.stringify(id) : id;
+  return (META_KEYS as readonly string[]).includes(k) && (inIntent || !PLAN_KEYS.includes(k)) && (inChart || !CHART_KEYS.includes(k)) ? JSON.stringify(id) : id;
 };
 
 const KEYWORD_IDS = new Set(['end', 'group', 'subgraph']);
@@ -202,6 +202,7 @@ function edgeLines(edges: Edge[]): string[] {
 /** Canonical text form. print(parse(print(d))) === print(d). Notes and sequence frames use their sugar when exact. */
 export function print(doc: Doc): string {
   inIntent = !!doc.meta.intent;
+  inChart = doc.meta.type === 'chart';
   const out: string[] = [];
   const metaKeys = [...META_KEYS.filter(k => k in doc.meta), ...Object.keys(doc.meta).filter(k => !(META_KEYS as readonly string[]).includes(k)).sort()];
   for (const k of metaKeys) out.push(`${k}: ${quote(doc.meta[k])}`);
@@ -281,6 +282,7 @@ export function printPatch(ops: readonly Op[], opts: { base?: Doc; baseHash?: st
   const intentOp = (o: Op) => o.op === 'set_meta' && o.key === 'intent';
   ops = [...ops.filter(o => intentOp(o) && o.op === 'set_meta' && o.value !== null), ...ops.filter(o => !intentOp(o)), ...ops.filter(o => intentOp(o) && o.op === 'set_meta' && o.value === null)];
   inIntent = !!opts.base?.meta.intent || ops.some(o => o.op === 'set_meta' && o.key === 'intent' && o.value !== null);
+  inChart = opts.base?.meta.type === 'chart' || ops.some(o => o.op === 'set_meta' && o.key === 'type' && o.value === 'chart');
   for (const o of ops) {
     switch (o.op) {
       case 'set_meta':

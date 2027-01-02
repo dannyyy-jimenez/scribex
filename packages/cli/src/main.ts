@@ -64,7 +64,7 @@ const read = (f: string) => {
 const die = (m: string): never => { process.stderr.write(m + '\n'); process.exit(1); };
 const DIRS = new Set(['down', 'right', 'up', 'left']);
 const THEME_NAMES = new Set(['light', 'dark']);
-const CHART_TYPES = new Set(['heatmap', 'bubbles', 'pack', 'treemap', 'sunburst', 'force', 'sankey', 'density', 'voronoi', 'heatgraph']);
+const CHART_TYPES = new Set(['chart', 'heatmap', 'bubbles', 'pack', 'treemap', 'sunburst', 'force', 'sankey', 'density', 'voronoi', 'heatgraph']);
 const SCALE_MAX = 8;
 
 function directionOf(flags: Record<string, string | true>): Direction | undefined {
