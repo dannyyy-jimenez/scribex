@@ -1,6 +1,6 @@
 import {
   type Arrow, type Diagnostic, type Doc, type Line, type Op, type Shape,
-  DIRECTION_ALIASES, META_KEYS, PLAN_KEYS, ROLE_ALIASES, SHAPE_ALIASES, emptyDoc,
+  DIRECTION_ALIASES, META_KEYS, PLAN_KEYS, CHART_KEYS, CHART_MARKS, ROLE_ALIASES, SHAPE_ALIASES, emptyDoc,
 } from './types.ts';
 import { apply } from './apply.ts';
 import { closest, slug } from './util.ts';
@@ -20,8 +20,8 @@ const ID_RE = /^[A-Za-z0-9_][\w.-]*$/;
 const ARROW_RE = /<?(?:={2,}|-\.+-|-{2,}|\.{2,}|-)>?/y;
 const RAW_EDGE_ID = /^([\w.-]+)->([\w.-]+)(#\d+)?$/;
 const FLAGS = new Set(['dashed', 'dotted', 'thick', 'solid', 'bold', 'highlight', 'soft']);
-const STYLE_KEYS = new Set(['ref', 'signature', 'types', 'tests', 'file', 'change', 'method', 'vars', 'step', 'value', 'column', 'x', 'y', 'width', 'opacity', 'parent', 'group', 'role', 'pin', 'side', 'after', 'before', 'in', 'frame', 'constraint']);
-const KNOWN_TYPES = new Set(['flowchart', 'flow', 'state', 'sequence', 'heatgraph', 'heatmap', 'bubbles', 'pack', 'treemap', 'sunburst', 'force', 'sankey', 'density', 'voronoi']);
+const STYLE_KEYS = new Set(['ref', 'signature', 'types', 'tests', 'file', 'change', 'method', 'vars', 'step', 'value', 'column', 'x', 'y', 'width', 'opacity', 'parent', 'group', 'role', 'pin', 'side', 'after', 'before', 'in', 'frame', 'constraint', 'values', 'at', 'unit', 'was', 'better', 'of', 'mark']);
+const KNOWN_TYPES = new Set(['flowchart', 'flow', 'state', 'sequence', 'heatgraph', 'heatmap', 'bubbles', 'pack', 'treemap', 'sunburst', 'force', 'sankey', 'density', 'voronoi', 'chart']);
 const KNOWN_THEMES = new Set(['light', 'dark']);
 const FRAME_KINDS = new Set(['loop', 'alt', 'opt', 'par', 'critical', 'break']);
 const NOTE_SIDES: Record<string, string | undefined> = { on: undefined, over: 'over', 'left of': 'left', 'right of': 'right', above: 'top', below: 'bottom' };
@@ -316,6 +316,7 @@ export function parseOps(text: string, mode: Mode = 'doc', known?: Doc): ParseRe
   let sequence = known?.meta.type === 'sequence';
   // planning keys are settings only once the diagram names an intent (in a patch: the diagram it edits, or the patch)
   let intent = !!known?.meta.intent;
+  let chart = known?.meta.type === 'chart';
   let sawPlanBeforeIntent = false;
   if (known) for (const id of known.edges.keys()) {
     const m = /^(.*)#(\d+)$/.exec(id);
@@ -470,19 +471,20 @@ export function parseOps(text: string, mode: Mode = 'doc', known?: Doc): ParseRe
     if (mm && PLAN_KEYS.includes(metaKey!) && !intent && !del) sawPlanBeforeIntent = true;
     if (mm && (META_KEYS as readonly string[]).includes(metaKey!) && (mm[2] !== undefined || mm[3] !== undefined || del)
       && (!PLAN_KEYS.includes(metaKey!) || (intent && (mm[2] !== undefined || del)))
+      && (!CHART_KEYS.includes(metaKey!) || (chart && !shapedLikeNode))
       && !(softMeta && shapedLikeNode && !del)) {
       const key = mm[1].toLowerCase(), val = mm[2] ?? mm[3] ?? '';
       if (del) { push({ op: 'set_meta', key, value: null }); continue; }
       const value = unquote(val);
       if (key === 'direction') setDirection(val, ops, err, lineNo);
       else {
-        if (key === 'type' && value && !KNOWN_TYPES.has(value)) err(`unknown type '${value}'`, 'use flowchart, state, sequence, or a chart: pack, treemap, sunburst, sankey, force, density, voronoi, heatmap, heatgraph, bubbles', 'warning');
+        if (key === 'type' && value && !KNOWN_TYPES.has(value)) err(`unknown type '${value}'`, 'use flowchart, state, sequence, chart (line, step, bar, stat), or: pack, treemap, sunburst, sankey, force, density, voronoi, heatmap, heatgraph, bubbles', 'warning');
         if (key === 'theme' && value && !KNOWN_THEMES.has(value)) err(`unknown theme '${value}'`, 'use light or dark', 'warning');
         if (key === 'spacing' && value && value !== 'compact' && value !== 'loose') err(`unknown spacing '${value}'`, 'use compact or loose', 'warning');
         if (key === 'color' && value && value !== 'in' && value !== 'out' && value !== 'total') err(`unknown color '${value}'`, 'use in, out or total', 'warning');
         push({ op: 'set_meta', key, value });
       }
-      if (key === 'type') sequence = value === 'sequence';
+      if (key === 'type') { sequence = value === 'sequence'; chart = value === 'chart'; }
       if (key === 'intent') {
         if (sawPlanBeforeIntent && !del) err('intent: must come before task:, check:, needs:, owns:, covers: and repo:', 'move the intent: line above those settings');
         intent = !del && !!value;
@@ -668,11 +670,12 @@ function applyAttrs(
     const w = a.trim().toLowerCase();
     if (kind === 'edge' && (w === 'dashed' || w === 'dotted')) { (op as any).line = 'dashed'; continue; }
     if (kind === 'edge' && (w === 'thick' || w === 'solid')) { (op as any).line = w; continue; }
+    if (kind === 'node' && CHART_MARKS.includes(w)) { (op.style ??= {}).mark = w; continue; }
     if (kind === 'node' && SHAPE_ALIASES[w]) { setShape(w, op as any, err); continue; }
     if (ROLE_ALIASES[w]) { (op.style ??= {}).role = ROLE_ALIASES[w]; continue; }
     if (FLAGS.has(w)) { (op.style ??= {})[w] = 'true'; continue; }
     if (w[0] === '-' && FLAGS.has(w.slice(1))) { (op.style ??= {})[w.slice(1)] = null; continue; } // ~ api [-highlight]
-    const options = kind === 'node' ? [...Object.keys(SHAPE_ALIASES), ...FLAGS, ...Object.keys(ROLE_ALIASES)] : [...FLAGS, ...Object.keys(ROLE_ALIASES)];
+    const options = kind === 'node' ? [...Object.keys(SHAPE_ALIASES), ...CHART_MARKS, ...FLAGS, ...Object.keys(ROLE_ALIASES)] : [...FLAGS, ...Object.keys(ROLE_ALIASES)];
     const c = closest(w, options);
     err(`unknown ${kind === 'node' ? 'shape or flag' : 'flag'} '${w}'`, c ? `did you mean '${c}'?` : undefined);
   }

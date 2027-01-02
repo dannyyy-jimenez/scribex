@@ -64,7 +64,9 @@ export function quality(input: Scene, membership?: Map<string, string[]>): Quali
   const guide = input.edges.some(e => e.style?.lifeline || e.style?.pinline) || input.nodes.some(n => n.style?.activation);
   const scene = guide ? { ...input, edges: input.edges.filter(e => !e.style?.lifeline && !e.style?.pinline), nodes: input.nodes.filter(n => !n.style?.activation) } : input;
   // Heatmap row and column titles are captions, not measurements. Count the cells.
-  const nodes = scene.nodes.some(n => n.cell) ? scene.nodes.filter(n => n.cell) : scene.nodes;
+  // Chart series, rules, notes and the grid are layers over one plot; bars and stat cards are the marks that must not touch.
+  const nodes = scene.nodes.some(n => n.cell) ? scene.nodes.filter(n => n.cell)
+    : scene.nodes.filter(n => !n.plot || n.plot.kind === 'bar' || n.plot.kind === 'stat');
   const { edges } = scene;
   let nodeOverlaps = 0;
   // Containers intentionally include their descendants. Sectors share a centre.
@@ -174,7 +176,10 @@ export function quality(input: Scene, membership?: Map<string, string[]>): Quali
     5 * sat(Math.max(0, aspect - 2.5) / 3);
   const score = Math.max(0, Math.round((100 - penalty) * 10) / 10);
   // Notes are commentary, like heatmap row titles: report the components (or the cells), not the captions.
-  const counted = nodes.filter(n => n.shape !== 'note').length;
+  // A chart counts its data marks: series, bars and cards, not the grid, rules or notes.
+  const counted = scene.nodes.some(n => n.plot)
+    ? scene.nodes.filter(n => n.plot && ['line', 'step', 'bar', 'stat'].includes(n.plot.kind)).length
+    : nodes.filter(n => n.shape !== 'note').length;
   return { nodes: counted, edges: edges.length, nodeOverlaps, crossings, edgeThroughNode, labelOverlaps, groupViolations, bends, edgeLength: +edgeLength.toFixed(3), areaRatio: +areaRatio.toFixed(2), aspect: +aspect.toFixed(2), score };
 }
 

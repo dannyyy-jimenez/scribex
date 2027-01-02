@@ -2,7 +2,21 @@ import type { Doc, Arrow, Line, Shape, Style } from '@scribex/core';
 
 export type Direction = 'down' | 'right' | 'up' | 'left';
 
+/** A `type: chart` mark, already placed: every coordinate is relative to its node's x and y. */
+export type PlotMark =
+  | { kind: 'grid'; /** value ticks, along y (series) or x (bars) */ ticks: { at: number; label: string }[]; cats: { at: number; label: string }[]; across: boolean; w: number; h: number; zero: number }
+  | { kind: 'line' | 'step'; color: number; d: string; /** the compared version's path, drawn dashed behind */ was?: string;
+      points: { x: number; y: number; tip: string; dot: boolean }[]; end: { x: number; y: number; ly: number; value: string; name: string } }
+  | { kind: 'bar'; color: number; dim: boolean; zero: number; len: number; bh: number; label: string; /** right edge of the name */ nameX: number; labelW: number; value: string; valueX: number;
+      was?: { at: number; text: string } }
+  | { kind: 'rule'; /** across a series plot at this y, or down a bar plot at this x */ y: number; w: number; text: string; critical: boolean; vertical?: boolean }
+  | { kind: 'note'; x: number; h: number; text: string; cardX: number; cardW: number }
+  | { kind: 'stat'; label: string; value: string; unit?: string; valueW: number; desc: string[];
+      delta?: { dir: 'up' | 'down' | 'flat'; good?: boolean; text: string }; spark?: { d: string; end: [number, number] };
+      meter?: { fill: number; text: string }; rows: { label: number; value: number; delta: number; extra: number; desc: number } };
+
 export interface SceneNode {
+  plot?: PlotMark;
   mark?: { kind: string; branch: boolean; title: string; label?: [number, number]; /** radians; text runs along the radius instead of the arc */ labelAngle?: number; sector?: [number, number, number, number] };
   bar?: boolean;
   site?: { title: string; width: number; polygon?: [number, number][] };

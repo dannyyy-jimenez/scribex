@@ -4,6 +4,7 @@ import { hierarchy } from './hierarchy.ts';
 import type { Doc, Node } from '@scribex/core';
 import type { Scene, SceneNode } from './types.ts';
 import { splitLabel, textWidth } from './measure.ts';
+import { plotChart } from './plot.ts';
 
 function metric(n: Node): number {
   const value = n.style?.value;
@@ -135,16 +136,17 @@ function titles(doc: Doc): Doc {
   return { ...doc, nodes: title(doc.nodes), groups: title(doc.groups) };
 }
 
-export function chart(source: Doc, prev?: Scene): Scene {
+export function chart(source: Doc, prev?: Scene, compare?: Doc): Scene {
   const kind = source.meta.type;
   // heatmap rows are keyed by their label, and hierarchy marks keep the description for their tooltip
-  const doc = kind === 'heatmap' || ['treemap', 'pack', 'sunburst'].includes(kind) ? source : titles(source);
-  if (doc.edges.size && !['force', 'sankey'].includes(kind)) throw Error('Use heatgraph for connected nodes');
+  const doc = ['heatmap', 'treemap', 'pack', 'sunburst', 'chart'].includes(kind) ? source : titles(source);
+  if (doc.edges.size && !['force', 'sankey', 'chart'].includes(kind)) throw Error('Use heatgraph for connected nodes');
   if (doc.groups.size && ['force', 'sankey', 'voronoi', 'density'].includes(kind)) throw Error(kind + ' requires flat input');
   const start = performance.now();
   const scene: Scene = { direction: 'down', title: doc.meta.title, theme: doc.meta.theme,
     nodes: [], groups: [], edges: [], width: 64, height: 64, stats: { ms: 0, crossings: 0 } };
-  if (kind === 'force') force(doc, scene, prev);
+  if (kind === 'chart') plotChart(doc, scene, compare);
+  else if (kind === 'force') force(doc, scene, prev);
   else if (kind === 'sankey') sankey(doc, scene);
   else if (kind === 'voronoi' || kind === 'density') spatial(doc, scene);
   else if (kind === 'heatmap') matrix(doc, scene);

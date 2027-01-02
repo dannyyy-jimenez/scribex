@@ -39,6 +39,10 @@ Only after intent: are task/needs/repo/owns/check/covers read as settings. Code 
 as owned files, change=existing as read. Then call diagram_plan with the spec's and the tasks' ids for the waves.
 For weighted hierarchies use type: pack, treemap or sunburst and one positive [value=42] per leaf.
 For a matrix use type: heatmap with nodes like a: Row name [column=Q1, value=42].
+For line, step and bar charts and stat cards use type: chart, then x: Mon, Tue, Wed (categories) and y: ms 0..300 (unit, optional range).
+  series: api: API [values=182 176 190]  [step, values=…] holds a value  rule: limit: Limit [rule, value=250, error]  note: n: Deploy [note, at=Tue]
+  bars:   checkout: Checkout [value=82]  ([highlight] greys the rest)    cards: p95: p95 latency [stat, value=212, unit=ms, was=194, better=down, values=…, of=…]
+  One kind per chart: series (with rules and notes), bars (with rules), or cards. Change a value with ~ api [values=…].
 Use type: heatgraph for flows shaded by degree (color: in, out or total) or [value=42]. Layout is automatic. A force graph past about 10 connected nodes is a poor fit; prefer heatgraph or a flowchart.
 Limits: 5,000 nodes, 12,000 edges, 2,000 groups, nesting depth 32. A dense flowchart is rejected at any size (about 6 edges per node, and tighter as it grows).
 diagram_create and diagram_patch view links expire in 1 hour unless ttl is set (seconds, up to 30 days). diagram_share issues a permanent link or a longer one.`;

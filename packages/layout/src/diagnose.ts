@@ -19,7 +19,8 @@ export class DiagramError extends Error {
   }
 }
 
-const CHARTS = new Set(['heatmap', 'bubbles', 'pack', 'treemap', 'sunburst', 'force', 'sankey', 'density', 'voronoi', 'heatgraph']);
+import { chartProblems } from './chartcheck.ts';
+const CHARTS = new Set(['chart', 'heatmap', 'bubbles', 'pack', 'treemap', 'sunburst', 'force', 'sankey', 'density', 'voronoi', 'heatgraph']);
 
 /**
  * The first edge, in source order, that completes a directed cycle. Edges before it form a DAG, so the
@@ -94,6 +95,14 @@ export function diagnose(doc: Doc): Diagnostic[] {
   const byLine = () => out.sort((a, b) => a.line - b.line || (a.message < b.message ? -1 : a.message > b.message ? 1 : 0));
 
   if (!type || !CHARTS.has(type)) return byLine();
+
+  if (type === 'chart') {
+    for (const p of chartProblems(doc)) {
+      const node = p.id ? doc.nodes.get(p.id) : undefined, edge = p.id ? doc.edges.get(p.id) : undefined;
+      err(node ? at(node) : edge ? lineOf(edge) : 1, p.message, p.hint);
+    }
+    return byLine();
+  }
 
   const flat = ['force', 'sankey', 'voronoi', 'density'].includes(type);
   if (doc.edges.size && !['force', 'sankey', 'heatgraph'].includes(type)) {

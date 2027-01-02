@@ -1,8 +1,37 @@
 # Metric views
 
-Run `pnpm dgm render docs/views/heatmap.dgm -o heatmap.png` or change the filename to another example. All ten use the existing parser, layout, SVG and web renderer. The PNGs below are CLI output. Excalidraw and Mermaid exports do not preserve the chart encodings.
+Run `pnpm dgm render docs/views/heatmap.dgm -o heatmap.png` or change the filename to another example. All fourteen use the existing parser, layout, SVG and web renderer. The PNGs below are CLI output. Excalidraw and Mermaid exports do not preserve the chart encodings.
 
 Node and group labels written as `Title | description` follow the flowchart rule everywhere: group headers show the description beside the title in lighter type, and chart marks (sankey, force, bubbles, density, voronoi, and the hierarchy views) show the title only. Hierarchy tooltips keep the description.
+
+## Line, step and bar charts, and stat cards
+
+[Line source](line.dgm) · [Step source](step.dgm) · [Bar source](bar.dgm) · [Stat source](stat.dgm)
+
+| Line | Step |
+|---|---|
+| ![Line](line.png) | ![Step](step.png) |
+| **Bar** | **Stat cards** |
+| ![Bar](bar.png) | ![Stat cards](stat.png) |
+
+Start with `type: chart`. After it, `x:` lists the categories in order and `y:` gives the value axis's unit and, if you want to fix it, its range (`y: % 0..100`). Outside a chart, `x` and `y` are ordinary node ids. One chart draws one kind of thing:
+
+- **Series**: `api: API [values=182 176 190]`, one value per category. Add `[step]` for a value that holds until it changes (replicas, plan tiers). Each line is labelled at its end with its last value and name, so there is no legend. Colours follow declaration order, never rank, and a chart takes at most eight series.
+- **Bars**: `checkout: Checkout [value=82]`, one row per node in declaration order. `[highlight]` keeps a bar coloured and greys the rest. Negative values draw leftward from zero.
+- **Stat cards**: `p95: p95 latency | a note under the card [stat, value=212, unit=ms, was=194, better=down]`. `was` adds the change, written as a word (`better`, `worse`) beside an arrow, not by colour alone. `values=` adds a sparkline and `of=100` a meter.
+
+Series and bars take `[rule, value=7]` for a threshold (`error` draws it red). Series take `[note, at=Thu]` to pin a note to a category. Without a range, the value axis starts at zero unless the values sit far from it, and its ticks fall on 1, 2, 2.5 or 5 times a power of ten. Every point and bar has a tooltip.
+
+Render a new version against an old one with `--compare`: changed bars keep their colour with the old value marked, unchanged bars go grey, a new bar says `new`, and a changed series draws its old line dashed behind it.
+
+```text
+type: chart
+title: Error budget left
+y: % 0..100
+
+checkout: Checkout [value=82]
+payments: Payments [value=31, highlight]
+```
 
 ## Native hierarchy views
 

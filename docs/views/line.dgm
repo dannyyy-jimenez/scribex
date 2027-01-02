@@ -1,0 +1,9 @@
+type: chart
+title: p95 latency, last 7 days
+x: Mon, Tue, Wed, Thu, Fri, Sat, Sun
+y: ms
+
+api: API [values=182 176 190 248 214 205 198]
+orders: Orders [values=121 118 131 162 141 137 134]
+search: Search [values=96 99 94 108 101 97 95]
+deploy: Deploy 4.2 [note, at=Thu]

@@ -1,0 +1,6 @@
+type: chart
+title: Checkout health
+
+uptime: Uptime, 30 days [stat, value=99.94, unit=%, was=99.92, better=up]
+p95: p95 latency [stat, value=212, unit=ms, was=194, better=down, values=182 176 190 248 214 205 198]
+budget: Error budget | Payments is at 31% [stat, value=63, unit=%, of=100]

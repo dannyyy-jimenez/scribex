@@ -79,6 +79,7 @@ function splitWide(label: string): string | undefined {
  * otherwise a label split that lets an over-wide word wrap. Costs one or two layouts. Undefined at aspect 4 or under.
  */
 export function aspectFix(doc: Doc, scene: Scene, relayout: (doc: Doc) => Scene): string | undefined {
+  if (doc.meta.type === 'chart') return; // a chart's shape follows its data, not a direction
   const members = membershipOf(doc);
   const q = quality(scene, members);
   if (q.aspect <= 4) return;

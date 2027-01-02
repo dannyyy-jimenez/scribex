@@ -9,7 +9,7 @@ const MSHAPE: Record<string, [string, string]> = {
   diamond: ['{', '}'], hexagon: ['{{', '}}'], note: ['[', ']'], text: ['[', ']'], initial: ['((', '))'], final: ['(((', ')))'],
 };
 const MDIR: Record<string, string> = { down: 'TD', right: 'LR', up: 'BT', left: 'RL' };
-const CHART_TYPES = new Set(['heatmap', 'bubbles', 'pack', 'treemap', 'sunburst', 'force', 'sankey', 'density', 'voronoi', 'heatgraph']);
+const CHART_TYPES = new Set(['chart', 'heatmap', 'bubbles', 'pack', 'treemap', 'sunburst', 'force', 'sankey', 'density', 'voronoi', 'heatgraph']);
 /** Bare ids Mermaid 11 treats as syntax. A node named `graph` must not be written as `graph[...]`. */
 const MERMAID_RESERVED = new Set(['graph', 'end', 'flowchart', 'subgraph', 'style', 'class', 'classDef', 'linkStyle', 'click', 'call', 'href', 'interpolate']);
 
