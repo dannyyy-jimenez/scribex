@@ -16,8 +16,8 @@
     "@scribex/cloudflare": "workspace:*"
   },
   "devDependencies": {
-    "@cloudflare/workers-types": "^5.20261209.1",
-    "typescript": "^7.0.2",
-    "wrangler": "^4.173.1"
+    "@cloudflare/workers-types": "^5.20261227.1",
+    "typescript": "^7.1.2",
+    "wrangler": "^4.177.0"
   }
 }
